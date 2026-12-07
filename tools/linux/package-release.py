@@ -135,7 +135,8 @@ def verify_apk(apk, unsigned, metadata, report):
     signature = run(TOOLS / "apksigner", "verify", "--verbose", "--print-certs", apk).decode()
     certificate = single(r"^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
                          signature, "certificado de distribución").lower()
-    require("Number of signers: 1" in signature and "scheme v2): true" in signature,
+    require("Number of signers: 1" in signature.splitlines()
+            and "Verified using v2 scheme (APK Signature Scheme v2): true" in signature.splitlines(),
             "Se necesita una APK con un único firmante y firma v2.")
 
     recorded_apk = report["apk"]
