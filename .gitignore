@@ -1,0 +1,45 @@
+# Copia privada del juego: nunca publicar recursos, scripts ni partidas originales.
+/Pokemon Anil v4.14/
+/game/
+/games/
+/.local/
+/vendor/
+
+# Android / IDE / compilación
+.idea/
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+**/.externalNativeBuild/
+local.properties
+*.iml
+*.apk
+*.aab
+*.apks
+*.jks
+*.keystore
+keystore.properties
+
+# Datos locales y credenciales
+.env
+.env.*
+!.env.example
+*.log
+*.dmp
+*.rxdata
+*.rvdata
+*.rvdata2
+*.rxproj
+*.rgssad
+*.rgss2a
+*.rgss3a
+*.sav
+*.bak
+*.dll
+*.exe
+*.zip
+*.7z
+*.rar
+Thumbs.db
+Desktop.ini
