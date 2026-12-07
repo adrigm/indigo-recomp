@@ -2,7 +2,9 @@
 
 Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el juego en la pantalla superior y un panel táctil nativo de equipo, combate, mapa y bolsa en la inferior.
 
-**Estado: planificación y auditoría inicial (7 de diciembre de 2026). No hay APK ni juego portado todavía.**
+**Estado: M1 en preparación (7 de diciembre de 2026). WSL instalado; pendiente reiniciar Windows para arrancar Linux. Aún no hay APK compilada.**
+
+El [registro de M1](docs/M1-STATUS.md) distingue instalaciones, herramientas comprobadas y pruebas pendientes. La compilación ARM64 y la instalación en Thor continúan pendientes del arranque del entorno Linux.
 
 La propuesta es compilar mkxp-z como motor nativo Android y conservar la lógica Ruby del juego. Una interfaz Android consumirá el estado de Pokémon Essentials mediante un puente controlado. La compatibilidad del juego completo sigue pendiente de pruebas.
 
@@ -33,6 +35,7 @@ El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios
 | [Protocolo del panel](docs/bridge-protocol.md) | Contrato propuesto entre Ruby y Android |
 | [Actualizaciones propias](docs/UPDATES.md) | Versionado, firma, releases y conservación de datos |
 | [Compilación local](docs/LOCAL-BUILDS.md) | Preparación del PC, validación de PR y publicación sin Actions |
+| [Estado de M1](docs/M1-STATUS.md) | Preparación realizada, bloqueo de Windows y continuación |
 
 ## Referencias
 

@@ -22,6 +22,8 @@ local.properties
 keystore.properties
 
 # Datos locales y credenciales
+__pycache__/
+*.py[cod]
 .env
 .env.*
 !.env.example

@@ -34,6 +34,8 @@ No se considera validado el combate hasta cubrir las mecánicas especiales prese
 
 ## Registro de esta primera entrega
 
+Este apartado conserva las comprobaciones iniciales. La preparación posterior de WSL y las herramientas de compilación/diagnóstico se registran en [M1-STATUS.md](M1-STATUS.md); aún no hay una prueba de APK del runtime.
+
 - Se ha realizado inspección estática del juego y del código candidato del runtime.
 - El estado de herramientas y la inspección ADB se registran en [android-environment.md](android-environment.md).
 - `tools/inspect-game.ps1` se ejecutó sobre la copia local: 26.571 archivos y 803.272.565 bytes; inventario coherente con la auditoría. Los hashes de los contenedores permiten identificar la entrada sin publicar su contenido.

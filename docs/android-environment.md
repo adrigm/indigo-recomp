@@ -1,5 +1,7 @@
 # Entorno Android y AYN Thor
 
+Este informe conserva la auditoría inicial. Durante M1 se instaló WSL 3.0.5 y se habilitó VirtualMachinePlatform; Windows requiere reiniciar antes de iniciar Linux. El estado posterior y las pruebas efectivamente ejecutadas están en [M1-STATUS.md](M1-STATUS.md).
+
 Auditoría de solo lectura realizada el 7 de diciembre de 2026. No se instaló ninguna aplicación ni se modificaron ajustes del dispositivo. Este informe omite números de serie, identificadores físicos de pantallas, huellas RSA, direcciones de red, cuentas y aplicaciones personales.
 
 ## Herramientas del equipo

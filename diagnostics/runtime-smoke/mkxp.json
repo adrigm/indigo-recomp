@@ -1,0 +1,17 @@
+{
+  "rgssVersion": 1,
+  "defScreenW": 512,
+  "defScreenH": 384,
+  "windowTitle": "Indigo Runtime Smoke",
+  "dataPathOrg": "Indigo",
+  "dataPathApp": "RuntimeSmoke",
+  "pathCache": false,
+  "fixedAspectRatio": true,
+  "smoothScaling": false,
+  "syncToRefreshrate": false,
+  "fixedFramerate": 60,
+  "frameSkip": false,
+  "vsync": true,
+  "enableReset": false,
+  "enableSettings": false
+}

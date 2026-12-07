@@ -33,6 +33,8 @@ Entregado en esta primera etapa: repositorio público, auditorías estáticas, i
 
 ## M1 — Runtime ARM64 reproducible
 
+En curso: entorno WSL instalado y herramientas de build/diagnóstico preparadas. La activación de VirtualMachinePlatform requiere reiniciar Windows; aún no hay APK. Ver [registro de M1](M1-STATUS.md).
+
 Depende de M0. Preparar en este PC SDK/NDK/JDK y entorno de dependencias nativas según el commit candidato. Verificar que todas las versiones declaradas se pueden resolver. Usar Docker con backend Linux o WSL2 local; Android Studio por sí solo no cubre toda la cadena de compilación del upstream. No se usará CI alojado para compilar.
 
 Entregables: instrucciones exactas, versiones fijadas, APK de diagnóstico compilada desde fuente, logs depurados y primer arranque del motor con contenido de prueba propio. Fijar también los SHA/hashes de dependencias transitivas, incluida la rama de Ruby descargada por upstream. Asignar identificador de aplicación y firma propios antes de distribuir builds del proyecto.

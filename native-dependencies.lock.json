@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-12-07",
+  "status": "pinned-not-built-on-linux",
+  "runtime": {
+    "repository": "https://github.com/BookerRues9/mkxp-z-android-reworked.git",
+    "commit": "88d16d3fbce67e74a0d219e2ab9e81588184b1a2"
+  },
+  "native": [
+    {"directory":"libogg","repository":"https://github.com/xiph/ogg","ref":"v1.3.6","commit":"be05b13e98b048f0b5a0f5fa8ce514d56db5f822"},
+    {"directory":"libvorbis","repository":"https://github.com/xiph/vorbis","ref":"v1.3.7","commit":"0657aee69dec8508a0011f47f3b69d7538e9d262"},
+    {"directory":"libtheora","repository":"https://github.com/xiph/theora","ref":"v1.1.1","commit":"7ffd8b2ecfc2d93ae5e16028e7528e609266bfbf"},
+    {"directory":"uchardet","repository":"https://gitlab.freedesktop.org/uchardet/uchardet.git","ref":"v0.0.8","commit":"ae6302a016088ad07177f86d417b20010053632b"},
+    {"directory":"pixman","repository":"https://gitlab.freedesktop.org/pixman/pixman.git","ref":"pixman-0.42.2","commit":"37216a32839f59e8dcaa4c3951b3fcfc3f07852c"},
+    {"directory":"physfs","repository":"https://github.com/icculus/physfs","ref":"release-3.2.0","commit":"eb3383b532c5f74bfeb42ec306ba2cf80eed988c"},
+    {"directory":"openal","repository":"https://github.com/kcat/openal-soft","ref":"1.24.3","commit":"dc7d7054a5b4f3bec1dc23a42fd616a0847af948"},
+    {"directory":"SDL2","repository":"https://github.com/libsdl-org/SDL","ref":"release-2.32.10","commit":"5d249570393f7a37e037abf22cd6012a4cc56a71"},
+    {"directory":"SDL2_image","repository":"https://github.com/libsdl-org/SDL_image","ref":"release-2.8.12","commit":"12cb2e40330d256d9b1329647be8f366546d715c"},
+    {"directory":"SDL2_ttf","repository":"https://github.com/libsdl-org/SDL_ttf","ref":"release-2.24.0","commit":"2a891473eaf05ba1707a4b7913e6c4db7de7458a"},
+    {"directory":"SDL2_sound","repository":"https://github.com/icculus/SDL_sound","ref":"v2.0.6","commit":"b975a2b906288d85ee83993d5389f215deec9a76"},
+    {"directory":"openssl","repository":"https://github.com/openssl/openssl","ref":"openssl-3.5.9","commit":"45e844fa2a14ec92d146bd8f5778ac130b6625fb"},
+    {"directory":"ruby","repository":"https://github.com/mkxp-z/ruby","ref":"mkxp-z-3.1.7","commit":"5c1364a2f9a1ae601a8c5a62095290a1796d2e27"}
+  ],
+  "submodules": [
+    {"directory":"SDL2_ttf/external/freetype","repository":"https://github.com/libsdl-org/freetype.git","commit":"12c5e620858bd503731091e9371d06c0a3e7c967"},
+    {"directory":"SDL2_ttf/external/freetype/subprojects/dlg","repository":"https://github.com/nyorain/dlg.git","commit":"72dfcc858c040c54a6a0b88fcb7e70ee186d3167"},
+    {"directory":"SDL2_ttf/external/harfbuzz","repository":"https://github.com/libsdl-org/harfbuzz.git","commit":"e18e66409d0136cc8f8b05aac791f84314520676"}
+  ],
+  "archives": {
+    "libiconv": {"filename":"libiconv-1.18.tar.gz","url":"https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz","sha256":"3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8","sizeBytes":5822590},
+    "hostRuby": {"filename":"ruby-3.1.6.tar.gz","url":"https://cache.ruby-lang.org/pub/ruby/3.1/ruby-3.1.6.tar.gz","sha256":"0d0dafb859e76763432571a3109d1537d976266be3083445651dc68deed25c22","sizeBytes":20887803},
+    "androidCommandlineTools": {"filename":"commandlinetools-linux-13114758_latest.zip","url":"https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip","sha256":"7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee","sizeBytes":164760899}
+  },
+  "hostRuby": {
+    "version":"3.1.6",
+    "rubyBuildRepository":"https://github.com/rbenv/ruby-build.git",
+    "rubyBuildCommit":"470bc8e88f3e2e17ec262ed0c4344f9097c10e76",
+    "configureOptions":"--with-openssl-dir=/usr --disable-install-doc",
+    "optionalOpenSslArchive": {"url":"https://github.com/openssl/openssl/releases/download/openssl-3.0.22/openssl-3.0.22.tar.gz","sha256":"67ebca7e50d17383028045486653492195b83db95f8558709701bb47b5c1ef81"}
+  },
+  "toolchain": {
+    "ubuntu":"24.04",
+    "jdkMajor":21,
+    "agp":"9.5.0",
+    "gradle":"9.9.1",
+    "gradleDistributionSha256":"d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228",
+    "sdkRepositoryUrl":"https://dl.google.com/android/repository/repository2-3.xml",
+    "sdkPackages": [
+      {"path":"platforms;android-37.0","revision":"2","archiveUrl":"platform-37.0_r02.zip","archiveSha1":"ed8ebf7f8822a4de5686d427f237d2fa30ff7410"},
+      {"path":"build-tools;36.0.0","revision":"36.0.0","archiveUrl":"build-tools_r36_linux.zip","archiveSha1":"b0b6376977657e8ad9b969bacf4093601da2c6fb"},
+      {"path":"ndk;25.2.9519653","revision":"25.2.9519653","archiveUrl":"android-ndk-r25c-linux.zip","archiveSha1":"53af80a1cce9144025b81c78c8cd556bff42bd0e"}
+    ],
+    "hostPackages":"Installed Ubuntu package versions are recorded in each build report; apt packages are not frozen to a snapshot yet.",
+    "mavenDependencies":"Resolved Gradle artifact SHA-256 values are collected in each successful build report; a reviewed Gradle verification metadata baseline is still pending."
+  }
+}

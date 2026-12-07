@@ -1,8 +1,14 @@
 # Compilación y verificación en este PC
 
-Las APK y las comprobaciones de las PR se ejecutarán en este PC. GitHub se utilizará para alojar código, revisar cambios y distribuir releases. No se añadirán workflows de GitHub Actions ni runners autohospedados por defecto. Esta es la política inicial del proyecto; la automatización local descrita aquí todavía no está implementada.
+Las APK y las comprobaciones de las PR se ejecutarán en este PC. GitHub se utilizará para alojar código, revisar cambios y distribuir releases. No se añadirán workflows de GitHub Actions ni runners autohospedados por defecto. Las herramientas de preparación de M1 están escritas; su ejecución Linux y la automatización completa de PR siguen pendientes de validación.
 
 El 7 de diciembre de 2026 se desactivó GitHub Actions en la configuración de `adrigm/indigo-recomp` y se verificó `enabled: false`. No se crearon workflows. Mantener esta configuración mientras siga vigente la preferencia del usuario.
+
+## Preparación de M1
+
+Se instaló WSL 3.0.5 y Windows habilitó VirtualMachinePlatform, pendiente de reinicio. El intento de importar Linux falló con `HCS_E_SERVICE_NOT_AVAILABLE`; aún no hay build ni APK. El detalle está en [M1-STATUS.md](M1-STATUS.md).
+
+El entorno se prepara con `pwsh -File tools/setup-local-environment.ps1`; `-DownloadOnly` verifica la imagen Ubuntu sin intentar arrancar WSL. La entrada de compilación es `pwsh -File tools/build-runtime.ps1 -Jobs 12`. Estos scripts están preparados; la ejecución completa de Linux y la compilación siguen pendientes del reinicio. Los archivos descargados, la distribución y los artefactos permanecen en `.local/`.
 
 ## Entorno previsto
 
