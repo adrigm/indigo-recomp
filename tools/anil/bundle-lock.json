@@ -16,5 +16,9 @@
   "excludedPlugins": [
     "Discord Rich Presence API",
     "Pokemon Essentials Game Updater"
-  ]
+  ],
+  "outputCanonicalSha256": {
+    "Data/Scripts.rxdata": "2610c0268bd6b7eec646d3c7dce3867a5e11aa17fbcdbb3d00ffc1435e7aa59a",
+    "Data/PluginScripts.rxdata": "f0d3cd5f2e29a9b46e499fbf946b4e3c8224322afaf4c7b91ec12b20e7bd0a94"
+  }
 }
