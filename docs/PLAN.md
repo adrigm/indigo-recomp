@@ -43,6 +43,8 @@ Criterio de aceptación: un checkout limpio produce una APK ARM64 instalable en 
 
 ## M2 — Añil jugable en una pantalla
 
+Probado el 7 de diciembre de 2026 en la AYN Thor. La APK ARM64 compilada en este PC ejecutó la copia privada preparada, importada mediante el selector de Android. Se verificaron la introducción, exploración en Pueblo Paleta, selección del inicial, primer combate contra Azul, audio, confirmación y pausa con el mando físico, guardado y recarga. También se cargó una copia de una partida de Windows. El [registro de M2](M2-STATUS.md) recoge los pasos y el alcance de cada prueba.
+
 Depende de M1. Crear copia de trabajo privada del juego. Determinar qué scripts carga realmente el runtime, el orden de plugins y cómo aplicar un adaptador propio sin modificar la instalación original. Resolver APIs Windows, rutas, fuentes y diferencias de mkxp-z mediante cambios mínimos y medidos.
 
 Entregables: importación local mediante selector de archivos de Android a almacenamiento de la app; perfil de compatibilidad; controles físicos configurables; copia e importación/exportación de partidas. Retirar del perfil Android el actualizador original (comprobación, mensajes, descargas y ejecución) y Discord (carga de librería y callbacks), sin modificar la copia de origen. Medir espacio libre y dar errores recuperables durante la importación. No activar los ocho parches AAI que no forman parte del bundle actual.
