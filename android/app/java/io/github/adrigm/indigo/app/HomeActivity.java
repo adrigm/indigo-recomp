@@ -71,7 +71,7 @@ public final class HomeActivity extends Activity {
 
     private void play(File game) {
         if (SaveRecovery.gameRunning(this)) {
-            launch(game);
+            launch(game, false);
             return;
         }
         if (status == null) {
@@ -85,7 +85,7 @@ public final class HomeActivity extends Activity {
             main.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (ready) {
-                    launch(game);
+                    launch(game, true);
                     return;
                 }
                 if (status == null) buildWizard();
@@ -94,8 +94,15 @@ public final class HomeActivity extends Activity {
         }, "IndigoSaveCheck").start();
     }
 
-    private void launch(File game) {
-        DisplayRouting.launchGame(this, AnilGame.launchIntent(this, game));
+    /**
+     * Opens the game. A fresh start clears the task first, so Ajustes or the
+     * wizard do not stay behind it and Salir really leaves the app. A game
+     * that is already running is only brought to the front.
+     */
+    private void launch(File game, boolean fresh) {
+        Intent intent = AnilGame.launchIntent(this, game);
+        if (fresh) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        DisplayRouting.launchGame(this, intent);
         finish();
     }
 
