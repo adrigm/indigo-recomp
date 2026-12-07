@@ -322,6 +322,36 @@ def export_patches(runtime: Path, source_root: Path):
     print("Runtime patches rewritten from " + str(runtime))
 
 
+SETUP_ASSET_DIRECTORY = PREFIX / "cache/setup-assets"
+RUBY_LIBRARY = PurePosixPath("app/jni/build-arm64-v8a/lib/ruby/3.1.0")
+
+
+def setup_asset_sources(source_root: Path, runtime: Path) -> dict:
+    """Files the in-app preparation needs, by their path under assets/."""
+    return {
+        "indigo-setup/bundle-lock.json": source_root / "tools/anil/bundle-lock.json",
+        "indigo-setup/mkxp.json": source_root / "adapters/anil/mkxp.json",
+        "indigo-setup/android.rb": source_root / "adapters/anil/android.rb",
+        "indigo-setup/socket.rb": runtime / RUBY_LIBRARY / "socket.rb",
+        "indigo-setup/ipaddr.rb": runtime / RUBY_LIBRARY / "ipaddr.rb",
+    }
+
+
+def stage_setup_assets(source_root: Path, runtime: Path):
+    lock = load_json(source_root / "tools/anil/bundle-lock.json")
+    if set(lock.get("outputCanonicalSha256", {})) != {"Data/Scripts.rxdata", "Data/PluginScripts.rxdata"}:
+        fail("bundle-lock.json lacks the canonical output digests.")
+    if SETUP_ASSET_DIRECTORY.exists():
+        shutil.rmtree(SETUP_ASSET_DIRECTORY)
+    for name, source in setup_asset_sources(source_root, runtime).items():
+        if not source.is_file() or source.is_symlink():
+            fail("Missing setup asset source: " + str(source))
+        target = SETUP_ASSET_DIRECTORY / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    print("Setup assets staged in " + str(SETUP_ASSET_DIRECTORY))
+
+
 def verify_submodule_links(runtime: Path, lock):
     native_root = runtime / "app" / "jni"
     for entry in lock["submodules"]:
@@ -487,6 +517,7 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
                            for path in (source_root / "android").rglob("*") if path.is_file())
     script_files += sorted(path.relative_to(source_root).as_posix()
                            for path in runtime_patches(source_root))
+    script_files += ["tools/anil/bundle-lock.json", "adapters/anil/mkxp.json", "adapters/anil/android.rb"]
     result = {
         "status": "compiled-and-static-checks-passed-device-not-tested",
         "timestampUtc": stamp, "applicationId": application_id,
@@ -516,7 +547,7 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
-    parser.add_argument("command", choices=["check-lock", "prepare", "patch", "export-patches", "verify", "sdk-catalog", "sdk-verify", "release-version", "report"])
+    parser.add_argument("command", choices=["check-lock", "prepare", "patch", "export-patches", "stage-setup-assets", "verify", "sdk-catalog", "sdk-verify", "release-version", "report"])
     parser.add_argument("--stamp")
     parser.add_argument("--jobs", type=int, default=12)
     parser.add_argument("--variant", choices=["debug", "baseline", "release"], default="debug")
@@ -547,6 +578,8 @@ def main():
         apply_patches(PREFIX / "runtime", source_root)
     elif args.command == "export-patches":
         export_patches(PREFIX / "runtime", source_root)
+    elif args.command == "stage-setup-assets":
+        stage_setup_assets(source_root, PREFIX / "runtime")
     elif args.command == "verify":
         verify(source_root, CURRENT_LOCK)
     elif args.command == "sdk-catalog":

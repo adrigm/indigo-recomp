@@ -1,13 +1,14 @@
 diff --git a/app/build.gradle b/app/build.gradle
-index d93cd24dc45064b52879972ccd922b4b58371d08..80a240c1958a0076802ccd263b5ff2bb8e901a87 100644
+index d93cd24dc45064b52879972ccd922b4b58371d08..7c3cfd0b4e728c461d3a7c5bc59f0162ec985675 100644
 --- a/app/build.gradle
 +++ b/app/build.gradle
-@@ -7,6 +7,12 @@ def mkxpAbis = (project.findProperty('mkxpAbis') ?: 'armeabi-v7a,arm64-v8a,x86,x
+@@ -7,6 +7,13 @@ def mkxpAbis = (project.findProperty('mkxpAbis') ?: 'armeabi-v7a,arm64-v8a,x86,x
          .toString().split(',').collect { it.trim() }.findAll { !it.isEmpty() }
  
  android {
 +    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())
 +    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())
++    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoSetupAssets').get())
 +    sourceSets.main.java.srcDir(providers.gradleProperty('indigoLauncherSources').get())
 +    def releaseOverlay = providers.gradleProperty('indigoReleaseOverlay').get()
 +    sourceSets.release.manifest.srcFile(new File(releaseOverlay, 'AndroidManifest.xml'))
@@ -15,7 +16,7 @@ index d93cd24dc45064b52879972ccd922b4b58371d08..80a240c1958a0076802ccd263b5ff2bb
      namespace = 'com.hatkid.mkxpz'
  
      // Android 17 (API 37)
-@@ -17,16 +23,18 @@ android {
+@@ -17,16 +24,18 @@ android {
      ndkVersion = '25.2.9519653'
  
      defaultConfig {
@@ -39,7 +40,7 @@ index d93cd24dc45064b52879972ccd922b4b58371d08..80a240c1958a0076802ccd263b5ff2bb
              }
          }
      }
-@@ -37,9 +45,9 @@ android {
+@@ -37,9 +46,9 @@ android {
      // private upload key (KEYSTORE_BASE64 secret in the workflow).
      signingConfigs {
          debug {
@@ -51,7 +52,7 @@ index d93cd24dc45064b52879972ccd922b4b58371d08..80a240c1958a0076802ccd263b5ff2bb
              keyPassword = 'android'
          }
      }
-@@ -48,25 +56,23 @@ android {
+@@ -48,25 +57,23 @@ android {
          release {
              minifyEnabled = false
              proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -81,7 +82,7 @@ index d93cd24dc45064b52879972ccd922b4b58371d08..80a240c1958a0076802ccd263b5ff2bb
          }
      }
  
-@@ -96,7 +102,7 @@ android {
+@@ -96,7 +103,7 @@ android {
  }
  
  base {

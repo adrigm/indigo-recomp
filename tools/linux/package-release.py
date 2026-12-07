@@ -254,6 +254,16 @@ def verify_assets(project, runtime, files):
         f"assets/{path.relative_to(root).as_posix()}": digest(path)
         for root in (adapters, helpers) for path in root.rglob("*.rb")
     }
+    # Inputs of the in-app preparation, staged by runtime-build.py stage-setup-assets.
+    ruby_library = runtime / "app/jni/build-arm64-v8a/lib/ruby/3.1.0"
+    for name, source in {
+        "indigo-setup/bundle-lock.json": project / "tools/anil/bundle-lock.json",
+        "indigo-setup/mkxp.json": project / "adapters/anil/mkxp.json",
+        "indigo-setup/android.rb": project / "adapters/anil/android.rb",
+        "indigo-setup/socket.rb": ruby_library / "socket.rb",
+        "indigo-setup/ipaddr.rb": ruby_library / "ipaddr.rb",
+    }.items():
+        expected["assets/" + name] = digest(source)
     packaged = {name: checksum for name, checksum in files.items() if name.startswith("assets/")}
     require(packaged == expected, "La APK contiene archivos de assets ajenos a los adaptadores aprobados.")
 

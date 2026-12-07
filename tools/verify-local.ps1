@@ -47,6 +47,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de partidas.' }
     & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/classes" 'io.github.adrigm.indigo.recovery.SaveRecoveryTest' "$tmp/data"
     if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas de partidas.' }
+    $setup = 'io/github/adrigm/indigo/setup'
+    & wsl.exe @wslArgs /opt/indigo/host-ruby/bin/ruby "$linuxProject/tools/anil/test_fixtures.rb" "$tmp/fixtures"
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron generar los datos sintéticos de preparación.' }
+    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/setup" "$src/java/$setup/RubyMarshal.java" "$src/java/$setup/AnilBundles.java" "$src/java/$setup/AnilPreparation.java" "$src/test/$setup/AnilBundlesTest.java" "$src/test/$setup/AnilPreparationTest.java"
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de preparación.' }
+    foreach ($test in @('AnilBundlesTest', 'AnilPreparationTest')) {
+        & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/setup" "io.github.adrigm.indigo.setup.$test" "$tmp/fixtures"
+        if ($LASTEXITCODE -ne 0) { throw "Falló $test." }
+    }
 } finally {
     & wsl.exe @wslArgs rm -rf -- $tmp
 }
