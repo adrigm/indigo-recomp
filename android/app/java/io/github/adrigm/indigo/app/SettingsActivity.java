@@ -16,9 +16,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.hatkid.mkxpz.Prefs;
-
 import io.github.adrigm.indigo.display.DisplayRouting;
+import io.github.adrigm.indigo.display.GameSettings;
 import io.github.adrigm.indigo.display.IndigoTheme;
 import io.github.adrigm.indigo.recovery.SaveRecovery;
 
@@ -54,6 +53,8 @@ public final class SettingsActivity extends Activity {
         row(column, "Pantallas", "Qué pantalla usa el juego y cuál el panel, desde el próximo arranque.",
                 v -> DisplayRouting.showSettings(this));
         row(column, "Botones del mando", "Intercambia A y B si tu mando los tiene al revés.", v -> controller());
+        row(column, "Botón B en el mapa", "Abre el menú de pausa en la pantalla de abajo o el original arriba.",
+                v -> pauseMenu());
         section(column, "Datos");
         row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas.",
                 v -> whenGameClosed("Copias de partidas", SAVES));
@@ -136,13 +137,24 @@ public final class SettingsActivity extends Activity {
     }
 
     private void controller() {
-        boolean swapped = Prefs.get(this).getBoolean("indigo_swap_ab", false);
-        new AlertDialog.Builder(this).setTitle("Botones del mando")
-                .setSingleChoiceItems(new String[]{"A confirma · B vuelve", "B confirma · A vuelve"}, swapped ? 1 : 0,
-                        (dialog, choice) -> {
-                            Prefs.get(this).edit().putBoolean("indigo_swap_ab", choice == 1).apply();
-                            dialog.dismiss();
-                        })
+        choose("Botones del mando", new String[]{"A confirma · B vuelve", "B confirma · A vuelve"},
+                GameSettings.SWAP_AB, false, true);
+    }
+
+    private void pauseMenu() {
+        choose("Botón B en el mapa", new String[]{"Menú en la pantalla de abajo", "Menú original arriba"},
+                GameSettings.B_OPENS_PANEL, true, false);
+    }
+
+    /** Two choices for one switch; the first one shown means {@code firstValue}. */
+    private void choose(String title, String[] choices, String key, boolean fallback, boolean firstValue) {
+        boolean value = GameSettings.read(this).getBoolean(key, fallback);
+        new AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(choices, value == firstValue ? 0 : 1, (dialog, choice) -> {
+                    // commit, not apply: the game reads the file from its own process.
+                    GameSettings.read(this).edit().putBoolean(key, (choice == 0) == firstValue).commit();
+                    dialog.dismiss();
+                })
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 

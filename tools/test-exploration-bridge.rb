@@ -23,6 +23,7 @@ module Android
   end
 end
 load File.expand_path("../android/adapter/indigo_party.rb", __dir__)
+load File.expand_path("../android/adapter/indigo_pause_menu.rb", __dir__)
 module IndigoAndroid::ExplorationCommands
   class << self
     attr_accessor :state, :executed
@@ -132,4 +133,23 @@ enqueue(adapter, "17|fixture|11|battle_choose|battle-1|decision-2|3|0|move-1")
 Android.grant = ""
 check(adapter.take_battle_choice(can_cancel), nil)
 check(Android.responses, ["17|started"])
-puts "17 casos de sesión, revisión, fase, turno, posesión, cancelación y ejecución única correctos"
+menu_state = state(true).merge(
+  "capabilities" => ["pause_menu"],
+  "menu" => { "entries" => [{ "id" => "party", "label" => "Pokémon" }, { "id" => "bag", "label" => "Bolsa" }],
+              "shortcuts" => [{ "id" => "repel", "label" => "Rep. Inf.", "on" => false }] }
+)
+adapter.instance_variable_set(:@accepted_state, menu_state)
+adapter.fixture = menu_state
+executor.executed = []
+Android.grant = "ok"
+enqueue(adapter, "18|fixture|11|pause_menu|pokedex")
+check(Android.responses, ["18|unavailable"])
+enqueue(adapter, "19|fixture|11|pause_menu")
+check(Android.responses, ["19|invalid"])
+enqueue(adapter, "20|fixture|11|pause_menu|bag|extra")
+check(Android.responses, ["20|invalid"])
+enqueue(adapter, "21|fixture|11|pause_menu|repel")
+2.times { adapter.drain_command }
+check(Android.responses, ["21|started", "21|ok"])
+check(executor.executed, [["pause_menu", { "entry" => "repel" }, adapter.fixture_player]])
+puts "21 casos de sesión, revisión, fase, turno, posesión, cancelación, menú y ejecución única correctos"

@@ -3,7 +3,7 @@
 # Commands enter only after a normal Scene_Map update, on the Ruby game thread.
 module IndigoAndroid
   module ExplorationCommands
-    ACTIONS = %w[open_map open_bag reorder_party use_item].freeze
+    ACTIONS = %w[open_map open_bag reorder_party use_item pause_menu].freeze
 
     def self.read(object, method, fallback = nil)
       object && object.respond_to?(method) ? object.public_send(method) : fallback
@@ -195,6 +195,9 @@ module IndigoAndroid
       when "open_bag" then open_bag
       when "reorder_party" then reorder_party(arguments, player)
       when "use_item" then use_item(arguments, player)
+      when "pause_menu"
+        return "invalid" unless arguments.keys == ["entry"] && defined?(PauseMenu)
+        PauseMenu.run(arguments["entry"], player)
       end
     rescue StandardError => error
       warn_error(error)
