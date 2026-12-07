@@ -6,6 +6,7 @@ import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Process;
@@ -141,6 +142,11 @@ public final class SaveRecovery {
         Uri uri = data.getData();
         if (!"content".equals(uri.getScheme())) { notice("Selecciona un documento con el selector de archivos de Android."); return true; }
         if (requestCode == REQUEST_EXPORT) {
+            ProviderInfo provider = activity.getPackageManager().resolveContentProvider(uri.getAuthority(), 0);
+            if (provider != null && provider.applicationInfo != null && provider.applicationInfo.uid == Process.myUid()) {
+                notice("Guarda el ZIP fuera del almacenamiento interno de Indigo, por ejemplo en Descargas. Así podrás recuperarlo aunque desinstales la app.");
+                return true;
+            }
             run("Exportando partidas…", () -> { export(uri); return null; }, ignored -> notice("Copia exportada. Conserva este ZIP fuera de la app antes de desinstalarla."));
         } else {
             run("Comprobando copia…", () -> {

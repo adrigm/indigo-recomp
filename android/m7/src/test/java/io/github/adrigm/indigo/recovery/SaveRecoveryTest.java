@@ -7,6 +7,7 @@ import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.zip.*;
+import java.util.concurrent.TimeUnit;
 
 /** Host-only tests; all bytes are synthetic, never game scripts or real saves. */
 public final class SaveRecoveryTest {
@@ -16,6 +17,18 @@ public final class SaveRecoveryTest {
     private static Path work;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && args[0].equals("--verify-zip")) {
+            List<SaveArchive.Slot> slots = SaveArchive.readZip(new File(args[1]).getCanonicalFile(), null);
+            System.out.println("Verified ZIP: " + slots.size() + " slots, " + SaveArchive.total(slots) + " bytes");
+            return;
+        }
+        if (args.length == 2 && args[0].equals("--prepare-and-exit")) {
+            work = Paths.get(args[1]).toAbsolutePath().normalize();
+            File root = dir("files"); File saves = new File(root, "saves/indigo-anil"); saves.mkdirs();
+            write(new File(saves, "Game.rxdata"), OLD);
+            prepare(store(root), "incoming.zip");
+            return; // Simulates process exit after preparation, before a journal exists.
+        }
         if (args.length != 1) throw new IllegalArgumentException("Pass an empty test workspace directory");
         work = Paths.get(args[0]).toAbsolutePath().normalize();
         Files.createDirectories(work);
@@ -31,6 +44,8 @@ public final class SaveRecoveryTest {
         freshProfile();
         liveGameGuard();
         sourceChanged();
+        liveChangedAfterConfirmation();
+        abandonedProcess();
         symlinkRejected();
         System.out.println("SaveRecoveryTest: " + assertions + " assertions passed (synthetic data only)");
     }
@@ -177,6 +192,36 @@ public final class SaveRecoveryTest {
         write(new File(plan.transaction, "incoming/Game.rxdata"), OLD);
         fails(() -> store.commit(plan), "modified staged data refused");
         check(!new File(root, "saves/indigo-anil").exists(), "modified stage never promoted");
+    }
+
+    private static void liveChangedAfterConfirmation() throws Exception {
+        File root = dir("confirmed-mutation/files");
+        File saves = new File(root, "saves/indigo-anil"); saves.mkdirs();
+        write(new File(saves, "Game.rxdata"), OLD);
+        SaveStore store = store(root);
+        SaveStore.ImportPlan plan = prepare(store, "confirmed-mutation/incoming.zip");
+        byte[] changed = {4, 8, 99};
+        write(new File(saves, "Game.rxdata"), changed);
+        fails(() -> store.commit(plan), "live change after confirmation refused");
+        bytes(new File(saves, "Game.rxdata"), changed, "concurrently changed save preserved");
+        check(!store.recoveryRequired() && store.backups().isEmpty(), "no promotion on confirmation mismatch");
+        check(!new File(plan.transaction, "incoming").exists(), "failed plan staging removed");
+    }
+
+    private static void abandonedProcess() throws Exception {
+        File childWork = dir("abandoned-child");
+        String binary = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
+        File java = new File(System.getProperty("java.home"), "bin/" + binary);
+        Process child = new ProcessBuilder(java.getPath(), "-cp", System.getProperty("java.class.path"),
+            SaveRecoveryTest.class.getName(), "--prepare-and-exit", childWork.getPath()).redirectErrorStream(true).start();
+        if (!child.waitFor(30, TimeUnit.SECONDS)) { child.destroyForcibly(); throw new AssertionError("Abandoned process fixture timed out"); }
+        check(child.exitValue() == 0, "staging child process exited normally");
+        File root = new File(childWork, "files");
+        File area = new File(root, "save-recovery/indigo-anil");
+        check(area.listFiles(file -> file.getName().startsWith("transaction-")).length == 1, "abandoned stage exists");
+        SaveStore store = store(root); store.recover();
+        check(area.listFiles(file -> file.getName().startsWith("transaction-")).length == 0, "new process prunes abandoned copies");
+        bytes(new File(root, "saves/indigo-anil/Game.rxdata"), OLD, "pruning leaves native saves intact");
     }
 
     private static void symlinkRejected() throws Exception {
