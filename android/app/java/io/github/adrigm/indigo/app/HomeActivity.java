@@ -263,7 +263,6 @@ public final class HomeActivity extends Activity {
                     return !sCancel;
                 });
                 if (target == fresh) swap(fresh, destination, previous);
-                AnilGame.remember(app, destination);
             } catch (AnilBundles.PreparationException failure) {
                 error = failure.getMessage();
                 if (failure.getCause() != null) {
@@ -316,9 +315,7 @@ public final class HomeActivity extends Activity {
             showError(error, note);
             return;
         }
-        showIdle(summary != null && summary.alreadyPrepared
-                ? "Copia preparada importada. ¡Listo para jugar!"
-                : "Juego preparado. ¡Listo para jugar!",
+        showIdle("Juego preparado. ¡Listo para jugar!",
                 summary == null ? "" : String.format(Locale.ROOT, "%d archivos · %d MB",
                         summary.files, summary.bytes / (1024 * 1024)));
     }

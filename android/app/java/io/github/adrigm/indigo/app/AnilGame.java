@@ -3,7 +3,6 @@ package io.github.adrigm.indigo.app;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 
 import com.hatkid.mkxpz.AppPaths;
 import com.hatkid.mkxpz.MainActivity;
@@ -26,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 public final class AnilGame {
     static final String TITLE = "Pokémon Añil";
     private static final String FOLDER = "anil";
-    private static final String PREFS = "indigo-game";
     private static final String KEY_PATH = "prepared_path";
 
     private AnilGame() {}
@@ -36,22 +34,10 @@ public final class AnilGame {
         return new File(AppPaths.games(context), FOLDER);
     }
 
-    /**
-     * The prepared copy to launch, or null. A copy imported through the old
-     * library in the beta is adopted where it is, so updating keeps it.
-     */
+    /** The prepared copy to launch, or null when the player has not imported one yet. */
     static File find(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String remembered = prefs.getString(KEY_PATH, null);
-        if (remembered != null && launchable(new File(remembered))) return new File(remembered);
         File own = preparedFolder(context);
-        if (launchable(own)) return remember(context, own);
-        File[] games = AppPaths.games(context).listFiles();
-        if (games != null)
-            for (File candidate : games)
-                if (candidate.isDirectory() && !candidate.getName().startsWith(".") && launchable(candidate))
-                    return remember(context, candidate);
-        return null;
+        return launchable(own) ? own : null;
     }
 
     /** The hidden folder that holds the current copy for a moment while a re-import swaps it. */
@@ -70,16 +56,6 @@ public final class AnilGame {
             android.util.Log.w("IndigoHome", "Could not restore the previous copy");
     }
 
-    static File remember(Context context, File folder) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_PATH, folder.getAbsolutePath()).apply();
-        return folder;
-    }
-
-    static void forget(Context context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_PATH).apply();
-    }
-
     /** A prepared copy: the Android profile, both bundles and a preparation record. */
     static boolean launchable(File folder) {
         return folder.isDirectory()
@@ -87,9 +63,7 @@ public final class AnilGame {
                 && new File(folder, "mkxp.json").isFile()
                 && new File(folder, AnilBundles.BASE).isFile()
                 && new File(folder, AnilBundles.PLUGINS).isFile()
-                && (new File(folder, AnilPreparation.MARKER).isFile()
-                    || new File(folder, "indigo-bundle-report.json").isFile())
-                && !new File(folder, ".mkxpz-importing").exists();
+                && new File(folder, AnilPreparation.MARKER).isFile();
     }
 
     static Intent launchIntent(Context context, File folder) {

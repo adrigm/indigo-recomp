@@ -53,12 +53,11 @@ public final class AnilPreparationTest {
             check(Files.mismatch(new File(fromFolder, AnilBundles.PLUGINS).toPath(),
                     new File(fromZip, AnilBundles.PLUGINS).toPath()) == -1, "folder and ZIP agree");
 
-            // A copy prepared earlier is recognised and kept as it is.
+            // Only the original distribution is accepted, not a copy prepared earlier.
             File again = new File(work, "games/anil-again");
-            AnilPreparation.Summary reused = preparation.prepare(AnilPreparation.directory(fromFolder), again, null);
-            check(reused.alreadyPrepared, "prepared copy recognised");
-            check(Files.mismatch(new File(fromFolder, AnilBundles.BASE).toPath(),
-                    new File(again, AnilBundles.BASE).toPath()) == -1, "prepared bundles kept");
+            expectFailure(() -> preparation.prepare(AnilPreparation.directory(fromFolder), again, null),
+                    "prepared copy refused as a source");
+            check(!again.exists(), "refused prepared copy leaves nothing");
 
             // Refusals leave nothing behind.
             File refused = new File(work, "games/refused");

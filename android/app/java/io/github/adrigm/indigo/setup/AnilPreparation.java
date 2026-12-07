@@ -63,7 +63,6 @@ public final class AnilPreparation {
         public int files;
         public long bytes;
         public int skipped;
-        public boolean alreadyPrepared;
     }
 
     /** A folder on a normal file system, for tests and for already-imported copies. */
@@ -269,12 +268,10 @@ public final class AnilPreparation {
         Summary summary = new Summary();
         byte[][] bundles = new byte[2][];
         String[] prefix = {null};
-        boolean[] marker = {false};
         try {
             source.forEach(entry -> {
                 String relative = relativePath(entry.path(), prefix);
                 if (relative == null) {
-                    if (isPreparedMarker(entry.path(), prefix)) marker[0] = true;
                     summary.skipped++;
                     return;
                 }
@@ -307,48 +304,22 @@ public final class AnilPreparation {
                 if (!hasChild(staging, required))
                     throw new AnilBundles.PreparationException("Falta la carpeta " + required + " del juego.");
 
-            byte[] base;
-            byte[] plugins;
-            String transformedBy;
-            if (marker[0] && alreadyPrepared(bundles[0], bundles[1])) {
-                // A copy prepared on the PC with prepare-anil.ps1: same result, keep it.
-                base = bundles[0];
-                plugins = bundles[1];
-                summary.alreadyPrepared = true;
-                transformedBy = "pc";
-            } else {
-                AnilBundles.Result result = AnilBundles.transform(bundles[0], bundles[1], lock);
-                base = result.base;
-                plugins = result.plugins;
-                transformedBy = "android";
-            }
-            write(staging, AnilBundles.BASE, base);
-            write(staging, AnilBundles.PLUGINS, plugins);
+            AnilBundles.Result result = AnilBundles.transform(bundles[0], bundles[1], lock);
+            write(staging, AnilBundles.BASE, result.base);
+            write(staging, AnilBundles.PLUGINS, result.plugins);
             write(staging, "mkxp.json", profile.mkxpJson);
             write(staging, "indigo-android.rb", profile.androidRb);
             write(staging, "indigo-ruby/socket.rb", profile.socketRb);
             write(staging, "indigo-ruby/ipaddr.rb", profile.ipaddrRb);
             write(staging, "Game.ini", ("[Game]\nScripts=Data/Scripts.rxdata\nTitle=Pokemon Anil\n"
                     + "RTP1=\nRTP2=\nRTP3=\n").getBytes(StandardCharsets.UTF_8));
-            write(staging, MARKER, manifest(summary, transformedBy).getBytes(StandardCharsets.UTF_8));
+            write(staging, MARKER, manifest(summary).getBytes(StandardCharsets.UTF_8));
             if (!staging.renameTo(destination))
                 throw new IOException("No se pudo completar la copia preparada.");
             return summary;
         } catch (IOException | AnilBundles.PreparationException | RuntimeException error) {
             deleteTree(staging);
             throw error;
-        }
-    }
-
-    /** True when the bundles are the output that the PC or Android preparation produces. */
-    boolean alreadyPrepared(byte[] base, byte[] plugins) {
-        if (lock.baseOutputCanonicalSha256.isEmpty() || lock.pluginsOutputCanonicalSha256.isEmpty())
-            return false;
-        try {
-            return AnilBundles.canonicalSha256(base, false).equals(lock.baseOutputCanonicalSha256)
-                    && AnilBundles.canonicalSha256(plugins, true).equals(lock.pluginsOutputCanonicalSha256);
-        } catch (AnilBundles.PreparationException error) {
-            return false;
         }
     }
 
@@ -382,12 +353,6 @@ public final class AnilPreparation {
         return String.join("/", parts.subList(root, parts.size()));
     }
 
-    private static boolean isPreparedMarker(String path, String[] prefix) {
-        String normalized = path.replace('\\', '/');
-        String expected = (prefix[0] == null || prefix[0].isEmpty() ? "" : prefix[0] + "/") + MARKER;
-        return normalized.equals(expected) || normalized.endsWith("/" + MARKER) || normalized.equals(MARKER);
-    }
-
     static boolean allowed(String relative) {
         int slash = relative.indexOf('/');
         String folder = slash < 0 ? "" : relative.substring(0, slash).toLowerCase(Locale.ROOT);
@@ -407,11 +372,11 @@ public final class AnilPreparation {
         }
     }
 
-    private String manifest(Summary summary, String transformedBy) {
+    private String manifest(Summary summary) {
         return "{\n  \"schema\": \"indigo.anil.prepared.v2\",\n"
                 + "  \"launchable\": true,\n"
                 + "  \"profile\": \"anil-fixed-android\",\n"
-                + "  \"preparedBy\": \"" + transformedBy + "\",\n"
+                + "  \"preparedBy\": \"android\",\n"
                 + "  \"appVersion\": \"" + profile.appVersion.replaceAll("[^0-9A-Za-z.+-]", "") + "\",\n"
                 + "  \"baseSha256\": \"" + lock.baseSha256 + "\",\n"
                 + "  \"pluginsSha256\": \"" + lock.pluginsSha256 + "\",\n"
