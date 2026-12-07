@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Original read-only projection of the imported game's bag and regional map.
+# Called by the panel adapter on the Ruby game thread; never opens game menus.
+module IndigoAndroid
+  module Exploration
+    PAGE_SIZE = 40
+    MAX_POCKETS = 16
+    MAX_SLOTS = 8192
+    MAX_QUANTITY = 2_147_483_647
+    GRID_STEP = 16
+    IMAGE_ROOT = "Graphics/UI/Town Map/".freeze
+
+    def self.read(object, method, fallback = nil)
+      object && object.respond_to?(method) ? object.public_send(method) : fallback
+    end
+
+    def self.text(value, limit = 96)
+      string = value.to_s.dup
+      string.force_encoding(Encoding::UTF_8) if string.encoding == Encoding::ASCII_8BIT
+      string = string.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      string = string.gsub(/[\x00-\x1f\x7f]/, " ")
+      string.byteslice(0, limit).to_s.force_encoding(Encoding::UTF_8).scrub
+    end
+
+    def self.loaded?
+      player = defined?($player) ? $player : nil
+      return false unless player
+      if defined?(PartyAdapter) && PartyAdapter.respond_to?(:loaded_player)
+        return !!PartyAdapter.loaded_player(PartyAdapter.scene_name)
+      end
+      return false unless defined?($scene) && $scene
+      return false if $scene.class.name.to_s.match?(/Scene_(?:Intro|DebugIntro)|PokemonLoad/)
+      if defined?(SaveData) && SaveData.instance_variable_defined?(:@values)
+        value = SaveData.instance_variable_get(:@values).find { |entry| read(entry, :id) == :player }
+        return false if value && !value.loaded?
+      end
+      true
+    end
+
+    # Do not call PokemonBag#pockets: that accessor may rearrange the live bag.
+    # Inspect owned slots only, and resolve descriptions for the requested page.
+    def self.bag(pocket = 0, page = 0)
+      return nil unless loaded? && defined?($bag) && $bag && defined?(GameData::Item)
+      names = defined?(PokemonBag) ? PokemonBag.pocket_names : []
+      names = names.is_a?(Array) ? names.first(MAX_POCKETS) : []
+      pockets = names.each_with_index.map { |name, index| { "id" => index + 1, "name" => text(name) } }
+      requested = pocket.is_a?(Integer) && pocket.between?(0, names.length) ? pocket : 0
+      requested_page = page.is_a?(Integer) && page >= 0 ? page : 0
+      stored = $bag.instance_variable_get(:@pockets)
+      counts = {}
+      scanned = 0
+      truncated = false
+      if stored.is_a?(Array)
+        truncated = true if stored.length > MAX_POCKETS + 1
+        stored.first(MAX_POCKETS + 1).each do |slots|
+          next unless slots.is_a?(Array)
+          slots.each do |slot|
+            if scanned >= MAX_SLOTS
+              truncated = true
+              break
+            end
+            scanned += 1
+            next unless slot.is_a?(Array) && slot.length >= 2 && slot[1].is_a?(Integer) && slot[1] > 0
+            next unless slot[0].is_a?(Symbol) || slot[0].is_a?(String) || slot[0].is_a?(Integer) ||
+                        slot[0].is_a?(GameData::Item)
+            data = GameData::Item.try_get(slot[0])
+            next unless data
+            actual_pocket = read(data, :pocket)
+            next unless actual_pocket.is_a?(Integer) && actual_pocket.between?(1, names.length)
+            next unless requested == 0 || actual_pocket == requested
+            id = text(read(data, :id), 256)
+            if id.empty? || id.bytesize > 64
+              truncated = true
+              next
+            end
+            entry = counts[id] ||= [data, actual_pocket, 0]
+            total = entry[2] + slot[1]
+            truncated = true if total > MAX_QUANTITY
+            entry[2] = [total, MAX_QUANTITY].min
+          end
+          break if scanned >= MAX_SLOTS
+        end
+      end
+      page_count = [(counts.length + PAGE_SIZE - 1) / PAGE_SIZE, 1].max
+      selected_page = [requested_page, page_count - 1].min
+      items = counts.to_a.slice(selected_page * PAGE_SIZE, PAGE_SIZE).to_a.map do |id, entry|
+        data, actual_pocket, quantity = entry
+        name = text(read(data, :display_name, read(data, :name)), 96)
+        { "id" => id, "name" => name.empty? ? id : name,
+          "pocket" => actual_pocket, "quantity" => quantity,
+          "description" => text(read(data, :description), 384) }
+      end
+      { "pockets" => pockets, "pocket" => requested, "page" => selected_page,
+        "pageCount" => page_count, "items" => items, "truncated" => truncated }
+    end
+
+    def self.metadata(id)
+      return nil unless defined?(GameData::MapMetadata) && id.is_a?(Integer) && id > 0
+      GameData::MapMetadata.try_get(id)
+    end
+
+    def self.position(metadata)
+      raw = read(metadata, :town_map_position)
+      return nil unless raw.is_a?(Array) && raw.length >= 3
+      return nil unless raw.first(3).all? { |value| value.is_a?(Integer) && value >= 0 }
+      return nil if raw[1] > 4096 || raw[2] > 4096
+      raw.first(3)
+    end
+
+    def self.visited?(id)
+      global = defined?($PokemonGlobal) ? $PokemonGlobal : nil
+      visits = read(global, :visitedMaps)
+      !!(visits.respond_to?(:[]) && visits[id])
+    end
+
+    # A missing interior position may use only the player's own recent trail.
+    # There is no default to region 0 and no search through unexplored maps.
+    def self.current_position(map, meta)
+      raw = position(meta)
+      if raw
+        x, y = raw[1], raw[2]
+        size = read(meta, :town_map_size)
+        width, height = read(map, :width), read(map, :height)
+        player = defined?($game_player) ? $game_player : nil
+        tile_x, tile_y = read(player, :x), read(player, :y)
+        if size.is_a?(Array) && size[0].is_a?(Integer) && size[0].between?(1, 4096) &&
+           size[1].is_a?(String) && size[1].length <= 16384 &&
+           width.is_a?(Integer) && width > 0 && height.is_a?(Integer) && height > 0 &&
+           tile_x.is_a?(Integer) && tile_y.is_a?(Integer)
+          rows = (size[1].length + size[0] - 1) / size[0]
+          x += [[tile_x, 0].max, width - 1].min * size[0] / width if size[0] > 1
+          y += [[tile_y, 0].max, height - 1].min * rows / height if rows > 1
+        end
+        return [raw[0], x, y, "metadata"]
+      end
+      global = defined?($PokemonGlobal) ? $PokemonGlobal : nil
+      trail = read(global, :mapTrail)
+      return nil unless trail.is_a?(Array)
+      trail.first(16).each do |id|
+        next if id == read(map, :map_id) || !visited?(id)
+        previous = position(metadata(id))
+        return [previous[0], previous[1], previous[2], "trail"] if previous
+      end
+      nil
+    end
+
+    # This getter avoids MapMetadata#name, which substitutes the player's name
+    # with gsub! on a localized string in the imported version of Essentials.
+    def self.area_name(map, meta)
+      name = read(meta, :real_name)
+      if name && defined?(MessageTypes::MAP_NAMES) && respond_to?(:pbGetMessageFromHash, true)
+        name = pbGetMessageFromHash(MessageTypes::MAP_NAMES, name)
+      end
+      if name.to_s.empty? && respond_to?(:pbGetBasicMapNameFromId, true)
+        name = pbGetBasicMapNameFromId(read(map, :map_id))
+      end
+      name = name.to_s.dup
+      player = defined?($player) ? $player : nil
+      name = name.gsub(/\\PN/, read(player, :name, "").to_s)
+      if defined?($game_variables) && $game_variables
+        name = name.gsub(/\\v\[(\d+)\]/i) { $game_variables[Regexp.last_match(1).to_i].to_s }
+      end
+      text(name, 128)
+    end
+
+    def self.map_unlocked?
+      player = defined?($player) ? $player : nil
+      return true if read(player, :has_pokegear, false)
+      return false unless defined?($bag) && $bag && defined?(GameData::Item)
+      data = GameData::Item.try_get(:TOWNMAP)
+      return false unless data
+      stored = $bag.instance_variable_get(:@pockets)
+      return false unless stored.is_a?(Array)
+      stored.first(MAX_POCKETS + 1).any? do |slots|
+        slots.is_a?(Array) && slots.first(MAX_SLOTS).any? do |slot|
+          slot.is_a?(Array) && slot[0] == data.id && slot[1].is_a?(Integer) && slot[1] > 0
+        end
+      end
+    end
+
+    def self.image_path(filename)
+      return nil unless filename.is_a?(String)
+      relative = filename.dup.tr("\\", "/")
+      return nil if relative.empty? || relative.bytesize > 400 || relative.start_with?("/") ||
+                    relative.match?(/[\x00-\x1f\x7f:]/) ||
+                    relative.split("/").any? { |part| part.empty? || part == "." || part == ".." }
+      extensions = File.extname(relative).empty? ? [".png", ".bmp", ".gif", ".jpg", ".jpeg"] : [""]
+      extensions.each do |extension|
+        path = IMAGE_ROOT + relative + extension
+        next unless path.match?(/\.(?:png|bmp|gif|jpe?g)\z/i)
+        return text(path, 512) if File.file?(path)
+      end
+      nil
+    end
+
+    def self.overlays(region_id)
+      return [] unless defined?(Settings::REGION_MAP_EXTRAS) && defined?($game_switches) && $game_switches
+      result = []
+      Settings::REGION_MAP_EXTRAS.first(64).each do |graphic|
+        next unless graphic.is_a?(Array) && graphic.length >= 5 && graphic[0] == region_id
+        next unless graphic[1].is_a?(Integer) && graphic[1] > 0 && $game_switches[graphic[1]]
+        next unless graphic[2].is_a?(Integer) && graphic[3].is_a?(Integer) &&
+                    graphic[2].between?(0, 4096) && graphic[3].between?(0, 4096)
+        path = image_path(graphic[4])
+        result << { "imagePath" => path, "x" => graphic[2] * GRID_STEP, "y" => graphic[3] * GRID_STEP } if path
+        break if result.length >= 32
+      end
+      result
+    end
+
+    def self.map
+      return nil unless loaded? && defined?($game_map) && $game_map
+      current = $game_map
+      meta = read(current, :metadata)
+      map_id = read(current, :map_id)
+      location = current_position(current, meta)
+      region = nil
+      if location && defined?(GameData::TownMap)
+        region = GameData::TownMap.try_get(location[0])
+        location = nil unless region
+      end
+      allowed = map_unlocked?
+      path = allowed && region ? image_path(read(region, :filename)) : nil
+      {
+        "area" => area_name(current, meta),
+        "region" => region ? text(read(region, :name), 128) : nil,
+        "regionId" => location ? location[0] : nil,
+        "x" => location ? location[1] : nil, "y" => location ? location[2] : nil,
+        # Source-image pixel centers. Grid cells start at (0,0), step (16,16).
+        "iconX" => location ? location[1] * GRID_STEP + GRID_STEP / 2 : nil,
+        "iconY" => location ? location[2] * GRID_STEP + GRID_STEP / 2 : nil,
+        "imagePath" => path,
+        "overlays" => path ? overlays(location[0]) : [],
+        "visited" => map_id.is_a?(Integer) && visited?(map_id),
+        "positionSource" => location ? location[3] : "unavailable",
+        "outdoors" => !!read(meta, :outdoor_map, false),
+        "mapUnlocked" => allowed
+      }
+    end
+  end
+end

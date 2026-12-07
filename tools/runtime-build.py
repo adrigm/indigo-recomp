@@ -221,7 +221,7 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
-def desired_patches(runtime: Path, *, include_displays=True, include_party=True):
+def desired_patches(runtime: Path, *, include_displays=True, include_party=True, include_exploration=True):
     commit = run(["git", "rev-parse", "HEAD"], cwd=runtime)
     def base(name):
         return run(["git", "show", f"{commit}:{name}"], cwd=runtime) + "\n"
@@ -451,6 +451,38 @@ def desired_patches(runtime: Path, *, include_displays=True, include_party=True)
         byte[] partyResponse = PartyBridge.dispatch(cmd, arg);
         if (partyResponse != null)
             return partyResponse;""")
+    if not include_exploration:
+        return changes
+
+    text = replace_once(changes[name],
+        "            // The read-only bridge belongs to the APK, including for previously imported copies.",
+        "            // The panel bridge belongs to the APK, including for previously imported copies.")
+    text = replace_once(text, """                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
+                if (party != null) {
+                    preload.put(party.getAbsolutePath());""",
+        """                File data = extractAsset("indigo_exploration.rb", "indigo_exploration.rb");
+                File commands = extractAsset("indigo_exploration_commands.rb", "indigo_exploration_commands.rb");
+                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
+                if (data != null && commands != null && party != null) {
+                    preload.put(data.getAbsolutePath());
+                    preload.put(commands.getAbsolutePath());
+                    preload.put(party.getAbsolutePath());""")
+    text = replace_once(text, 'mIndigoPartyRoot == null ? "Panel de diagnóstico" : "Equipo"',
+        'mIndigoPartyRoot == null ? "Panel de diagnóstico" : "Panel Indigo"')
+    text = replace_once(text, """        // A release still reaches SDL if the same key was held before the player changed focus.
+        if (mIndigoDisplays != null && evt.getAction() == KeyEvent.ACTION_DOWN
+                && mIndigoDisplays.dispatchPanelKey(evt))""",
+        """        // The panel consumes both edges only for the keys it pressed.
+        if (mIndigoDisplays != null && mIndigoDisplays.dispatchPanelKey(evt))""")
+    changes[name] = replace_once(text, "    public boolean dispatchKeyEvent(KeyEvent evt)\n",
+        """    public boolean dispatchGenericMotionEvent(android.view.MotionEvent evt) {
+        return (mIndigoDisplays != null && mIndigoDisplays.dispatchPanelMotion(evt))
+            || super.dispatchGenericMotionEvent(evt);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent evt)
+""")
     return changes
 
 
@@ -458,6 +490,7 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
     changes = desired_patches(runtime)
     previous_m2 = desired_patches(runtime, include_displays=False)
     previous_m3 = desired_patches(runtime, include_party=False)
+    previous_m4 = desired_patches(runtime, include_exploration=False)
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
     if modified - changes.keys():
         fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - changes.keys())))
@@ -474,7 +507,8 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
         m1_resources = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                         '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
         known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
-        known_upgrade = any(name in stage and current == stage[name] for stage in (previous_m2, previous_m3))
+        known_upgrade = any(name in stage and current == stage[name]
+                            for stage in (previous_m2, previous_m3, previous_m4))
         if current != original and not (known_resource_upgrade or known_upgrade):
             fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
         if check_only:
@@ -616,7 +650,8 @@ def report(source_root: Path, lock, stamp: str, jobs: int):
     script_files = ["tools/runtime-build.py", "tools/linux/bootstrap-runtime.sh", "tools/linux/build-runtime.sh"]
     script_files += sorted(path.relative_to(source_root).as_posix()
                            for path in (source_root / "android/m3/src/main/java").rglob("*.java"))
-    script_files.append("android/m4/src/main/assets/indigo_party.rb")
+    script_files += sorted(path.relative_to(source_root).as_posix()
+                           for path in (source_root / "android/m4/src/main/assets").glob("*.rb"))
     result = {
         "status": "compiled-and-static-checks-passed-device-not-tested",
         "timestampUtc": stamp, "applicationId": APP_ID, "versionCode": 1,

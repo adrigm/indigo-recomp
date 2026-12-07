@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Original, read-only adapter for the user's imported Essentials game.
+# Original panel adapter for the user's imported Essentials game.
 # No game source/assets are included here. Called only on the Ruby game thread.
 module IndigoAndroid
   module PartyAdapter
     INTERVAL = 0.2
-    MAX_BYTES = 16 * 1024
+    MAX_BYTES = 64 * 1024
     METRICS_INTERVAL = 10.0
     METRICS_SAMPLES = 512
 
@@ -86,6 +86,7 @@ module IndigoAndroid
         @boot_token ||= "#{(clock * 1_000_000).to_i.to_s(36)}-#{object_id.to_s(36)}"
         @session_id = "m4-#{@boot_token}-#{@session_counter}"
         @revision = 0
+        @accepted_revision = nil
         @accepted_state = nil
         @pending_state = nil
         @pending_json = nil
@@ -110,15 +111,19 @@ module IndigoAndroid
       @icon_cache[key] = path
     end
 
+    def self.member_id(pokemon)
+      personal_id = read(pokemon, :personalID)
+      "p-#{personal_id.is_a?(Integer) ? personal_id.to_s(16) : 'unknown'}-#{pokemon.object_id.to_s(36)}"
+    end
+
     def self.member(pokemon)
       # These getters memoize level/gender/shininess. A shallow duplicate lets
       # them fill their own scalar caches without changing the imported party.
       copy = pokemon.dup
       status_id = read(copy, :status)
       item = read(copy, :item)
-      personal_id = read(copy, :personalID)
       {
-        "id" => "p-#{personal_id.is_a?(Integer) ? personal_id.to_s(16) : 'unknown'}-#{pokemon.object_id.to_s(36)}",
+        "id" => member_id(pokemon),
         "name" => text(copy.name, 96),
         "species" => text(copy.speciesName, 96),
         "speciesId" => text(copy.species, 64),
@@ -136,15 +141,34 @@ module IndigoAndroid
       }
     end
 
-    def self.sample
+    def self.sample(selection = ["team", 0, 0])
       scene = scene_name
       player = loaded_player(scene)
       session_for(player)
-      {
+      state = {
         "scene" => scene,
         "capabilities" => player ? ["view_party"] : [],
         "party" => player ? player.party.first(6).compact.map { |pokemon| member(pokemon) } : []
       }
+      if player && defined?(Exploration) && defined?(ExplorationCommands)
+        section, pocket, page = selection
+        ready = scene == "overworld" && !!ExplorationCommands.ready?
+        state["explorationReady"] = ready
+        state["map"] = Exploration.map if section == "map"
+        if section == "bag"
+          state["bag"] = Exploration.bag(pocket, page)
+          state["bag"]["items"].each do |item|
+            item["usable"] = ExplorationCommands.item_available?(item["id"])
+          end if state["bag"]
+        end
+        if ready
+          state["capabilities"] << "open_bag"
+          state["capabilities"] << "open_map" if state["map"] && state["map"]["mapUnlocked"]
+          state["capabilities"] << "reorder_party" if state["party"].length > 1
+          state["capabilities"] << "use_item" if state["bag"]
+        end
+      end
+      state
     end
 
     def self.publish(state, force)
@@ -163,6 +187,7 @@ module IndigoAndroid
       end
       if Android.bridge("indigo.party.snapshot", @pending_json).to_s == "ok"
         @accepted_state = @pending_state
+        @accepted_revision = @revision
         @pending_state = nil
         @pending_json = nil
         @metrics[:sent] += 1 if @metrics
@@ -211,6 +236,81 @@ module IndigoAndroid
       warn_once("metrics_error", error.class.name)
     end
 
+    def self.read_command
+      return if @command || @executing_command || !defined?(ExplorationCommands)
+      wire = Android.bridge("indigo.explore.take", "").to_s
+      return if wire.empty? || wire.bytesize > 1024
+      id, session, revision, action, *arguments = wire.split("|", -1)
+      return unless id && id.match?(/\A[1-9][0-9]{0,18}\z/)
+      unless session == @session_id && revision == @accepted_revision.to_s
+        finish_command(id, "stale")
+        return
+      end
+      unless @accepted_state && @accepted_state["explorationReady"]
+        finish_command(id, "busy")
+        return
+      end
+      args = command_arguments(action, arguments)
+      unless args
+        finish_command(id, "invalid")
+        return
+      end
+      unless @accepted_state["capabilities"].include?(action)
+        finish_command(id, "unavailable")
+        return
+      end
+      if action == "use_item" && !@accepted_state["bag"]["items"].any? { |item|
+        item["id"] == args["itemId"] && item["usable"]
+      }
+        finish_command(id, "unavailable")
+        return
+      end
+      @command = [id, session, revision, action, args]
+    end
+
+    def self.command_arguments(action, arguments)
+      return nil unless arguments.all? { |str| str.match?(/\A[A-Za-z0-9._-]{1,128}\z/) }
+      case action
+      when "open_map", "open_bag"
+        arguments.empty? ? {} : nil
+      when "reorder_party"
+        { "memberIds" => arguments } if arguments.length.between?(2, 6)
+      when "use_item"
+        { "itemId" => arguments[0], "memberId" => arguments[1] } if arguments.length.between?(1, 2)
+      end
+    end
+
+    def self.finish_command(id, code)
+      Android.bridge("indigo.explore.result", "#{id}|#{code}").to_s
+    end
+
+    # Called by the outer Scene_Map update. Graphics.update can also be called
+    # inside dialogue, battles and modal menus, so it only receives commands.
+    def self.drain_command
+      return if @executing_command || !@command
+      id, session, revision, action, args = @command
+      @command = nil
+      @executing_command = true
+      begin
+        return finish_command(id, "busy") unless ExplorationCommands.ready?
+        player = loaded_player(scene_name)
+        current = sample(@selection)
+        unless player && session == @session_id && revision == @accepted_revision.to_s &&
+               current == @accepted_state
+          return finish_command(id, "stale")
+        end
+        return unless finish_command(id, "started") == "ok"
+        code = ExplorationCommands.execute(action, args, player)
+        code = "error" unless %w[ok busy stale invalid unavailable no_effect opened].include?(code)
+        finish_command(id, code)
+      rescue StandardError => error
+        warn_once("command_error", error.class.name)
+        finish_command(id, "error")
+      ensure
+        @executing_command = false
+      end
+    end
+
     def self.tick
       return if @sampling || !@bridge_supported
       started = clock
@@ -219,7 +319,8 @@ module IndigoAndroid
         return if @next_poll && started < @next_poll
         @next_poll = started + INTERVAL
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        visible = gate.match?(/\A[12](?::[A-Za-z0-9._-]{1,64})?\z/)
+        match = /\A[12]:[0-9]+:(team|map|bag):([0-9]{1,2}):([0-9]{1,3})\z/.match(gate)
+        visible = !match.nil?
         mode = visible ? 1 : 0
         probing = gate.start_with?("2:") || gate == "2" || gate == "-2"
         configure_metrics(probing, mode, started)
@@ -228,11 +329,13 @@ module IndigoAndroid
           @last_gate = nil
           @pending_state = nil
           @pending_json = nil
+          @command = nil
           return
         end
         force = gate != @last_gate
+        @selection = [match[1], match[2].to_i, match[3].to_i]
         sample_started = clock
-        state = sample
+        state = sample(@selection)
         # Comparing the plain snapshot is the fingerprint; no engine object is
         # serialized, transferred to another thread, or retained as UI state.
         unchanged = state == @accepted_state && !@pending_state
@@ -243,6 +346,7 @@ module IndigoAndroid
           @metrics[:publish] += (clock - publish_started) * 1_000_000 if @metrics
         end
         @last_gate = gate
+        read_command
       rescue StandardError => error
         warn_once("sample_error", error.class.name)
         @next_poll = started + 1.0
@@ -267,6 +371,7 @@ module IndigoAndroid
       unless Graphics.singleton_class.ancestors.include?(GraphicsHook)
         Graphics.singleton_class.prepend(GraphicsHook)
       end
+      ExplorationCommands.install! if defined?(ExplorationCommands)
     end
 
     def self.arm!

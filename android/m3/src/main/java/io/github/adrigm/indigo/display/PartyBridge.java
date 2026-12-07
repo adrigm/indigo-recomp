@@ -26,10 +26,15 @@ public final class PartyBridge {
         if ("indigo.party.enabled".equals(command)) {
             if (!TeamFeed.enabled())
                 return benchmark ? MEASURE_OFF : OFF;
-            return ((benchmark ? "2:" : "1:") + TeamFeed.epoch()).getBytes(StandardCharsets.US_ASCII);
+            return ((benchmark ? "2:" : "1:") + TeamFeed.epoch() + ExplorationBridge.selection())
+                    .getBytes(StandardCharsets.US_ASCII);
         }
         if ("indigo.party.snapshot".equals(command))
             return "ok".equals(TeamFeed.offer(data)) ? OK : RETRY;
+        if ("indigo.explore.take".equals(command))
+            return ExplorationBridge.take();
+        if ("indigo.explore.result".equals(command))
+            return ExplorationBridge.respond(data);
         if ("indigo.party.metrics".equals(command)) {
             if (benchmark && data != null && data.length <= 240) {
                 String metrics = new String(data, StandardCharsets.US_ASCII);

@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.adrigm.indigo.display;
+
+import static io.github.adrigm.indigo.display.TeamSnapshot.array;
+import static io.github.adrigm.indigo.display.TeamSnapshot.flag;
+import static io.github.adrigm.indigo.display.TeamSnapshot.integer;
+import static io.github.adrigm.indigo.display.TeamSnapshot.nullableString;
+import static io.github.adrigm.indigo.display.TeamSnapshot.object;
+import static io.github.adrigm.indigo.display.TeamSnapshot.string;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Regional position and one page of the bag, parsed on the snapshot feed. */
+public final class ExplorationState {
+    private ExplorationState() {}
+
+    public static final class MapPosition {
+        public final String area;
+        public final String region;
+        public final Integer regionId;
+        public final Integer x;
+        public final Integer y;
+        public final Integer iconX;
+        public final Integer iconY;
+        public final String imagePath;
+        public final List<Overlay> overlays;
+        public final boolean visited;
+        public final boolean mapUnlocked;
+        public final String positionSource;
+
+        private MapPosition(JSONObject data) throws JSONException {
+            area = string(data, "area", 120, true);
+            region = nullableString(data, "region", 120);
+            regionId = coordinate(data, "regionId");
+            x = coordinate(data, "x");
+            y = coordinate(data, "y");
+            iconX = coordinate(data, "iconX");
+            iconY = coordinate(data, "iconY");
+            imagePath = nullableString(data, "imagePath", 512);
+            JSONArray entries = array(data, "overlays", 32);
+            List<Overlay> layers = new ArrayList<>(entries.length());
+            for (int i = 0; i < entries.length(); i++) {
+                layers.add(new Overlay(object(entries.get(i), "overlay")));
+            }
+            overlays = Collections.unmodifiableList(layers);
+            visited = flag(data, "visited");
+            mapUnlocked = flag(data, "mapUnlocked");
+            positionSource = string(data, "positionSource", 32, false);
+        }
+
+        static MapPosition parse(JSONObject root) throws JSONException {
+            return root.isNull("map") ? null : new MapPosition(object(root.get("map"), "map"));
+        }
+    }
+
+    public static final class Overlay {
+        public final String imagePath;
+        public final int x;
+        public final int y;
+
+        private Overlay(JSONObject data) throws JSONException {
+            imagePath = string(data, "imagePath", 512, false);
+            x = integer(data, "x", -131072, 131072);
+            y = integer(data, "y", -131072, 131072);
+        }
+    }
+
+    public static final class Bag {
+        public final List<Pocket> pockets;
+        public final int pocket;
+        public final int page;
+        public final int pageCount;
+        public final List<Item> items;
+
+        private Bag(JSONObject data) throws JSONException {
+            pocket = integer(data, "pocket", 0, 64);
+            pageCount = integer(data, "pageCount", 1, 1000);
+            page = integer(data, "page", 0, pageCount - 1);
+            JSONArray sections = array(data, "pockets", 64);
+            List<Pocket> parsedPockets = new ArrayList<>(sections.length());
+            for (int i = 0; i < sections.length(); i++) {
+                parsedPockets.add(new Pocket(object(sections.get(i), "pocket")));
+            }
+            pockets = Collections.unmodifiableList(parsedPockets);
+            JSONArray entries = array(data, "items", 40);
+            List<Item> parsedItems = new ArrayList<>(entries.length());
+            for (int i = 0; i < entries.length(); i++) {
+                parsedItems.add(new Item(object(entries.get(i), "item")));
+            }
+            items = Collections.unmodifiableList(parsedItems);
+        }
+
+        static Bag parse(JSONObject root) throws JSONException {
+            return root.isNull("bag") ? null : new Bag(object(root.get("bag"), "bag"));
+        }
+    }
+
+    public static final class Pocket {
+        public final int id;
+        public final String name;
+
+        private Pocket(JSONObject data) throws JSONException {
+            id = integer(data, "id", 1, 64);
+            name = string(data, "name", 96, false);
+        }
+    }
+
+    public static final class Item {
+        public final String id;
+        public final String name;
+        public final int pocket;
+        public final int quantity;
+        public final String description;
+        public final boolean usable;
+
+        private Item(JSONObject data) throws JSONException {
+            id = string(data, "id", 96, false);
+            name = string(data, "name", 128, false);
+            pocket = integer(data, "pocket", 1, 64);
+            quantity = integer(data, "quantity", 1, Integer.MAX_VALUE);
+            description = string(data, "description", 640, true);
+            usable = data.has("usable") && flag(data, "usable");
+        }
+    }
+
+    private static Integer coordinate(JSONObject data, String key) throws JSONException {
+        return data.isNull(key) ? null : integer(data, key, 0, 131072);
+    }
+}

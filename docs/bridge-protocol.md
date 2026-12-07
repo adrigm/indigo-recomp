@@ -1,10 +1,10 @@
 # Protocolo del panel
 
-M4 implementa la consulta del equipo en la versión 1. Usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. La cola de comandos para M5 y M6 sigue en diseño.
+La versión 1 usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. M4 introdujo la consulta del equipo. M5 amplía el snapshot con exploración y añade los primeros comandos.
 
 ## Estado publicado
 
-Cada snapshot de M4 incluye `protocolVersion`, `sessionId`, `revision`, `scene`, `capabilities` y `party`. `sessionId` cambia al arrancar o cargar una partida. `revision` crece dentro de esa sesión.
+Cada snapshot incluye `protocolVersion`, `sessionId`, `revision`, `scene`, `capabilities` y `party`. `sessionId` cambia al arrancar o cargar una partida. `revision` crece dentro de esa sesión.
 
 M4 publica `view_party` cuando hay un jugador cargado. En el título y durante la carga, se publica un equipo vacío sin esa capacidad. El panel conserva el miembro seleccionado al reordenar un mismo equipo y vuelve al primero al cambiar de partida.
 
@@ -23,15 +23,26 @@ Ejemplo ficticio de cabecera:
 
 Cada miembro incluye identidad de sesión, nombre, especie, nivel, PS actuales y máximos, estado, tipos, movimientos con PP y objeto equipado. El icono es una ruta relativa resuelta por el juego y leída del árbol privado importado. Las rutas fuera de las carpetas de iconos y huevos se rechazan.
 
-El adaptador se ejecuta en el hilo Ruby y comprueba cambios cada 200 ms. Al cerrar el panel, deja de consultar el equipo. El puente admite hasta 16 KiB, seis miembros, cuatro tipos por miembro y ocho movimientos por miembro. JNI recibe un mensaje y conserva como máximo uno pendiente. Android comprueba la versión y las revisiones en un hilo de análisis y entrega el modelo inmutable a la interfaz.
+Cuando se abre **Mapa**, el snapshot añade `map` con zona, región, celda y coordenadas del marcador sobre el PNG original. La ruta de la imagen y las capas dependen del progreso real del juego. `positionSource` indica si la posición procede de los metadatos de la zona o del último mapa visitado con coordenadas. **Bolsa** añade `bag` con bolsillos, una página de hasta 40 objetos, cantidades y descripciones. El bolsillo 0 agrupa todos los objetos y las páginas empiezan en 0.
 
-## Comandos para M5 y M6
+El adaptador se ejecuta en el hilo Ruby y comprueba cambios cada 200 ms. Consulta el mapa o la bolsa cuando la pestaña correspondiente está abierta y deja de consultar el juego al cerrar el panel. El puente admite hasta 64 KiB, seis miembros, cuatro tipos por miembro y ocho movimientos por miembro. JNI recibe un mensaje y conserva como máximo uno pendiente. Android comprueba la versión y las revisiones en un hilo de análisis y entrega el modelo inmutable a la interfaz.
 
-Campos mínimos: `requestId`, `sessionId`, `expectedRevision`, `action` y argumentos tipados. En combate añadir identificador de batalla, turno, fase y participante cuando sea necesario.
+## Comandos de exploración
 
-El motor valida sesión, contexto, fase y argumentos antes de actuar. Una revisión antigua se rechaza o revalida explícitamente según el tipo de acción. `requestId` evita consumir una solicitud dos veces. No aceptar código Ruby, rutas arbitrarias ni escritura libre de propiedades desde Android.
+El estado `explorationReady` y las capacidades del snapshot habilitan los controles. Android conserva una solicitud pendiente como máximo. El juego la obtiene por `indigo.explore.take` en la forma ASCII `id|sesión|revisión|acción|argumentos…`. Los identificadores y argumentos se limitan a caracteres alfanuméricos, punto, guion y guion bajo. Si una solicitud permanece en cola más de 2,5 s, caduca.
 
-La respuesta contiene el `requestId`, estado aceptado/rechazado, motivo legible por el panel y revisión resultante. Una confirmación de recepción no equivale a una acción completada. Al cargar partida, recrear sesión o perder conexión, cancelar comandos pendientes y deshabilitar temporalmente los botones.
+| Acción | Argumentos | Operación |
+| --- | --- | --- |
+| `open_map` | Ninguno | Abre la pantalla original si está desbloqueada |
+| `open_bag` | Ninguno | Abre la bolsa original |
+| `reorder_party` | Identificadores de la permutación completa | Usa la operación de intercambio del equipo del juego |
+| `use_item` | Identificador del objeto y miembro opcional | Usa el flujo de bolsa del juego y deja allí la elección del objetivo cuando corresponde |
+
+Ruby recibe la petición durante el muestreo y la ejecuta desde la actualización exterior de `Scene_Map`. Revalida sesión, revisión, contexto y estado antes de aceptar. La primera respuesta `id|started` confirma que empieza el flujo y devuelve el mando al juego. La respuesta terminal `id|resultado` informa del éxito, la salida de un menú, la falta de efecto o el rechazo. El siguiente snapshot refleja el nuevo estado. Cerrar el panel invalida las peticiones que seguían en cola.
+
+## Comandos para M6
+
+Las decisiones de combate necesitarán un identificador de batalla, turno, fase y participante. El motor deberá comprobar estos datos y consumir cada solicitud una sola vez.
 
 ## Primeras capacidades
 

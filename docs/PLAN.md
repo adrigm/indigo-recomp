@@ -71,6 +71,8 @@ La validación contempla cambios de equipo, daño, curación, evolución y carga
 
 ## M5 — Mapa, bolsa y acciones de exploración
 
+Implementa el mapa regional y la bolsa en el mismo panel del equipo. Un botón visible y **Select** alternan el foco del mando. El panel permite navegar con cruceta, A, B y L/R. El motor conserva las acciones de exploración y valida su contexto antes de ejecutarlas. [Registro de M5](M5-STATUS.md).
+
 Depende de M4. Mapa regional con posición y región reales; bolsa con cantidades y descripciones del juego. Añadir acciones de una en una, empezando por abrir los menús originales y, después, usar los métodos de juego apropiados.
 
 Entregables: consultas de mapa/bolsa, cambio de orden y uso de objetos donde proceda, con respuesta de éxito o rechazo. Comprobar mapas interiores, cambios de región, eventos, cantidades cero y cargas de partida.
@@ -95,6 +97,6 @@ Criterio de aceptación: completar la matriz del [plan de pruebas](TEST-PLAN.md)
 
 ## Orden y decisiones pendientes
 
-Ruta crítica: **M0 → M1 → M2 + M3 → M4 → M5 + M6 → M7**. M2 permite jugar a la copia importada y M4 añade el equipo nativo en vivo. M5 y M6 siguen pendientes.
+Ruta crítica: **M0 → M1 → M2 + M3 → M4 → M5 + M6 → M7**. M2 permite jugar a la copia importada, M4 añade el equipo nativo en vivo y M5 amplía el panel a exploración.
 
-Los siguientes pasos son las consultas y acciones de exploración de M5 y la selección táctil de comandos de M6. Sus fases de validación deberán cubrir las reglas y mecánicas particulares de Añil; M7 ampliará las pruebas prolongadas, guardados y distribución.
+M6 incorporará la selección de comandos de combate y validará las mecánicas de Añil. M7 ampliará las pruebas prolongadas, guardados y distribución.

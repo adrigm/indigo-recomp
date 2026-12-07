@@ -77,7 +77,7 @@ public final class TeamFeed {
     }
 
     /**
-     * JNI fast path: bounds-check, copy at most 16 KiB, replace one pending value, return.
+     * JNI fast path: bounds-check, copy at most 64 KiB, replace one pending value, return.
      * "ok" acknowledges queue acceptance; parsing/session validation happens asynchronously.
      */
     public static String offer(byte[] bytes) {
