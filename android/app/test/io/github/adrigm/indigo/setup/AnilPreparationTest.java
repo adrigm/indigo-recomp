@@ -67,6 +67,10 @@ public final class AnilPreparationTest {
             check(!refused.exists() && !new File(work, "games/.refused.preparing").exists(), "no partial copy left");
             expectFailure(() -> preparation.prepare(AnilPreparation.directory(work), fromFolder, null),
                     "existing destination preserved");
+
+            legacyZip(work, game, preparation);
+            symlinkedStorage(work, game, preparation);
+            zipNameTable();
             check(AnilPreparation.relativePath("../Data/x", new String[]{null}) == null || false, "unreachable");
         } catch (AnilBundles.PreparationException expected) {
             check(expected.getMessage().contains("no admitido"), "parent path rejected");
@@ -88,6 +92,106 @@ public final class AnilPreparationTest {
         check(summary.files == 7, "seven resources copied, got " + summary.files);
         check(AnilBundles.canonicalSha256(Files.readAllBytes(new File(prepared, AnilBundles.PLUGINS).toPath()), true)
                 .equals(lock.pluginsOutputCanonicalSha256), "plugins prepared like the PC");
+    }
+
+    /**
+     * Windows tar.exe and the Explorer write names with accents in CP437
+     * without the UTF-8 flag; macOS and Linux tools write UTF-8 without it.
+     * Both must import, and a damaged ZIP must give a clear refusal.
+     */
+    private static void legacyZip(File work, File game, AnilPreparation preparation) throws Exception {
+        File zip = new File(work, "legacy.zip");
+        String top = game.getName() + "/";
+        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip), StandardCharsets.ISO_8859_1)) {
+            // ISO-8859-1 writes each char as one raw byte and leaves the UTF-8 flag off.
+            Files.walk(game.toPath()).filter(Files::isRegularFile).sorted().forEach(path -> {
+                try {
+                    out.putNextEntry(new ZipEntry(top + game.toPath().relativize(path).toString().replace('\\', '/')));
+                    Files.copy(path, out);
+                    out.closeEntry();
+                } catch (IOException error) {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            });
+            rawEntry(out, top, new byte[]{'P', 'l', 'u', 'g', 'i', 'n', 's', '/', 'M', 'e', 'n', (byte) 0xA3, '/', 'a', '.', 'r', 'b'}, "src");
+            rawEntry(out, top, concat("Graphics/Pictures/pok".getBytes(StandardCharsets.US_ASCII), new byte[]{(byte) 0x82},
+                    "ball.png".getBytes(StandardCharsets.US_ASCII)), "cp437");
+            rawEntry(out, top, "Graphics/Pictures/añil.png".getBytes(StandardCharsets.UTF_8), "utf8");
+        }
+        File prepared = new File(work, "games/anil-legacy");
+        AnilPreparation.Summary summary = preparation.prepare(
+                AnilPreparation.zip(() -> new java.io.FileInputStream(zip)), prepared, null);
+        check(summary.files == 9, "legacy ZIP copies nine resources, got " + summary.files);
+        check(new File(prepared, "Graphics/Pictures/pokéball.png").isFile(), "CP437 name decoded");
+        check(new File(prepared, "Graphics/Pictures/añil.png").isFile(), "unflagged UTF-8 name decoded");
+        check(!new File(prepared, "Plugins").exists(), "legacy plugin sources skipped");
+
+        byte[] whole = Files.readAllBytes(zip.toPath());
+        File damaged = new File(work, "damaged.zip");
+        Files.write(damaged.toPath(), java.util.Arrays.copyOf(whole, whole.length / 2));
+        File refused = new File(work, "games/anil-damaged");
+        try {
+            preparation.prepare(AnilPreparation.zip(() -> new java.io.FileInputStream(damaged)), refused, null);
+            throw new AssertionError("damaged ZIP accepted");
+        } catch (AnilBundles.PreparationException expected) {
+            check(expected.getMessage().contains("ZIP"), "damaged ZIP refused with a clear message");
+        }
+        check(!refused.exists() && !new File(work, "games/.anil-damaged.preparing").exists(), "damaged ZIP leaves nothing");
+    }
+
+    /**
+     * Android keeps app files under /data/user/0, a link to /data/data. Files
+     * there are not links themselves and must be deleted; links inside a tree
+     * are removed without touching what they point to.
+     */
+    private static void symlinkedStorage(File work, File game, AnilPreparation preparation) throws Exception {
+        File real = new File(work, "real");
+        check(real.mkdirs(), "real storage created");
+        File link = new File(work, "link");
+        Files.createSymbolicLink(link.toPath(), real.toPath());
+        File outside = new File(work, "outside");
+        put(outside, "keep.txt", "keep");
+
+        File tree = new File(link, "games/old");
+        put(tree, "Graphics/a.png", "png");
+        Files.createSymbolicLink(new File(tree, "escape").toPath(), outside.toPath());
+        check(AnilPreparation.isSymlink(link), "the storage link is a link");
+        check(!AnilPreparation.isSymlink(tree), "a folder under a linked path is not a link");
+        AnilPreparation.deleteTree(tree);
+        check(!new File(real, "games/old").exists(), "tree under a linked path deleted");
+        check(new File(outside, "keep.txt").isFile(), "link target left alone");
+
+        // A staging folder left by an interrupted import is cleared on the next try.
+        put(new File(link, "games"), ".anil.preparing/Audio/x.ogg", "ogg");
+        File prepared = new File(link, "games/anil");
+        preparation.prepare(AnilPreparation.directory(game), prepared, null);
+        check(new File(prepared, AnilBundles.BASE).isFile(), "prepared over a leftover staging folder");
+        check(!new File(real, "games/.anil.preparing").exists(), "leftover staging folder removed");
+    }
+
+    private static void zipNameTable() {
+        java.nio.charset.Charset jdk;
+        try {
+            jdk = java.nio.charset.Charset.forName("IBM437");
+        } catch (RuntimeException unavailable) {
+            return;
+        }
+        byte[] high = new byte[128];
+        for (int i = 0; i < high.length; i++) high[i] = (byte) (0x80 + i);
+        check(ZipNames.cp437(high).equals(new String(high, jdk)), "CP437 table matches the JDK");
+        check(ZipNames.decode("Menú".getBytes(StandardCharsets.UTF_8)).equals("Menú"), "valid UTF-8 kept");
+    }
+
+    private static void rawEntry(ZipOutputStream out, String top, byte[] name, String content) throws IOException {
+        out.putNextEntry(new ZipEntry(top + new String(name, StandardCharsets.ISO_8859_1)));
+        out.write(content.getBytes(StandardCharsets.UTF_8));
+        out.closeEntry();
+    }
+
+    private static byte[] concat(byte[]... parts) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (byte[] part : parts) out.write(part, 0, part.length);
+        return out.toByteArray();
     }
 
     private static AnilPreparation.Profile profile() {

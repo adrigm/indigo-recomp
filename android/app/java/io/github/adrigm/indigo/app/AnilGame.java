@@ -54,6 +54,22 @@ public final class AnilGame {
         return null;
     }
 
+    /** The hidden folder that holds the current copy for a moment while a re-import swaps it. */
+    static File previousFolder(Context context) {
+        return new File(AppPaths.games(context), "." + FOLDER + "-old");
+    }
+
+    /**
+     * Puts the current copy back if a re-import was cut off right after moving
+     * it aside. Call only while no preparation is running.
+     */
+    static void restoreInterruptedSwap(Context context) {
+        File own = preparedFolder(context);
+        File previous = previousFolder(context);
+        if (!own.exists() && launchable(previous) && !previous.renameTo(own))
+            android.util.Log.w("IndigoHome", "Could not restore the previous copy");
+    }
+
     static File remember(Context context, File folder) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_PATH, folder.getAbsolutePath()).apply();

@@ -36,6 +36,7 @@ public final class HomeActivity extends Activity {
     private static final int PICK_FOLDER = 0x6B01;
     private static final int PICK_ZIP = 0x6B02;
     private static final long REQUIRED_FREE_BYTES = 900L * 1024 * 1024;
+    private static final String SOURCE_HINT = "Con el ZIP tarda menos de un minuto; con la carpeta, unos minutos.";
 
     /** One preparation at a time for the whole process, surviving activity recreation. */
     private static volatile Thread sWorker;
@@ -52,6 +53,8 @@ public final class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppShortcuts.publish(this);
+        if (sWorker == null) AnilGame.restoreInterruptedSwap(this);
         boolean setup = getIntent() != null && getIntent().getBooleanExtra(EXTRA_SETUP, false);
         File game = setup ? null : AnilGame.find(this);
         if (game != null && sWorker == null) {
@@ -59,10 +62,11 @@ public final class HomeActivity extends Activity {
             return;
         }
         buildWizard();
+        if (sWorker != null) return;
         showIdle(setup && AnilGame.find(this) != null
                 ? "Elige otra copia de Añil para sustituir la actual. Tus partidas no se tocan."
-                : "Para jugar necesitas tu propia copia de Pokémon Añil 4.1.1. Elige su carpeta o un ZIP. "
-                  + "La app copia lo necesario y prepara el juego; el original no se modifica.");
+                : "Para jugar necesitas tu propia copia de Pokémon Añil v4.14. Elige su ZIP o su carpeta. "
+                  + "La app copia lo necesario y prepara el juego; el original no se modifica.", SOURCE_HINT);
     }
 
     private void play(File game) {
@@ -85,7 +89,7 @@ public final class HomeActivity extends Activity {
                     return;
                 }
                 if (status == null) buildWizard();
-                showError("Hay una operación de partidas sin terminar. Abre Ajustes › Copias de partidas.");
+                showError("Hay una operación de partidas sin terminar. Abre Ajustes › Copias de partidas.", "");
             });
         }, "IndigoSaveCheck").start();
     }
@@ -134,10 +138,10 @@ public final class HomeActivity extends Activity {
             if (game != null) play(game);
         });
         column.addView(playButton, wide(24));
-        folderButton = button("Elegir la carpeta del juego", true, v -> pick(PICK_FOLDER));
-        column.addView(folderButton, wide(24));
-        zipButton = button("Elegir un ZIP", false, v -> pick(PICK_ZIP));
-        column.addView(zipButton, wide(10));
+        zipButton = button("Elegir el ZIP del juego", true, v -> pick(PICK_ZIP));
+        column.addView(zipButton, wide(24));
+        folderButton = button("Elegir la carpeta del juego", false, v -> pick(PICK_FOLDER));
+        column.addView(folderButton, wide(10));
         column.addView(button("Ajustes", false, v -> startActivity(new Intent(this, SettingsActivity.class))), wide(28));
         setContentView(scroll);
         if (sWorker != null) showWorking("Preparando el juego…");
@@ -162,10 +166,10 @@ public final class HomeActivity extends Activity {
         return params;
     }
 
-    private void showIdle(String message) {
+    private void showIdle(String message, String note) {
         status.setText(message);
         status.setTextColor(IndigoTheme.TEXT);
-        detail.setText("");
+        detail.setText(note);
         progress.setVisibility(View.GONE);
         folderButton.setVisibility(View.VISIBLE);
         zipButton.setVisibility(View.VISIBLE);
@@ -175,6 +179,8 @@ public final class HomeActivity extends Activity {
 
     private void showWorking(String message) {
         status.setText(message);
+        status.setTextColor(IndigoTheme.TEXT);
+        detail.setText("");
         progress.setVisibility(View.VISIBLE);
         folderButton.setVisibility(View.GONE);
         zipButton.setVisibility(View.GONE);
@@ -182,8 +188,8 @@ public final class HomeActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
-    private void showError(String message) {
-        showIdle(message);
+    private void showError(String message, String note) {
+        showIdle(message, note);
         status.setTextColor(IndigoTheme.RED);
     }
 
@@ -203,7 +209,7 @@ public final class HomeActivity extends Activity {
         try {
             startActivityForResult(intent, request);
         } catch (android.content.ActivityNotFoundException error) {
-            showError("Este dispositivo no tiene selector de archivos.");
+            showError("Este dispositivo no tiene selector de archivos.", "");
         }
     }
 
@@ -230,7 +236,7 @@ public final class HomeActivity extends Activity {
         File games = destination.getParentFile();
         if (games.getUsableSpace() < REQUIRED_FREE_BYTES) {
             showError(String.format(Locale.ROOT, "Necesitas al menos %d MB libres para preparar el juego.",
-                    REQUIRED_FREE_BYTES / (1024 * 1024)));
+                    REQUIRED_FREE_BYTES / (1024 * 1024)), "");
             return;
         }
         showWorking("Preparando el juego. Puede tardar unos minutos…");
@@ -238,16 +244,17 @@ public final class HomeActivity extends Activity {
         sCancel = false;
         Thread worker = new Thread(() -> {
             String error = null;
+            String note = "";
             AnilPreparation.Summary summary = null;
-            File replaced = null;
             try {
                 AnilPreparation preparation = new AnilPreparation(AnilGame.lock(app), AnilGame.profile(app));
-                File target = destination;
-                if (target.exists()) {
-                    // Re-import: prepare beside the current copy and swap at the end.
-                    target = new File(games, destination.getName() + "-new");
-                    AnilPreparation.deleteTree(target);
-                }
+                // Hidden names, so a copy left by an interrupted re-import is never adopted.
+                File fresh = new File(games, "." + destination.getName() + "-new");
+                File previous = AnilGame.previousFolder(app);
+                AnilGame.restoreInterruptedSwap(app);
+                removeLeftover(fresh);
+                removeLeftover(previous);
+                File target = destination.exists() ? fresh : destination;
                 summary = preparation.prepare(source, target, (bytes, files, path) -> {
                     main.post(() -> {
                         if (detail != null)
@@ -255,40 +262,64 @@ public final class HomeActivity extends Activity {
                     });
                     return !sCancel;
                 });
-                if (!target.equals(destination)) {
-                    replaced = new File(games, destination.getName() + "-old");
-                    AnilPreparation.deleteTree(replaced);
-                    if (!destination.renameTo(replaced) || !target.renameTo(destination))
-                        throw new java.io.IOException("No se pudo sustituir la copia anterior.");
-                    AnilPreparation.deleteTree(replaced);
-                }
+                if (target == fresh) swap(fresh, destination, previous);
                 AnilGame.remember(app, destination);
             } catch (AnilBundles.PreparationException failure) {
                 error = failure.getMessage();
+                if (failure.getCause() != null) {
+                    Log.w(TAG, "Preparation refused", failure);
+                    note = "Detalle: " + failure.getCause().getMessage();
+                }
             } catch (java.io.IOException | RuntimeException failure) {
                 Log.w(TAG, "Preparation failed", failure);
-                error = "No se pudo preparar el juego: " + failure.getMessage();
+                error = "No se pudo preparar el juego. Comprueba el espacio libre y vuelve a intentarlo.";
+                note = "Detalle: " + failure.getMessage();
             } finally {
                 sWorker = null;
             }
             String finalError = error;
+            String finalNote = note;
             AnilPreparation.Summary finalSummary = summary;
-            main.post(() -> finished(finalError, finalSummary));
+            main.post(() -> finished(finalError, finalNote, finalSummary));
         }, "IndigoPreparation");
         sWorker = worker;
         worker.start();
     }
 
-    private void finished(String error, AnilPreparation.Summary summary) {
+    /**
+     * Puts the freshly prepared copy in place of the current one. If the second
+     * rename fails, the current copy goes back, so the player always keeps a
+     * copy that starts.
+     */
+    private static void swap(File fresh, File destination, File previous) throws java.io.IOException {
+        if (!destination.renameTo(previous))
+            throw new java.io.IOException("No se pudo apartar la copia anterior.");
+        if (!fresh.renameTo(destination)) {
+            boolean restored = previous.renameTo(destination);
+            throw new java.io.IOException(restored
+                    ? "No se pudo colocar la copia nueva; se conserva la anterior."
+                    : "No se pudo colocar la copia nueva.");
+        }
+        AnilPreparation.deleteTree(previous);
+        if (previous.exists()) Log.w(TAG, "The previous copy could not be removed; it is removed next time");
+    }
+
+    private static void removeLeftover(File folder) throws java.io.IOException {
+        if (!folder.exists()) return;
+        AnilPreparation.deleteTree(folder);
+        if (folder.exists()) throw new java.io.IOException("No se pudo borrar " + folder.getName());
+    }
+
+    private void finished(String error, String note, AnilPreparation.Summary summary) {
         if (isFinishing() || isDestroyed()) return;
         if (error != null) {
-            showError(error);
+            showError(error, note);
             return;
         }
         showIdle(summary != null && summary.alreadyPrepared
                 ? "Copia preparada importada. ¡Listo para jugar!"
-                : "Juego preparado. ¡Listo para jugar!");
-        if (summary != null)
-            detail.setText(String.format(Locale.ROOT, "%d archivos · %d MB", summary.files, summary.bytes / (1024 * 1024)));
+                : "Juego preparado. ¡Listo para jugar!",
+                summary == null ? "" : String.format(Locale.ROOT, "%d archivos · %d MB",
+                        summary.files, summary.bytes / (1024 * 1024)));
     }
 }

@@ -58,6 +58,7 @@ public final class AnilBundles {
 
     public static final class PreparationException extends Exception {
         PreparationException(String message) { super(message); }
+        PreparationException(String message, Throwable cause) { super(message, cause); }
     }
 
     private static final List<Pattern> UPDATER = Arrays.asList(
@@ -77,7 +78,7 @@ public final class AnilBundles {
     public static Result transform(byte[] baseBytes, byte[] pluginBytes, Lock lock)
             throws PreparationException {
         if (!sha256(baseBytes).equals(lock.baseSha256) || !sha256(pluginBytes).equals(lock.pluginsSha256))
-            throw new PreparationException("Esta copia de Añil no es la versión compatible (4.1.1).");
+            throw new PreparationException("Esta copia de Añil no es la compatible: Indigo funciona con la descarga v4.14 (versión interna 4.1.1).");
         RArray base = list(load(baseBytes));
         RArray plugins = list(load(pluginBytes));
         RArray originalBase = list(load(baseBytes));

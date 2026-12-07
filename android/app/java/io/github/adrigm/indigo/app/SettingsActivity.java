@@ -2,9 +2,14 @@
 package io.github.adrigm.indigo.app;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -18,9 +23,17 @@ import io.github.adrigm.indigo.display.IndigoTheme;
 import io.github.adrigm.indigo.recovery.SaveRecovery;
 
 import java.io.File;
+import java.util.List;
 
 /** Indigo's own settings: screens, controller, saves, updates and the game copy. */
 public final class SettingsActivity extends Activity {
+    /** What to open once the game has been closed: {@link #SAVES} or {@link #REIMPORT}. */
+    private static final String EXTRA_THEN = "io.github.adrigm.indigo.THEN";
+    private static final String SAVES = "saves";
+    private static final String REIMPORT = "reimport";
+    private static final long CLOSE_TIMEOUT_MS = 5000;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
     private SaveRecovery saves;
 
     @Override
@@ -42,13 +55,13 @@ public final class SettingsActivity extends Activity {
                 v -> DisplayRouting.showSettings(this));
         row(column, "Botones del mando", "Intercambia A y B si tu mando los tiene al revés.", v -> controller());
         section(column, "Datos");
-        row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas. Cierra el juego antes.",
-                v -> saves.show());
+        row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas.",
+                v -> whenGameClosed("Copias de partidas", SAVES));
         if ("io.github.adrigm.indigo".equals(getPackageName()))
             row(column, "Buscar actualizaciones", "Consulta las versiones publicadas del proyecto.",
                     v -> io.github.adrigm.indigo.update.ReleaseUpdates.show(this));
         row(column, "Volver a importar el juego", "Prepara otra vez tu copia de Añil. Las partidas se conservan.",
-                v -> reimport());
+                v -> whenGameClosed("Volver a importar", REIMPORT));
         section(column, "Avanzado");
         row(column, "Biblioteca de mkxp-z", "El lanzador genérico del motor, con su gestor de archivos.",
                 v -> startActivity(new Intent(this, com.hatkid.mkxpz.launcher.LauncherActivity.class)));
@@ -58,7 +71,68 @@ public final class SettingsActivity extends Activity {
                 12, IndigoTheme.MUTED, false);
         about.setGravity(Gravity.CENTER);
         column.addView(about, params(28));
+        TextView hint = IndigoTheme.text(this, "Con el juego cerrado, mantén pulsado el icono de la app para abrir Ajustes.",
+                12, IndigoTheme.MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        column.addView(hint, params(6));
         setContentView(scroll);
+
+        String then = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_THEN);
+        if (savedInstanceState == null && then != null) main.post(() -> open(then));
+    }
+
+    /** Runs {@code then} at once, or after offering to close the game when it is open. */
+    private void whenGameClosed(String title, String then) {
+        if (!SaveRecovery.gameRunning(this)) {
+            open(then);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(title)
+                .setMessage("Para esto hay que cerrar el juego. Lo que no hayas guardado se perderá.")
+                .setPositiveButton("Cerrar el juego", (dialog, which) -> closeGame(then))
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void open(String then) {
+        if (SAVES.equals(then)) saves.show();
+        else if (REIMPORT.equals(then))
+            startActivity(new Intent(this, HomeActivity.class).putExtra(HomeActivity.EXTRA_SETUP, true));
+    }
+
+    /**
+     * Ends the game's process, waits until the system no longer lists it, and
+     * then reopens Ajustes in a task of its own, so going back does not bring
+     * the closed game up again.
+     */
+    private void closeGame(String then) {
+        ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        List<ActivityManager.RunningAppProcessInfo> processes = manager == null ? null : manager.getRunningAppProcesses();
+        String game = getPackageName() + ":game";
+        if (processes != null)
+            for (ActivityManager.RunningAppProcessInfo process : processes)
+                if (process.uid == Process.myUid() && game.equals(process.processName))
+                    Process.killProcess(process.pid);
+        long deadline = SystemClock.uptimeMillis() + CLOSE_TIMEOUT_MS;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                if (SaveRecovery.gameRunning(SettingsActivity.this)) {
+                    if (SystemClock.uptimeMillis() < deadline) {
+                        main.postDelayed(this, 200);
+                    } else {
+                        new AlertDialog.Builder(SettingsActivity.this).setTitle("Cerrar el juego")
+                                .setMessage("No se pudo cerrar el juego. Ciérralo con Salir en su menú y vuelve a intentarlo.")
+                                .setPositiveButton(android.R.string.ok, null).show();
+                    }
+                    return;
+                }
+                startActivity(new Intent(SettingsActivity.this, SettingsActivity.class)
+                        .putExtra(EXTRA_THEN, then)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                finish();
+            }
+        }, 200);
     }
 
     private void controller() {
@@ -70,16 +144,6 @@ public final class SettingsActivity extends Activity {
                             dialog.dismiss();
                         })
                 .setNegativeButton(android.R.string.cancel, null).show();
-    }
-
-    private void reimport() {
-        if (SaveRecovery.gameRunning(this)) {
-            new AlertDialog.Builder(this).setTitle("Volver a importar")
-                    .setMessage("Cierra el juego antes de volver a importarlo.")
-                    .setPositiveButton(android.R.string.ok, null).show();
-            return;
-        }
-        startActivity(new Intent(this, HomeActivity.class).putExtra(HomeActivity.EXTRA_SETUP, true));
     }
 
     private String version() {

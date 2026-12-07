@@ -91,27 +91,135 @@ public final class AnilPreparation {
         }
     }
 
-    /** A ZIP read as a stream, such as one opened with the system file picker. */
+    /**
+     * A ZIP read as a stream, such as one opened with the system file picker.
+     * Names without the UTF-8 flag are decoded by {@link ZipNames}, so a ZIP
+     * made by Windows tar.exe or the Explorer reads as well as any other.
+     */
     public static Source zip(StreamOpener opener) {
         return consumer -> {
+            ZipTail tail = new ZipTail(opener.open());
             try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
-                    new java.io.BufferedInputStream(opener.open(), 1 << 16), StandardCharsets.UTF_8)) {
+                    new java.io.BufferedInputStream(tail, 1 << 16), ZipNames.CHARSET)) {
                 java.util.zip.ZipEntry entry;
-                while ((entry = zip.getNextEntry()) != null) {
+                while (true) {
+                    entry = nextEntry(zip);
+                    if (entry == null) {
+                        // The reader also stops quietly where a cut-off download ends,
+                        // so only the end record that closes every ZIP proves it is whole.
+                        if (!tail.endsWithEndRecord()) throw damagedZip(null);
+                        break;
+                    }
                     if (entry.isDirectory()) continue;
                     String path = entry.getName();
                     long size = entry.getSize();
                     InputStream body = new java.io.FilterInputStream(zip) {
+                        @Override public int read() throws IOException {
+                            try { return super.read(); } catch (IOException error) { throw new DamagedZip(error); }
+                        }
+                        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+                            try { return super.read(buffer, offset, length); }
+                            catch (IOException error) { throw new DamagedZip(error); }
+                        }
                         @Override public void close() { /* the ZIP stream stays open */ }
                     };
-                    consumer.accept(new Entry() {
-                        public String path() { return path; }
-                        public long size() { return size; }
-                        public InputStream open() { return body; }
-                    });
+                    try {
+                        consumer.accept(new Entry() {
+                            public String path() { return path; }
+                            public long size() { return size; }
+                            public InputStream open() { return body; }
+                        });
+                    } catch (DamagedZip damaged) {
+                        throw damagedZip(damaged.getCause());
+                    }
                 }
             }
         };
+    }
+
+    /**
+     * Remembers the last bytes of the ZIP read through it, enough to hold the
+     * end-of-central-directory record with the longest comment.
+     */
+    private static final class ZipTail extends java.io.FilterInputStream {
+        private static final int END_RECORD = 22;
+        private final byte[] ring = new byte[END_RECORD + 0xFFFF];
+        private long total;
+
+        ZipTail(InputStream in) { super(in); }
+
+        @Override public int read() throws IOException {
+            int value = super.read();
+            if (value >= 0) keep(new byte[]{(byte) value}, 0, 1);
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            int count = super.read(buffer, offset, length);
+            if (count > 0) keep(buffer, offset, count);
+            return count;
+        }
+
+        @Override public long skip(long count) throws IOException {
+            byte[] buffer = new byte[(int) Math.min(count, 1 << 16)];
+            int read = read(buffer, 0, buffer.length);
+            return Math.max(read, 0);
+        }
+
+        private void keep(byte[] buffer, int offset, int count) {
+            if (count > ring.length) {
+                offset += count - ring.length;
+                total += count - ring.length;
+                count = ring.length;
+            }
+            while (count > 0) {
+                int at = (int) (total % ring.length);
+                int chunk = Math.min(count, ring.length - at);
+                System.arraycopy(buffer, offset, ring, at, chunk);
+                offset += chunk;
+                count -= chunk;
+                total += chunk;
+            }
+        }
+
+        /** Reads the rest of the stream and looks for the end record that closes the archive. */
+        boolean endsWithEndRecord() {
+            byte[] buffer = new byte[1 << 16];
+            try {
+                while (read(buffer, 0, buffer.length) >= 0) { /* drain the central directory */ }
+            } catch (IOException error) {
+                return false;
+            }
+            int length = (int) Math.min(total, ring.length);
+            byte[] end = new byte[length];
+            for (int i = 0; i < length; i++) end[i] = ring[(int) ((total - length + i) % ring.length)];
+            for (int at = length - END_RECORD; at >= 0; at--) {
+                if (end[at] != 'P' || end[at + 1] != 'K' || end[at + 2] != 5 || end[at + 3] != 6) continue;
+                int comment = (end[at + 20] & 0xFF) | (end[at + 21] & 0xFF) << 8;
+                if (at + END_RECORD + comment == length) return true;
+            }
+            return false;
+        }
+    }
+
+    /** A read from the ZIP failed, as opposed to a write to the prepared copy. */
+    private static final class DamagedZip extends IOException {
+        DamagedZip(IOException cause) { super(cause.getMessage(), cause); }
+    }
+
+    private static AnilBundles.PreparationException damagedZip(Throwable cause) {
+        return new AnilBundles.PreparationException(
+                "No se puede leer el ZIP: puede estar incompleto o dañado. Vuelve a crearlo o elige la carpeta del juego.",
+                cause);
+    }
+
+    private static java.util.zip.ZipEntry nextEntry(java.util.zip.ZipInputStream zip)
+            throws IOException, AnilBundles.PreparationException {
+        try {
+            return zip.getNextEntry();
+        } catch (IOException | IllegalArgumentException damaged) {
+            throw damagedZip(damaged);
+        }
     }
 
     public interface StreamOpener {
@@ -375,9 +483,17 @@ public final class AnilPreparation {
         file.delete();
     }
 
-    private static boolean isSymlink(File file) {
+    /**
+     * True when {@code file} itself is a symbolic link. Only the last part of
+     * the path counts: app storage sits under links such as /data/user/0, so
+     * comparing the whole canonical path would call every file a link.
+     */
+    static boolean isSymlink(File file) {
         try {
-            return !file.getCanonicalFile().equals(file.getAbsoluteFile());
+            File parent = file.getAbsoluteFile().getParentFile();
+            if (parent == null) return false;
+            File resolved = new File(parent.getCanonicalFile(), file.getName());
+            return !resolved.getCanonicalFile().equals(resolved.getAbsoluteFile());
         } catch (IOException error) {
             return true;
         }
