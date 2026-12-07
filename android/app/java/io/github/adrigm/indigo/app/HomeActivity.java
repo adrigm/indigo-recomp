@@ -264,11 +264,9 @@ public final class HomeActivity extends Activity {
                 });
                 if (target == fresh) swap(fresh, destination, previous);
             } catch (AnilBundles.PreparationException failure) {
+                // The message already says what to do; the cause, if any, is for the log.
                 error = failure.getMessage();
-                if (failure.getCause() != null) {
-                    Log.w(TAG, "Preparation refused", failure);
-                    note = "Detalle: " + failure.getCause().getMessage();
-                }
+                if (failure.getCause() != null) Log.w(TAG, "Preparation refused", failure);
             } catch (java.io.IOException | RuntimeException failure) {
                 Log.w(TAG, "Preparation failed", failure);
                 error = "No se pudo preparar el juego. Comprueba el espacio libre y vuelve a intentarlo.";
