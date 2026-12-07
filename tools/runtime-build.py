@@ -19,6 +19,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
+from linux.project_git import git_args
+
 PREFIX = Path("/opt/indigo")
 APP_ID = "io.github.adrigm.indigo"
 PACKAGES = ["build-essential", "cmake", "autoconf", "automake", "libtool",
@@ -675,7 +677,7 @@ def release_version(source_root: Path, variant: str):
         if code <= 1:
             fail("A baseline needs a versionCode below the first public release.")
         return (1, "0.1.0-m7-test")
-    if run(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=source_root):
+    if run([*git_args(source_root), "status", "--porcelain", "--untracked-files=normal"]):
         fail("Build a public release from a clean Git checkout.")
     return (code, name)
 
@@ -755,7 +757,8 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
     maven_cache = PREFIX / "gradle-home/caches/modules-2/files-2.1"
     maven = [{"artifact": p.relative_to(maven_cache).as_posix(), "sha256": digest(p)}
              for p in sorted(maven_cache.rglob("*")) if p.is_file()] if maven_cache.exists() else []
-    script_files = ["tools/runtime-build.py", "tools/linux/bootstrap-runtime.sh", "tools/linux/build-runtime.sh"]
+    script_files = ["tools/runtime-build.py", "tools/linux/bootstrap-runtime.sh",
+                    "tools/linux/build-runtime.sh", "tools/linux/project_git.py"]
     script_files += sorted(path.relative_to(source_root).as_posix()
                            for path in (source_root / "android/m3/src/main/java").rglob("*.java"))
     script_files += sorted(path.relative_to(source_root).as_posix()
@@ -767,8 +770,8 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
         "timestampUtc": stamp, "applicationId": application_id,
         "variant": variant, "versionCode": version_code, "versionName": version_name,
         "runtimeCommit": lock["runtime"]["commit"], "jobs": jobs,
-        "projectCommit": run(["git", "rev-parse", "HEAD"], cwd=source_root),
-        "projectTrackedChanges": run(["git", "diff", "--name-only", "HEAD"], cwd=source_root).splitlines(),
+        "projectCommit": run([*git_args(source_root), "rev-parse", "HEAD"]),
+        "projectTrackedChanges": run([*git_args(source_root), "diff", "--name-only", "HEAD"]).splitlines(),
         "apk": {"file": exported.name, "sha256": digest(exported), "sizeBytes": exported.stat().st_size},
         "diagnosticCertificateSha256": certificate_sha256,
         "lockSha256": digest(source_root / "native-dependencies.lock.json"),

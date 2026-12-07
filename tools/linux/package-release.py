@@ -17,6 +17,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
+from project_git import git_args
+
 
 PREFIX = Path("/opt/indigo")
 RUNTIME = PREFIX / "runtime"
@@ -68,7 +70,7 @@ def run(*command):
 
 
 def git(directory, *args):
-    return run("git", "-C", directory, *args)
+    return run(*git_args(directory), *args)
 
 
 def json_file(path):
@@ -154,7 +156,7 @@ def verify_apk(apk, unsigned, metadata, report):
 
 def archive_git(repo, commit, target):
     target.mkdir(parents=True, exist_ok=True)
-    with subprocess.Popen(["git", "-C", repo, "archive", "--format=tar", commit],
+    with subprocess.Popen([*git_args(repo), "archive", "--format=tar", commit],
                           stdout=subprocess.PIPE) as archive:
         with tarfile.open(fileobj=archive.stdout, mode="r|") as stored:
             stored.extractall(target, filter="data")
