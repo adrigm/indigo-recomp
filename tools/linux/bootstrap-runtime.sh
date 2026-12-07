@@ -44,7 +44,7 @@ fi
 python3 "$HELPER" --source-root "$SOURCE_ROOT" sdk-catalog
 sdkmanager --sdk_root="$ANDROID_HOME" --licenses < <(printf 'y\n%.0s' {1..100})
 sdkmanager --sdk_root="$ANDROID_HOME" --install \
-  'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;25.2.9519653'
+  'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;25.2.9519653' 'platform-tools'
 python3 "$HELPER" --source-root "$SOURCE_ROOT" sdk-verify
 
 mkdir -p "$PREFIX/keys"

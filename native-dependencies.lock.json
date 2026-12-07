@@ -48,7 +48,8 @@
     "sdkPackages": [
       {"path":"platforms;android-37.0","revision":"2","archiveUrl":"platform-37.0_r02.zip","archiveSha1":"ed8ebf7f8822a4de5686d427f237d2fa30ff7410"},
       {"path":"build-tools;36.0.0","revision":"36.0.0","archiveUrl":"build-tools_r36_linux.zip","archiveSha1":"b0b6376977657e8ad9b969bacf4093601da2c6fb"},
-      {"path":"ndk;25.2.9519653","revision":"25.2.9519653","archiveUrl":"android-ndk-r25c-linux.zip","archiveSha1":"53af80a1cce9144025b81c78c8cd556bff42bd0e"}
+      {"path":"ndk;25.2.9519653","revision":"25.2.9519653","archiveUrl":"android-ndk-r25c-linux.zip","archiveSha1":"53af80a1cce9144025b81c78c8cd556bff42bd0e"},
+      {"path":"platform-tools","revision":"37.0.3","archiveUrl":"platform-tools_r37.0.3-linux.zip","archiveSha1":"e1579b288a7ae4e9bc28dedec6a154d78b3c04ed"}
     ],
     "hostPackages":"Installed Ubuntu package versions are recorded in each build report; apt packages are not frozen to a snapshot yet.",
     "mavenDependencies":"Resolved Gradle artifact SHA-256 values are collected in each successful build report; a reviewed Gradle verification metadata baseline is still pending."

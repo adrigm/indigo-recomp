@@ -96,19 +96,35 @@ module IndigoRuntimeSmoke
   end
 
   def self.create_tone
-    # 300 ms of original 440 Hz PCM, with a short envelope to avoid clicks.
+    # 800 ms of original 440 Hz PCM, with a 30 ms envelope to avoid clicks.
     rate = 22050
-    samples = (rate * 0.3).to_i
+    samples = (rate * 0.8).to_i
     pcm = (0...samples).map do |index|
-      edge = [index / 220.0, (samples - index - 1) / 220.0, 1.0].min
-      (Math.sin(index * 2.0 * Math::PI * 440.0 / rate) * 6500 * edge).to_i
+      edge = [index / 661.5, (samples - index - 1) / 661.5, 1.0].min
+      (Math.sin(index * 2.0 * Math::PI * 440.0 / rate) * 12000 * edge).to_i
     end.pack("s<*")
     header = ["RIFF", 36 + pcm.bytesize, "WAVE", "fmt ", 16, 1, 1,
               rate, rate * 2, 2, 16, "data", pcm.bytesize].pack("a4Va4a4VvvVVvva4V")
     @tone_path = "runtime-smoke-tone.wav"
     File.open(@tone_path, "wb") { |file| file.write(header); file.write(pcm) }
-    Audio.se_play(@tone_path, 60, 100)
-    { "generated_pcm_bytes" => pcm.bytesize, "playback_call" => "accepted", "audibility" => "not_observed" }
+    @report["audio"]["generated_pcm_bytes"] = pcm.bytesize
+  end
+
+  def self.play_tone(reason, elapsed)
+    @report["audio"]["attempt_count"] += 1
+    @audio_last_attempt_time = now
+    Audio.se_play(@tone_path, 80, 100)
+    @report["audio"]["play_count"] += 1
+    @report["audio"]["last_play_elapsed_ms"] = (elapsed * 1000).to_i
+    @report["audio"]["last_reason"] = reason
+    emit("audio_play", { "play_count" => @report["audio"]["play_count"], "reason" => reason })
+    { "generated_pcm_bytes" => @report["audio"]["generated_pcm_bytes"], "playback_call" => "accepted", "audibility" => "not_observed" }
+  rescue StandardError => error
+    @report["audio"]["error_count"] += 1
+    @report["audio"]["last_error"] = { "error" => error.class.to_s, "message" => error.message.to_s[0, 240] }
+    @report["checks"]["audio_playback_api"] = { "status" => "failed", "error" => error.class.to_s }
+    emit("audio_error", { "error" => error.class.to_s, "reason" => reason })
+    raise
   end
 
   def self.draw(elapsed, duration, held)
@@ -122,11 +138,11 @@ module IndigoRuntimeSmoke
     lines = [
       "Original RGSS1 fixture - 512 x 384",
       "Ruby " + RUBY_VERSION + " / native Graphics + Input + Audio",
-      "Move with D-pad. Press A/B/X/Y/L/R to log input.",
+      "Move D-pad. Confirm (RGSS C) replays the beep.",
       "Held: " + (held.empty? ? "none" : held.join(" ")),
-      "Events: " + @report["input_events"].length.to_s,
+      "Input: %d / audio plays: %d / errors: %d" % [@report["input_events"].length, @report["audio"]["play_count"], @report["audio"]["error_count"]],
       "Auto-exit in %.1f seconds" % [duration - elapsed, 0].max,
-      "Sound: generated 440 Hz beep; audibility needs observation."
+      @report["audio"]["enabled"] ? "Audio ON: 0.8s beep every 5s. Listen to confirm." : "Audio OFF (play_audio=false)."
     ]
     lines.each_with_index { |line, index| bitmap.draw_text(24, 82 + index * 29, 472, 27, line) }
     bitmap.fill_rect(24, 302, 464, 4, Color.new(50, 67, 87))
@@ -144,6 +160,9 @@ module IndigoRuntimeSmoke
       "started_utc" => Time.now.utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
       "status" => "running", "duration_seconds" => options["duration_seconds"],
       "checks" => {}, "input_events" => [], "frames" => 0,
+      "audio" => { "enabled" => options["play_audio"] == "true", "tone_hz" => 440, "duration_ms" => 800,
+                   "repeat_interval_ms" => 5000, "attempt_count" => 0, "play_count" => 0, "error_count" => 0,
+                   "last_error" => nil, "audibility" => "not_observed" },
       "manual_observations" => { "rendered_image" => "not_observed", "audio_audibility" => "not_observed" }
     }
     @result_paths = [RESULT_NAME]
@@ -181,7 +200,7 @@ module IndigoRuntimeSmoke
       { "polled_keys" => @keys.map { |name, _| name } }
     end
     if options["play_audio"] == "true"
-      check("audio_playback_api") { create_tone }
+      check("audio_playback_api") { create_tone; play_tone("startup", 0) }
     else
       @report["checks"]["audio_playback_api"] = { "status" => "skipped", "reason" => "play_audio=false" }
     end
@@ -190,16 +209,31 @@ module IndigoRuntimeSmoke
     started = now
     frames = 0
     last_heartbeat = -1
+    next_audio_elapsed = 5.0
     duration = options["duration_seconds"]
     while (elapsed = now - started) < duration && frames < duration * 240
       Input.update
       held = []
+      audio_requested = false
       @keys.each do |name, key|
         held << name if Input.press?(key)
         next unless Input.trigger?(key)
         event = { "key" => name, "frame" => frames, "elapsed_ms" => (elapsed * 1000).to_i }
         @report["input_events"] << event if @report["input_events"].length < 256
         emit("input", event)
+        audio_requested = true if name == "C"
+      end
+      if options["play_audio"] == "true" && @tone_path && (elapsed >= next_audio_elapsed || audio_requested)
+        # A one-second cooldown prevents rapid confirm taps overlapping sounds.
+        if !@audio_last_attempt_time || now - @audio_last_attempt_time >= 1.0
+          begin
+            play_tone(audio_requested ? "confirm_input" : "interval", elapsed)
+          rescue StandardError
+            # Keep rendering/input usable; play_tone records the API failure.
+          end
+          next_audio_elapsed = elapsed + 5.0
+          persist
+        end
       end
       @marker_x += (Input.press?(Input::RIGHT) ? 3 : 0) - (Input.press?(Input::LEFT) ? 3 : 0)
       @marker_y += (Input.press?(Input::DOWN) ? 3 : 0) - (Input.press?(Input::UP) ? 3 : 0)
