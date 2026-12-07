@@ -221,7 +221,7 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
-def desired_patches(runtime: Path):
+def desired_patches(runtime: Path, *, include_displays=True):
     commit = run(["git", "rev-parse", "HEAD"], cwd=runtime)
     def base(name):
         return run(["git", "show", f"{commit}:{name}"], cwd=runtime) + "\n"
@@ -339,11 +339,76 @@ def desired_patches(runtime: Path):
     name = "app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java"
     changes[name] = replace_once(base(name), "    public boolean isCancelled()",
         "    public long totalBytes() { return bytesTotal; }\n\n    public boolean isCancelled()")
+
+    if not include_displays:
+        return changes
+
+    name = "app/build.gradle"
+    changes[name] = replace_once(changes[name], "android {\n",
+        "android {\n    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())\n")
+
+    name = "app/src/main/AndroidManifest.xml"
+    changes[name] = replace_once(changes[name], "        <!-- Full file manager", """        <activity
+            android:name="io.github.adrigm.indigo.display.CompanionActivity"
+            android:label="Panel de diagnóstico"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:process=":game"
+            android:taskAffinity="${applicationId}.panel"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|uiMode"
+            android:resizeableActivity="true"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <!-- Full file manager""")
+
+    name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
+    text = replace_once(changes[name], "\nimport java.io.File;",
+        "\nimport io.github.adrigm.indigo.display.DisplayRouting;\n\nimport java.io.File;")
+    text = replace_once(text,
+        '        mDrawer.addItem(R.drawable.ic_storage, getString(R.string.use_traditional_folder), this::useTraditional);',
+        '        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));\n'
+        '        mDrawer.addItem(R.drawable.ic_storage, getString(R.string.use_traditional_folder), this::useTraditional);')
+    changes[name] = replace_once(text, "            i.putExtra(MainActivity.EXTRA_SCRIPTS, g.scriptsOverride);\n        startActivity(i);",
+        "            i.putExtra(MainActivity.EXTRA_SCRIPTS, g.scriptsOverride);\n        DisplayRouting.launchGame(this, i);")
+
+    name = "app/src/main/java/com/hatkid/mkxpz/MainActivity.java"
+    text = replace_once(changes[name], "\nimport java.io.File;",
+        "\nimport io.github.adrigm.indigo.display.GameDisplays;\n\nimport java.io.File;")
+    text = replace_once(text, "    private SideDrawer mDrawer;",
+        "    private GameDisplays mIndigoDisplays;\n    private SideDrawer mDrawer;")
+    text = replace_once(text, "        buildOverlay();",
+        "        mIndigoDisplays = new GameDisplays(this, getIntent(),\n"
+        "            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED);\n"
+        "        buildOverlay();")
+    text = replace_once(text, "        super.onWindowFocusChanged(hasFocus);",
+        "        super.onWindowFocusChanged(hasFocus);\n"
+        "        if (hasFocus && mIndigoDisplays != null)\n"
+        "            mIndigoDisplays.queueRefresh();")
+    text = replace_once(text, "        mDrawer.addItem(R.drawable.ic_play, getString(R.string.resume), () -> {});",
+        "        mDrawer.addItem(R.drawable.ic_play, getString(R.string.resume), () -> {});\n"
+        '        mDrawer.addItem(R.drawable.ic_desktop, "Panel de diagnóstico", mIndigoDisplays::openPanel);')
+    text = replace_once(text, "    @Override\n    protected void onDestroy()",
+        """    @Override
+    protected void onStop()
+    {
+        super.onStop();
+        if (mIndigoDisplays != null)
+            mIndigoDisplays.stop();
+    }
+
+    @Override
+    protected void onDestroy()""")
+    changes[name] = replace_once(text,
+        "        } else {\n            runSDLThread();\n        }\n    }",
+        "        } else {\n            runSDLThread();\n        }\n"
+        "        if (mIndigoDisplays != null)\n            mIndigoDisplays.start();\n    }")
     return changes
 
 
 def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
     changes = desired_patches(runtime)
+    previous = desired_patches(runtime, include_displays=False)
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
     if modified - changes.keys():
         fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - changes.keys())))
@@ -360,7 +425,8 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
         m1_resources = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                         '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
         known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
-        if current != original and not known_resource_upgrade:
+        known_m2_upgrade = name in previous and current == previous[name]
+        if current != original and not (known_resource_upgrade or known_m2_upgrade):
             fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
         if check_only:
             if not allow_unpatched:
@@ -499,6 +565,8 @@ def report(source_root: Path, lock, stamp: str, jobs: int):
     maven = [{"artifact": p.relative_to(maven_cache).as_posix(), "sha256": digest(p)}
              for p in sorted(maven_cache.rglob("*")) if p.is_file()] if maven_cache.exists() else []
     script_files = ["tools/runtime-build.py", "tools/linux/bootstrap-runtime.sh", "tools/linux/build-runtime.sh"]
+    script_files += sorted(path.relative_to(source_root).as_posix()
+                           for path in (source_root / "android/m3/src/main/java").rglob("*.java"))
     result = {
         "status": "compiled-and-static-checks-passed-device-not-tested",
         "timestampUtc": stamp, "applicationId": APP_ID, "versionCode": 1,

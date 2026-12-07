@@ -28,9 +28,9 @@ Android no accede a punteros Ruby ni modifica directamente equipo, inventario o 
 
 ## Pantallas y entrada
 
-La primera alternativa para la Thor es `CompanionActivity` en el display secundario, verificando `ActivityOptions.setLaunchDisplayId` y la autorización del sistema. `Presentation` es una opción condicionada al tipo/flags del display y versión Android; no se presupone que las dos pantallas internas sean equivalentes a una salida HDMI.
+El panel de diagnóstico usa `Presentation` en un display elegible. El firmware de la Thor probado en M3 admitió una presentación táctil en la pantalla inferior. Si la presentación no está disponible, `CompanionActivity` usa `ActivityOptions.setLaunchDisplayId` después de comprobar la autorización de Android. La Activity comparte el proceso del juego y reutiliza su SDL para los eventos de mando que recibe. [Pruebas de M3](M3-STATUS.md).
 
-El usuario podrá asignar e intercambiar juego/panel. Los IDs de display se descubren en cada sesión. La configuración conserva preferencias de forma recuperable y vuelve a una pantalla si la secundaria desaparece.
+El usuario puede asignar e intercambiar juego y panel desde el lanzador para el próximo arranque. Los displays se descubren en cada sesión. Si se pierde el display del panel, el menú del juego permite abrir la vista en la pantalla que sigue disponible.
 
 Un enrutador de entrada definirá modo juego y modo panel. Los eventos recibidos por la Activity del panel se dirigirán al consumidor adecuado; al cambiar de modo se liberarán pulsaciones mantenidas. Probar el comportamiento de foco de la Thor es parte de M3.
 

@@ -2,11 +2,11 @@
 
 Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el juego en la pantalla superior y un panel táctil nativo de equipo, combate, mapa y bolsa en la inferior.
 
-**Estado a 7 de diciembre de 2026. Añil arranca en una pantalla de la AYN Thor con el runtime ARM64 compilado localmente. Se ha probado la introducción, Pueblo Paleta y el primer combate.**
+**Estado a 7 de diciembre de 2026. Añil se ejecuta en la pantalla superior de la AYN Thor con un panel táctil de diagnóstico en la inferior. El lanzador permite intercambiar las pantallas o usar solo una.**
 
 El [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia y el alcance de las pruebas. El [registro de M1](docs/M1-STATUS.md) documenta la compilación, firma y diagnóstico del runtime.
 
-La propuesta es compilar mkxp-z como motor nativo Android y conservar la lógica Ruby del juego. Una interfaz Android consumirá el estado de Pokémon Essentials mediante un puente controlado. La compatibilidad del juego completo sigue pendiente de pruebas.
+El runtime ARM64 compila mkxp-z como motor nativo Android y conserva la lógica Ruby del juego. M4 conectará el estado de Pokémon Essentials con el panel para mostrar el equipo en tiempo real.
 
 Añil usa una base fija. La preparación de la copia local retira el actualizador original y la integración con Discord. El canal de [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases) está reservado para la app, sus adaptadores y mejoras. La [política de actualizaciones](docs/UPDATES.md) y [project.json](project.json) definen cómo conservar el juego importado y las partidas. El actualizador Android sigue pendiente.
 
@@ -37,6 +37,7 @@ El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios
 | [Compilación local](docs/LOCAL-BUILDS.md) | Preparación del PC, validación de PR y publicación sin Actions |
 | [Estado de M1](docs/M1-STATUS.md) | Preparación realizada, bloqueo de Windows y continuación |
 | [Estado de M2](docs/M2-STATUS.md) | Importación de la base fija, adaptador y pruebas de juego en la Thor |
+| [Estado de M3](docs/M3-STATUS.md) | Panel de diagnóstico, asignación de pantallas y validación en la Thor |
 
 ## Referencias
 
