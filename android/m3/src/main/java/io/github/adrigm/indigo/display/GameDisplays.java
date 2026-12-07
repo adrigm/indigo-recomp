@@ -11,12 +11,17 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
 
-/** Owns the diagnostic panel for exactly one existing game activity. Main thread only. */
+import java.io.File;
+
+/** Owns the Android panel for exactly one existing game activity. Main thread only. */
 public final class GameDisplays implements DisplayManager.DisplayListener {
     public interface Renderer {
         boolean isRunning();
@@ -34,8 +39,13 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final Runnable refresh = this::refresh;
     private final boolean dualEnabled;
     private final String preferredPanel;
+    private final PartyIcons icons;
+    private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private boolean visible;
     private boolean closedByPlayer;
+    private boolean panelFocus;
+    private int hatX;
+    private int hatY;
     private int reportedGameId = Display.INVALID_DISPLAY;
     private int reportedAvailableId = Display.INVALID_DISPLAY;
     private int targetId = Display.INVALID_DISPLAY;
@@ -44,14 +54,15 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private int touchCount;
     private CompanionActivity companion;
     private Dialog dialog;
-    private PanelView view;
+    private View view;
 
-    public GameDisplays(Activity game, Intent intent, Renderer renderer) {
+    public GameDisplays(Activity game, Intent intent, Renderer renderer, File partyRoot) {
         this.game = game;
         this.renderer = renderer;
         manager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         dualEnabled = intent == null || intent.getBooleanExtra(DisplayRouting.EXTRA_PANEL_ENABLED, true);
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
+        icons = partyRoot == null ? null : new PartyIcons(partyRoot);
     }
 
     public void start() {
@@ -180,10 +191,24 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private boolean tryPresentation(Display display) {
         Presentation candidate = null;
         try {
-            candidate = new Presentation(game, display, android.R.style.Theme_Material_NoActionBar);
+            candidate = new Presentation(game, display, android.R.style.Theme_Material_NoActionBar) {
+                @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                    return dispatchPanelKey(event) || super.dispatchKeyEvent(event);
+                }
+
+                @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+                    return dispatchPanelMotion(event) || super.dispatchGenericMotionEvent(event);
+                }
+
+                @Override public void onWindowFocusChanged(boolean focused) {
+                    super.onWindowFocusChanged(focused);
+                    if (!focused && dialog == this)
+                        releasePanelFocus();
+                }
+            };
             candidate.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
             Presentation shown = candidate;
-            PanelView contents = new PanelView(shown.getContext(), false, this::closeFromPanel);
+            View contents = createContents(shown.getContext(), false);
             shown.setContentView(contents);
             shown.setOnDismissListener(ignored -> {
                 if (dialog == shown) {
@@ -209,8 +234,16 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private void openEmbedded() {
         if (dialog != null && dialog.isShowing())
             return;
-        Dialog embedded = new Dialog(game, android.R.style.Theme_Material_Dialog_NoActionBar);
-        PanelView contents = new PanelView(embedded.getContext(), true, this::closeFromPanel);
+        Dialog embedded = new Dialog(game, android.R.style.Theme_Material_Dialog_NoActionBar) {
+            @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                return dispatchPanelKey(event) || super.dispatchKeyEvent(event);
+            }
+
+            @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+                return dispatchPanelMotion(event) || super.dispatchGenericMotionEvent(event);
+            }
+        };
+        View contents = createContents(embedded.getContext(), true);
         embedded.setContentView(contents);
         embedded.setOnDismissListener(ignored -> {
             if (dialog == embedded)
@@ -222,6 +255,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
         dialog = embedded;
         setView(contents, DisplayRouting.currentId(game), "embedded");
+        setPanelFocus(contents instanceof PartyPanel);
     }
 
     static GameDisplays connect(CompanionActivity activity) {
@@ -232,7 +266,16 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         return owner;
     }
 
-    void attach(CompanionActivity activity, PanelView contents) {
+    View createContents(Context context, boolean embedded) {
+        if (icons == null)
+            return new PanelView(context, embedded, this::closeFromPanel);
+        PartyPanel party = new PartyPanel(context, embedded, this::closeFromPanel,
+                () -> setPanelFocus(!panelFocus));
+        party.setIconLoader(icons);
+        return party;
+    }
+
+    void attach(CompanionActivity activity, View contents) {
         companion = activity;
         setView(contents, targetId, "activity");
     }
@@ -240,9 +283,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     void detach(CompanionActivity activity) {
         if (companion != activity)
             return;
-        rememberCount();
+        forgetView();
         companion = null;
-        view = null;
         if (!activity.isChangingConfigurations()) {
             targetId = Display.INVALID_DISPLAY;
             queueRefresh();
@@ -250,7 +292,62 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     boolean canForwardInput(CompanionActivity activity) {
-        return visible && companion == activity && renderer.isRunning();
+        return visible && companion == activity && renderer.isRunning() && !panelFocus;
+    }
+
+    void releasePanelFocus() {
+        setPanelFocus(false);
+    }
+
+    private void setPanelFocus(boolean focused) {
+        if (!(view instanceof PartyPanel) || focused == panelFocus)
+            return;
+        if (companion != null)
+            companion.releaseForwardedInput();
+        panelFocus = focused;
+        hatX = hatY = 0;
+        if (dialog instanceof Presentation) {
+            Window window = dialog.getWindow();
+            if (focused)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            else
+                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        }
+        ((PartyPanel) view).setPanelFocus(focused);
+    }
+
+    public boolean dispatchPanelKey(KeyEvent event) {
+        if (!panelFocus || !(view instanceof PartyPanel))
+            return false;
+        int key = event.getKeyCode();
+        if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (targetId == Display.INVALID_DISPLAY)
+                    closeFromPanel();
+                else
+                    releasePanelFocus();
+            }
+            return true;
+        }
+        return ((PartyPanel) view).handlePanelKey(event) || KeyEvent.isGamepadButton(key)
+                || (key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_CENTER);
+    }
+
+    public boolean dispatchPanelMotion(MotionEvent event) {
+        if (!panelFocus || !(view instanceof PartyPanel)
+                || !event.isFromSource(InputDevice.SOURCE_JOYSTICK))
+            return false;
+        int x = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_X));
+        int y = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_Y));
+        if (x != hatX && x != 0)
+            dispatchPanelKey(new KeyEvent(KeyEvent.ACTION_DOWN,
+                    x < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT));
+        if (y != hatY && y != 0)
+            dispatchPanelKey(new KeyEvent(KeyEvent.ACTION_DOWN,
+                    y < 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN));
+        hatX = x;
+        hatY = y;
+        return true;
     }
 
     void closeFromPanel() {
@@ -260,8 +357,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     private void closePanel() {
-        rememberCount();
-        view = null;
+        forgetView();
         targetId = Display.INVALID_DISPLAY;
         CompanionActivity oldCompanion = companion;
         companion = null;
@@ -287,25 +383,46 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         Log.i(DisplayRouting.TAG, "panel-state mode=available-in-game display=" + id);
     }
 
-    private void rememberCount() {
-        if (view != null)
-            touchCount = view.getTouchCount();
+    private void forgetView() {
+        setPanelFocus(false);
+        if (view instanceof PanelView)
+            touchCount = ((PanelView) view).getTouchCount();
+        if (view instanceof PartyPanel) {
+            TeamFeed.removeListener(listener);
+            TeamFeed.setEnabled(false);
+        }
+        view = null;
     }
 
-    private void setView(PanelView contents, int displayId, String mode) {
+    private void setView(View contents, int displayId, String mode) {
         view = contents;
         reportedAvailableId = Display.INVALID_DISPLAY;
-        contents.setTouchCount(touchCount);
+        if (contents instanceof PanelView)
+            ((PanelView) contents).setTouchCount(touchCount);
+        if (contents instanceof PartyPanel) {
+            TeamFeed.setEnabled(true);
+            TeamFeed.addListener(listener);
+        }
         updateView(contents, displayId);
         Log.i(DisplayRouting.TAG, "panel-state mode=" + mode + " display=" + displayId);
     }
 
-    private void updateView(PanelView contents, int panelId) {
+    private void onTeamSnapshot(TeamSnapshot snapshot) {
+        if (view instanceof PartyPanel)
+            ((PartyPanel) view).render(snapshot, renderer.isRunning());
+    }
+
+    private void updateView(View contents, int panelId) {
+        if (contents instanceof PartyPanel) {
+            onTeamSnapshot(TeamFeed.latest());
+            return;
+        }
         Display gameDisplay = manager.getDisplay(DisplayRouting.currentId(game));
         Display panelDisplay = manager.getDisplay(panelId);
         String gameName = gameDisplay == null ? "—" : gameDisplay.getName();
         String panelName = panelDisplay == null ? "—" : panelDisplay.getName();
-        contents.setStatus("Juego · " + gameName + "\nPanel · " + panelName, renderer.isRunning());
+        ((PanelView) contents).setStatus("Juego · " + gameName + "\nPanel · " + panelName,
+                renderer.isRunning());
     }
 
     static void immerse(Window window) {

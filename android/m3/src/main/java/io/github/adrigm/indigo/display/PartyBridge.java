@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.adrigm.indigo.display;
+
+import android.util.Log;
+
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
+
+/** Entry point from the existing Android.bridge JNI binding. */
+public final class PartyBridge {
+    private static final byte[] OFF = {'0'};
+    private static final byte[] MEASURE_OFF = {'-', '2'};
+    private static final byte[] OK = {'o', 'k'};
+    private static final byte[] RETRY = {'r', 'e', 't', 'r', 'y'};
+    private static final Pattern METRICS = Pattern.compile(
+            "(?:[A-Za-z][A-Za-z0-9]*=[0-9]+)(?: [A-Za-z][A-Za-z0-9]*=[0-9]+){1,13}");
+    private static volatile boolean benchmark;
+
+    private PartyBridge() {}
+
+    public static void setBenchmark(boolean enabled) {
+        benchmark = enabled;
+    }
+
+    public static byte[] dispatch(String command, byte[] data) {
+        if ("indigo.party.enabled".equals(command)) {
+            if (!TeamFeed.enabled())
+                return benchmark ? MEASURE_OFF : OFF;
+            return ((benchmark ? "2:" : "1:") + TeamFeed.epoch()).getBytes(StandardCharsets.US_ASCII);
+        }
+        if ("indigo.party.snapshot".equals(command))
+            return "ok".equals(TeamFeed.offer(data)) ? OK : RETRY;
+        if ("indigo.party.metrics".equals(command)) {
+            if (benchmark && data != null && data.length <= 240) {
+                String metrics = new String(data, StandardCharsets.US_ASCII);
+                if (METRICS.matcher(metrics).matches())
+                    Log.i("IndigoParty", metrics);
+            }
+            return OK;
+        }
+        return null;
+    }
+}

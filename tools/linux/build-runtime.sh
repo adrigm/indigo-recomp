@@ -36,6 +36,7 @@ printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 )
 bash ./gradlew :app:assembleDebug --no-daemon --stacktrace --max-workers="$JOBS" \
   -PmkxpAbis=arm64-v8a -PindigoJobs="$JOBS" \
-  -PindigoAndroidSources="$SOURCE_ROOT/android/m3/src/main/java"
+  -PindigoAndroidSources="$SOURCE_ROOT/android/m3/src/main/java" \
+  -PindigoPartyAssets="$SOURCE_ROOT/android/m4/src/main/assets"
 python3 "$HELPER" --source-root "$SOURCE_ROOT" report --stamp "$STAMP" --jobs "$JOBS"
 echo 'Diagnostic APK compiled and checked locally. Device installation and gameplay remain separate checks.'

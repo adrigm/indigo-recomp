@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Original, read-only adapter for the user's imported Essentials game.
+# No game source/assets are included here. Called only on the Ruby game thread.
+module IndigoAndroid
+  module PartyAdapter
+    INTERVAL = 0.2
+    MAX_BYTES = 16 * 1024
+    METRICS_INTERVAL = 10.0
+    METRICS_SAMPLES = 512
+
+    def self.clock
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    def self.text(value, limit = 96)
+      string = value.to_s.dup
+      # Some legacy Marshal strings carry UTF-8 bytes tagged as ASCII-8BIT.
+      string.force_encoding(Encoding::UTF_8) if string.encoding == Encoding::ASCII_8BIT
+      string = string.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      string = string.gsub(/[\x00-\x1f\x7f]/, " ")
+      string.byteslice(0, limit).to_s.force_encoding(Encoding::UTF_8).scrub
+    end
+
+    def self.json(value)
+      case value
+      when Hash
+        "{" + value.map { |key, entry| json(key.to_s) + ":" + json(entry) }.join(",") + "}"
+      when Array
+        "[" + value.map { |entry| json(entry) }.join(",") + "]"
+      when String
+        '"' + value.gsub(/["\\\x00-\x1f]/) { |char|
+          case char
+          when '"' then '\\"'
+          when "\\" then "\\\\"
+          else "\\u%04x" % char.ord
+          end
+        } + '"'
+      when Integer then value.to_s
+      when Float then value.finite? ? value.to_s : "null"
+      when true then "true"
+      when false then "false"
+      when nil then "null"
+      else raise TypeError, "Unsupported snapshot value"
+      end
+    end
+
+    def self.read(object, method, fallback = nil)
+      object && object.respond_to?(method) ? object.public_send(method) : fallback
+    end
+
+    def self.localized(registry, id)
+      return nil if id.nil?
+      entry = registry.try_get(id)
+      entry ? text(entry.name) : text(id)
+    end
+
+    def self.scene_name
+      scene = defined?($scene) ? $scene : nil
+      name = scene ? scene.class.name.to_s : ""
+      return "title" if name.match?(/Scene_(?:Intro|DebugIntro)|PokemonLoad/)
+      temporary = defined?($game_temp) ? $game_temp : nil
+      return "battle" if read(temporary, :in_battle, false)
+      return "menu" if read(temporary, :in_menu, false) || read(temporary, :in_storage, false)
+      return "overworld" if name == "Scene_Map"
+      scene ? "unknown" : "loading"
+    end
+
+    def self.loaded_player(scene)
+      return nil if ["loading", "title"].include?(scene)
+      player = defined?($player) ? $player : nil
+      return nil unless player && read(player, :party).is_a?(Array)
+      if defined?(SaveData) && SaveData.instance_variable_defined?(:@values)
+        value = SaveData.instance_variable_get(:@values).find { |entry| read(entry, :id) == :player }
+        return nil if value && !value.loaded?
+      end
+      return nil unless defined?(GameData::Species) && defined?(GameData::Type) && defined?(GameData::Status)
+      player
+    end
+
+    def self.session_for(player)
+      slot = read(player, :save_slot)
+      key = player ? [player.object_id, slot.nil? ? nil : slot.to_s.dup] : [:unloaded]
+      if key != @session_key
+        @session_key = key
+        @session_counter = (@session_counter || 0) + 1
+        @boot_token ||= "#{(clock * 1_000_000).to_i.to_s(36)}-#{object_id.to_s(36)}"
+        @session_id = "m4-#{@boot_token}-#{@session_counter}"
+        @revision = 0
+        @accepted_state = nil
+        @pending_state = nil
+        @pending_json = nil
+        @icon_cache = {}
+      end
+      @session_id
+    end
+
+    def self.icon_path(copy)
+      # form_simple avoids getForm callbacks and changes to statistics/Pokédex.
+      key = [copy.species, copy.form_simple, read(copy, :gender, 0),
+             !!read(copy, :shiny?, false), !!read(copy, :shadowPokemon?, false), !!read(copy, :egg?, false)]
+      @icon_cache ||= {}
+      return @icon_cache[key] if @icon_cache.key?(key)
+      path = GameData::Species.icon_filename(*key)
+      path = path.to_s.tr("\\", "/") if path
+      if path && (!path.start_with?("Graphics/") || path.split("/").include?("..") ||
+                  !path.match?(/\.(?:png|bmp|gif|jpe?g)\z/i) || path.bytesize > 512 || path.include?("\0"))
+        path = nil
+      end
+      @icon_cache.shift if @icon_cache.length >= 128
+      @icon_cache[key] = path
+    end
+
+    def self.member(pokemon)
+      # These getters memoize level/gender/shininess. A shallow duplicate lets
+      # them fill their own scalar caches without changing the imported party.
+      copy = pokemon.dup
+      status_id = read(copy, :status)
+      item = read(copy, :item)
+      personal_id = read(copy, :personalID)
+      {
+        "id" => "p-#{personal_id.is_a?(Integer) ? personal_id.to_s(16) : 'unknown'}-#{pokemon.object_id.to_s(36)}",
+        "name" => text(copy.name, 96),
+        "species" => text(copy.speciesName, 96),
+        "speciesId" => text(copy.species, 64),
+        "level" => copy.level.to_i,
+        "hp" => copy.hp.to_i,
+        "maxHp" => copy.totalhp.to_i,
+        "status" => status_id && status_id != :NONE ? localized(GameData::Status, status_id) : nil,
+        "item" => item ? text(item.name, 96) : nil,
+        "iconPath" => icon_path(copy),
+        "types" => copy.types.first(4).map { |id| localized(GameData::Type, id) },
+        "moves" => copy.moves.first(8).compact.map { |move|
+          { "id" => text(move.id, 64), "name" => text(move.name, 80),
+            "pp" => move.pp.to_i, "maxPp" => move.total_pp.to_i }
+        }
+      }
+    end
+
+    def self.sample
+      scene = scene_name
+      player = loaded_player(scene)
+      session_for(player)
+      {
+        "scene" => scene,
+        "capabilities" => player ? ["view_party"] : [],
+        "party" => player ? player.party.first(6).compact.map { |pokemon| member(pokemon) } : []
+      }
+    end
+
+    def self.publish(state, force)
+      return if !force && state == @accepted_state && !@pending_state
+      if force || state != @pending_state
+        @revision = (@revision || 0) + 1
+        @pending_state = state
+        envelope = { "protocolVersion" => 1, "sessionId" => @session_id, "revision" => @revision }.merge(state)
+        @pending_json = json(envelope)
+        if @pending_json.bytesize > MAX_BYTES
+          @pending_state = { "scene" => "unknown", "capabilities" => [], "party" => [] }
+          @pending_json = json({ "protocolVersion" => 1, "sessionId" => @session_id,
+                                 "revision" => @revision }.merge(@pending_state))
+          warn_once("snapshot_size", "Oversize")
+        end
+      end
+      if Android.bridge("indigo.party.snapshot", @pending_json).to_s == "ok"
+        @accepted_state = @pending_state
+        @pending_state = nil
+        @pending_json = nil
+        @metrics[:sent] += 1 if @metrics
+      end
+    end
+
+    def self.warn_once(key, kind)
+      @warnings ||= {}
+      return if @warnings[key] == kind
+      @warnings[key] = kind
+      # No names, identifiers, paths, or snapshot contents enter logs.
+      System.puts("INDIGO_PARTY #{key}=#{kind}") if defined?(System) && System.respond_to?(:puts)
+    rescue StandardError
+    end
+
+    def self.configure_metrics(active, mode, now)
+      if !active
+        @metrics = nil
+      elsif !@metrics || @metrics[:mode] != mode
+        @metrics = { started: now, mode: mode, ticks: 0, polls: 0, sample: 0.0,
+                     publish: 0.0, max: 0.0, sent: 0, durations: [] }
+      end
+    end
+
+    def self.record_metrics(started)
+      return unless @metrics
+      finished = clock
+      elapsed_us = (finished - started) * 1_000_000
+      @metrics[:ticks] += 1
+      @metrics[:max] = [@metrics[:max], elapsed_us].max
+      @metrics[:durations] << elapsed_us
+      @metrics[:durations].shift if @metrics[:durations].length > METRICS_SAMPLES
+      return if finished - @metrics[:started] < METRICS_INTERVAL
+      ordered = @metrics[:durations].sort
+      median = ordered[ordered.length / 2] || 0
+      p95 = ordered[[(ordered.length * 0.95).ceil - 1, 0].max] || 0
+      report = "polls=#{@metrics[:polls]} sampleUs=#{@metrics[:sample].round} " \
+               "publishUs=#{@metrics[:publish].round} maxUs=#{@metrics[:max].round} sent=#{@metrics[:sent]} " \
+               "medianUs=#{median.round} p95Us=#{p95.round} mode=#{@metrics[:mode]} " \
+               "ticks=#{@metrics[:ticks]} elapsedMs=#{((finished - @metrics[:started]) * 1000).round}"
+      Android.bridge("indigo.party.metrics", report)
+      mode = @metrics[:mode]
+      @metrics = nil
+      configure_metrics(true, mode, clock)
+    rescue StandardError => error
+      warn_once("metrics_error", error.class.name)
+    end
+
+    def self.tick
+      return if @sampling || !@bridge_supported
+      started = clock
+      @sampling = true
+      begin
+        return if @next_poll && started < @next_poll
+        @next_poll = started + INTERVAL
+        gate = Android.bridge("indigo.party.enabled", "").to_s
+        visible = gate.match?(/\A[12](?::[A-Za-z0-9._-]{1,64})?\z/)
+        mode = visible ? 1 : 0
+        probing = gate.start_with?("2:") || gate == "2" || gate == "-2"
+        configure_metrics(probing, mode, started)
+        @metrics[:polls] += 1 if @metrics
+        unless visible
+          @last_gate = nil
+          @pending_state = nil
+          @pending_json = nil
+          return
+        end
+        force = gate != @last_gate
+        sample_started = clock
+        state = sample
+        # Comparing the plain snapshot is the fingerprint; no engine object is
+        # serialized, transferred to another thread, or retained as UI state.
+        unchanged = state == @accepted_state && !@pending_state
+        @metrics[:sample] += (clock - sample_started) * 1_000_000 if @metrics
+        if force || !unchanged
+          publish_started = clock
+          publish(state, force)
+          @metrics[:publish] += (clock - publish_started) * 1_000_000 if @metrics
+        end
+        @last_gate = gate
+      rescue StandardError => error
+        warn_once("sample_error", error.class.name)
+        @next_poll = started + 1.0
+      ensure
+        @sampling = false
+        record_metrics(started)
+      end
+    end
+
+    module GraphicsHook
+      def update(*arguments, &block)
+        result = super
+        IndigoAndroid::PartyAdapter.tick
+        result
+      end
+    end
+
+    def self.install!
+      @startup_trace.disable if @startup_trace
+      return unless defined?(Graphics)
+      @bridge_supported = defined?(Android) && Android.respond_to?(:bridge)
+      unless Graphics.singleton_class.ancestors.include?(GraphicsHook)
+        Graphics.singleton_class.prepend(GraphicsHook)
+      end
+    end
+
+    def self.arm!
+      if defined?(Pokemon) && defined?(PluginManager) && defined?($scene) && $scene
+        install!
+      else
+        # The imported scripts alias Graphics.update repeatedly. Installing
+        # after all plugins finish prevents aliases capturing the new prepend.
+        @startup_trace = TracePoint.new(:return) do |event|
+          if event.method_id == :runPlugins && defined?(PluginManager) && event.self.equal?(PluginManager)
+            install!
+          end
+        end
+        @startup_trace.enable
+      end
+    end
+  end
+end
+
+IndigoAndroid::PartyAdapter.arm!

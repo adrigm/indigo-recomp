@@ -1,26 +1,31 @@
-# Protocolo del panel, borrador v0
+# Protocolo del panel
 
-Propuesta para M4–M6; aún no implementada ni estabilizada. Transporte inicial candidato: mensajes JSON UTF-8 por `Android.bridge` de Ruby a Android y una cola JNI de comandos que Ruby consulta en sus puntos seguros.
+M4 implementa la consulta del equipo en la versión 1. Usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. La cola de comandos para M5 y M6 sigue en diseño.
 
 ## Estado publicado
 
-Cada snapshot debe incluir `protocolVersion`, `sessionId`, `revision`, `scene`, `capabilities` y los datos disponibles del equipo, mapa, bolsa o combate. `sessionId` cambia al arrancar o cargar una partida; `revision` crece dentro de esa sesión.
+Cada snapshot de M4 incluye `protocolVersion`, `sessionId`, `revision`, `scene`, `capabilities` y `party`. `sessionId` cambia al arrancar o cargar una partida. `revision` crece dentro de esa sesión.
 
-Las capacidades expresan qué acciones permite el juego **en ese instante**. Una pantalla de carga, un diálogo, una animación y una selección de objetivo tienen conjuntos de acciones diferentes. Los IDs de Pokémon, objetos, mapas y movimientos se extraen de la versión importada. No asumir números de la Pokédex oficial como claves universales.
+M4 publica `view_party` cuando hay un jugador cargado. En el título y durante la carga, se publica un equipo vacío sin esa capacidad. El panel conserva el miembro seleccionado al reordenar un mismo equipo y vuelve al primero al cambiar de partida.
 
 Ejemplo ficticio de cabecera:
 
 ```json
 {
-  "protocolVersion": 0,
+  "protocolVersion": 1,
   "sessionId": "example-session",
   "revision": 42,
   "scene": "overworld",
-  "capabilities": ["view_party", "view_map"]
+  "capabilities": ["view_party"],
+  "party": []
 }
 ```
 
-## Comandos
+Cada miembro incluye identidad de sesión, nombre, especie, nivel, PS actuales y máximos, estado, tipos, movimientos con PP y objeto equipado. El icono es una ruta relativa resuelta por el juego y leída del árbol privado importado. Las rutas fuera de las carpetas de iconos y huevos se rechazan.
+
+El adaptador se ejecuta en el hilo Ruby y comprueba cambios cada 200 ms. Al cerrar el panel, deja de consultar el equipo. El puente admite hasta 16 KiB, seis miembros, cuatro tipos por miembro y ocho movimientos por miembro. JNI recibe un mensaje y conserva como máximo uno pendiente. Android comprueba la versión y las revisiones en un hilo de análisis y entrega el modelo inmutable a la interfaz.
+
+## Comandos para M5 y M6
 
 Campos mínimos: `requestId`, `sessionId`, `expectedRevision`, `action` y argumentos tipados. En combate añadir identificador de batalla, turno, fase y participante cuando sea necesario.
 
