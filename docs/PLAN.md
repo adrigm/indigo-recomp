@@ -53,6 +53,8 @@ Criterio de aceptación: título, nueva partida, exploración, combate, menú, a
 
 ## M3 — Prueba real de las dos pantallas
 
+Validado el 7 de diciembre de 2026 en la AYN Thor. Añil corrió arriba con un panel táctil abajo. Se probaron el intercambio desde el lanzador, el panel integrado, la suspensión y el retorno. El usuario comprobó el mando después de tocar la pantalla inferior y la recuperación del panel con el botón AYN. [Registro de M3](M3-STATUS.md).
+
 Puede investigarse en paralelo con M2 tras M1. Enumerar displays y comprobar su tipo, flags y permisos. Probar una Activity de panel en el display secundario usando las APIs oficiales. Evaluar Presentation solo si el display y la versión de Android lo permiten.
 
 Entregables: juego arriba y panel de diagnóstico abajo; elección e intercambio de pantallas; un solo motor; fallback a una pantalla. Medir cómo se enrutan botones y tacto al cambiar el foco.

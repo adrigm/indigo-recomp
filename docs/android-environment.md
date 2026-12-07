@@ -1,6 +1,6 @@
 # Entorno Android y AYN Thor
 
-Registro del 7 de diciembre de 2026. La auditoría inicial fue de solo lectura; después M1 preparó WSL2, compiló e instaló una APK propia y ejecutó dos diagnósticos con resultado `passed`. El usuario confirmó imagen, mando físico y audio audible. Véanse [estado M1](M1-STATUS.md), [validación depurada](validation/m1-thor-2026-12-07.json) y [captura revisada](validation/m1-runtime.png). Añil y el panel de dos pantallas todavía no se han probado.
+La auditoría inicial del 7 de diciembre de 2026 fue de solo lectura. M1 preparó WSL2 y validó imagen, mando físico y audio con una APK propia. M2 probó el inicio de Añil. M3 verificó la asignación del juego y del panel entre las dos pantallas. [Estado M1](M1-STATUS.md) · [Estado M2](M2-STATUS.md) · [Estado M3](M3-STATUS.md).
 
 Este informe omite números de serie, identificadores físicos de pantallas, huellas RSA, direcciones de red, cuentas y aplicaciones personales.
 
