@@ -1,6 +1,6 @@
 # Plan de port a Android y dos pantallas
 
-Fecha de partida: 7 de diciembre de 2026. Objetivo de producto: jugar a la copia local de Pokémon Añil en AYN Thor con controles físicos y un panel táctil útil en la pantalla inferior. Este documento describe trabajo futuro; las auditorías enlazadas registran lo comprobado.
+Fecha de partida: 7 de diciembre de 2026. Objetivo de producto: jugar a la copia local de Pokémon Añil en AYN Thor con controles físicos y un panel táctil útil en la pantalla inferior. Este documento distingue los hitos implementados y probados del trabajo pendiente; los registros enlazados detallan lo comprobado.
 
 ## Alcance técnico
 
@@ -63,11 +63,11 @@ Criterio de aceptación: tocar abajo permite seguir jugando arriba; ningún bot�
 
 ## M4 — Equipo en vivo y puente de estado
 
-Depende de M2 y M3. Implementar un adaptador Ruby propio, transporte JNI y modelo Android conforme al [protocolo propuesto](bridge-protocol.md). Empezar por datos de consulta: equipo, PS, estado, nivel, tipos, movimientos y objeto equipado. Tomar los datos del juego, incluidos sus cambios respecto a Essentials estándar.
+Implementado el 7 de diciembre de 2026: panel Android nativo de consulta del equipo y adaptador Ruby propio conectado mediante JNI. Muestra PS, estado, nivel, tipos, movimientos con PP y objeto equipado a partir del juego importado. En un encuentro salvaje en la Thor se comprobó la actualización natural de PS de 22/22 a 19/22 y de Arañazo de 35/35 a 34/35 PP. El [registro de M4](M4-STATUS.md) recoge las pruebas y sus límites.
 
-Entregables: fichas táctiles, navegación por mando con foco explícito, snapshots versionados y estados de desconexión/carga. Los recursos visuales del juego se cargarán de la copia importada.
+Se apoya en M2 y M3. El adaptador consulta el estado en el hilo del juego aproximadamente cada 200 ms y publica snapshots versionados cuando cambia o se reabre el panel. Las fichas usan recursos de la copia importada. M4 mantiene el panel en modo de consulta; las acciones sobre la partida quedan para M5 y M6.
 
-Criterio de aceptación: cambios de equipo, daño, curación, evolución y carga de partida se reflejan sin divergencias. Limitar trabajo por frame y comparar rendimiento con el panel desactivado. La cadencia inicial de publicación será un parámetro medido.
+La validación contempla cambios de equipo, daño, curación, evolución y carga de partida, además de comparar el coste con el panel desactivado. La cobertura ejecutada y las mediciones se documentan en el registro de M4.
 
 ## M5 — Mapa, bolsa y acciones de exploración
 
@@ -95,6 +95,6 @@ Criterio de aceptación: completar la matriz del [plan de pruebas](TEST-PLAN.md)
 
 ## Orden y decisiones pendientes
 
-Ruta crítica: **M0 → M1 → M2 + M3 → M4 → M5 + M6 → M7**. El primer hito jugable será M2; el primer añadido visible será equipo en M4.
+Ruta crítica: **M0 → M1 → M2 + M3 → M4 → M5 + M6 → M7**. M2 permite jugar a la copia importada y M4 añade el equipo nativo en vivo. M5 y M6 siguen pendientes.
 
-No se fijan plazos de entrega antes de cerrar M1 y M2. La compilación del upstream, la equivalencia del runtime y las APIs Windows del juego determinan el esfuerzo real. Quedan por decidir con pruebas: baseline del runtime, estrategia de Activity secundaria, carga efectiva de scripts/plugins, compatibilidad de guardados, frecuencia de snapshots y tratamiento de mecánicas especiales.
+Los siguientes pasos son las consultas y acciones de exploración de M5 y la selección táctil de comandos de M6. Sus fases de validación deberán cubrir las reglas y mecánicas particulares de Añil; M7 ampliará las pruebas prolongadas, guardados y distribución.

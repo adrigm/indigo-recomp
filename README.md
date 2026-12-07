@@ -2,11 +2,11 @@
 
 Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el juego en la pantalla superior y un panel táctil nativo de equipo, combate, mapa y bolsa en la inferior.
 
-**Estado a 7 de diciembre de 2026. Añil se ejecuta en la pantalla superior de la AYN Thor con un panel táctil de diagnóstico en la inferior. El lanzador permite intercambiar las pantallas o usar solo una.**
+**Estado a 7 de diciembre de 2026. M4 implementado: Añil se ejecuta en la pantalla superior de la AYN Thor y el panel nativo inferior muestra el equipo en tiempo real. El lanzador permite intercambiar las pantallas o usar solo una.**
 
-El [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia y el alcance de las pruebas. El [registro de M1](docs/M1-STATUS.md) documenta la compilación, firma y diagnóstico del runtime.
+El [registro de M4](docs/M4-STATUS.md) documenta el panel de equipo, el puente de consulta y sus pruebas. El [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia. El [registro de M1](docs/M1-STATUS.md) documenta la compilación, firma y diagnóstico del runtime.
 
-El runtime ARM64 compila mkxp-z como motor nativo Android y conserva la lógica Ruby del juego. M4 conectará el estado de Pokémon Essentials con el panel para mostrar el equipo en tiempo real.
+El runtime ARM64 compila mkxp-z como motor nativo Android y conserva la lógica Ruby del juego. El panel de M4 consulta el equipo, PS, estado, nivel, tipos, movimientos, PP y objeto equipado mediante un puente con Pokémon Essentials. Las fichas son de consulta; las acciones de exploración y combate corresponden a M5 y M6.
 
 Añil usa una base fija. La preparación de la copia local retira el actualizador original y la integración con Discord. El canal de [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases) está reservado para la app, sus adaptadores y mejoras. La [política de actualizaciones](docs/UPDATES.md) y [project.json](project.json) definen cómo conservar el juego importado y las partidas. El actualizador Android sigue pendiente.
 
@@ -17,7 +17,7 @@ Añil usa una base fija. La preparación de la copia local retira el actualizado
 1. Preparar una compilación ARM64 reproducible del runtime y registrar sus dependencias.
 2. Arrancar la copia local del juego; verificar audio, controles, carga y guardado.
 3. Probar ambas pantallas de la Thor, el tacto, el foco del mando y la suspensión.
-4. Conectar un panel de equipo en vivo, primero de consulta.
+4. Panel nativo de equipo en vivo y de consulta: implementado en M4.
 5. Añadir mapa, bolsa y acciones validadas por el juego.
 6. Llevar las decisiones del combate a la pantalla inferior.
 7. Validar sesiones largas, guardados y actualizaciones; publicar una APK sin archivos del juego.
@@ -38,6 +38,7 @@ El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios
 | [Estado de M1](docs/M1-STATUS.md) | Preparación realizada, bloqueo de Windows y continuación |
 | [Estado de M2](docs/M2-STATUS.md) | Importación de la base fija, adaptador y pruebas de juego en la Thor |
 | [Estado de M3](docs/M3-STATUS.md) | Panel de diagnóstico, asignación de pantallas y validación en la Thor |
+| [Estado de M4](docs/M4-STATUS.md) | Equipo nativo en vivo, puente de consulta y pruebas en la Thor |
 
 ## Referencias
 

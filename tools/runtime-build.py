@@ -221,7 +221,7 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
-def desired_patches(runtime: Path, *, include_displays=True):
+def desired_patches(runtime: Path, *, include_displays=True, include_party=True):
     commit = run(["git", "rev-parse", "HEAD"], cwd=runtime)
     def base(name):
         return run(["git", "show", f"{commit}:{name}"], cwd=runtime) + "\n"
@@ -403,12 +403,61 @@ def desired_patches(runtime: Path, *, include_displays=True):
         "        } else {\n            runSDLThread();\n        }\n    }",
         "        } else {\n            runSDLThread();\n        }\n"
         "        if (mIndigoDisplays != null)\n            mIndigoDisplays.start();\n    }")
+
+    if not include_party:
+        return changes
+
+    name = "app/build.gradle"
+    changes[name] = replace_once(changes[name],
+        "    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())",
+        "    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())\n"
+        "    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())")
+
+    name = "app/src/main/java/com/hatkid/mkxpz/MainActivity.java"
+    text = replace_once(changes[name], "import io.github.adrigm.indigo.display.GameDisplays;",
+        "import io.github.adrigm.indigo.display.GameDisplays;\n"
+        "import io.github.adrigm.indigo.display.PartyBridge;")
+    text = replace_once(text, "    private GameDisplays mIndigoDisplays;",
+        "    private GameDisplays mIndigoDisplays;\n    private File mIndigoPartyRoot;")
+    text = replace_once(text, "            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED);",
+        "            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED, mIndigoPartyRoot);")
+    text = replace_once(text, "            if (preload.length() > 0)\n",
+        """            // The read-only bridge belongs to the APK, including for previously imported copies.
+            File gameRoot = new File(path);
+            if (new File(gameRoot, "indigo-android.rb").isFile()
+                    && new File(gameRoot, "Data/PluginScripts.rxdata").isFile()) {
+                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
+                if (party != null) {
+                    preload.put(party.getAbsolutePath());
+                    mIndigoPartyRoot = gameRoot;
+                    PartyBridge.setBenchmark(new File(getFilesDir(), "indigo-party-benchmark").isFile());
+                }
+            }
+            if (preload.length() > 0)
+""")
+    text = replace_once(text, 'R.drawable.ic_desktop, "Panel de diagnóstico", mIndigoDisplays::openPanel',
+        'R.drawable.ic_desktop, mIndigoPartyRoot == null ? "Panel de diagnóstico" : "Equipo",\n'
+        '            mIndigoDisplays::openPanel')
+    text = replace_once(text, "    public boolean dispatchKeyEvent(KeyEvent evt)\n    {",
+        """    public boolean dispatchKeyEvent(KeyEvent evt)
+    {
+        // A release still reaches SDL if the same key was held before the player changed focus.
+        if (mIndigoDisplays != null && evt.getAction() == KeyEvent.ACTION_DOWN
+                && mIndigoDisplays.dispatchPanelKey(evt))
+            return true;""")
+    changes[name] = replace_once(text, "    public static byte[] bridge(String cmd, byte[] arg)\n    {",
+        """    public static byte[] bridge(String cmd, byte[] arg)
+    {
+        byte[] partyResponse = PartyBridge.dispatch(cmd, arg);
+        if (partyResponse != null)
+            return partyResponse;""")
     return changes
 
 
 def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
     changes = desired_patches(runtime)
-    previous = desired_patches(runtime, include_displays=False)
+    previous_m2 = desired_patches(runtime, include_displays=False)
+    previous_m3 = desired_patches(runtime, include_party=False)
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
     if modified - changes.keys():
         fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - changes.keys())))
@@ -425,8 +474,8 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
         m1_resources = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                         '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
         known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
-        known_m2_upgrade = name in previous and current == previous[name]
-        if current != original and not (known_resource_upgrade or known_m2_upgrade):
+        known_upgrade = any(name in stage and current == stage[name] for stage in (previous_m2, previous_m3))
+        if current != original and not (known_resource_upgrade or known_upgrade):
             fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
         if check_only:
             if not allow_unpatched:
@@ -567,6 +616,7 @@ def report(source_root: Path, lock, stamp: str, jobs: int):
     script_files = ["tools/runtime-build.py", "tools/linux/bootstrap-runtime.sh", "tools/linux/build-runtime.sh"]
     script_files += sorted(path.relative_to(source_root).as_posix()
                            for path in (source_root / "android/m3/src/main/java").rglob("*.java"))
+    script_files.append("android/m4/src/main/assets/indigo_party.rb")
     result = {
         "status": "compiled-and-static-checks-passed-device-not-tested",
         "timestampUtc": stamp, "applicationId": APP_ID, "versionCode": 1,
