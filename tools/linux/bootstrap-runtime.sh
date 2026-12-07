@@ -10,7 +10,9 @@ JOBS="${INDIGO_JOBS:-12}"
 [[ -f "$SOURCE_ROOT/native-dependencies.lock.json" && -f "$SOURCE_ROOT/runtime.lock.json" ]] || { echo 'Project locks not found.' >&2; exit 2; }
 source /etc/os-release
 [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || { echo 'Ubuntu 24.04 is required.' >&2; exit 2; }
-mkdir -p "$SOURCE_ROOT/.local/build-logs" "$PREFIX"
+mkdir -p "$SOURCE_ROOT/.local/build-logs" "$PREFIX/cache"
+exec 9>"$PREFIX/cache/runtime-build.lock"
+flock -x 9
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 exec > >(tee -a "$SOURCE_ROOT/.local/build-logs/bootstrap-$STAMP.log") 2>&1
 trap 'echo "Bootstrap failed at line $LINENO; no APK was built or installed." >&2' ERR

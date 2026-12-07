@@ -91,6 +91,8 @@ Criterio de aceptación: combates salvajes, entrenadores y dobles, cambios forza
 
 ## M7 — Beta y distribución
 
+La beta ARM64 se publicó con APK firmada, sumas SHA-256 y fuentes correspondientes. Se verificaron la instalación limpia de la versión interna, la actualización desde GitHub y la restauración de una partida en la Thor. El [registro de M7](M7-STATUS.md) documenta el alcance y las mediciones.
+
 Depende de M2–M6. Pruebas prolongadas, rendimiento térmico, consumo, ciclo de vida, migraciones y actualización de APK conservando datos. Automatizar las comprobaciones con scripts locales reproducibles para PR y releases; inicialmente construir únicamente ARM64. Adjuntar evidencia depurada de las validaciones locales, sin ejecutar GitHub Actions.
 
 Entregables: APK sin archivos originales del juego, código fuente correspondiente, instrucciones de importación, avisos de licencia, informe de compatibilidad y mecanismo de recuperación de partidas. Preparar GitHub Releases con versión, `versionCode`, checksum y notas de cambios; la instalación seguirá el flujo de Android. La clave de firma permanece privada y estable. El canal propio nunca descargará recursos ni versiones del juego original.

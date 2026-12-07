@@ -70,7 +70,6 @@ public final class ExplorationPanel extends LinearLayout {
     private final View[] pages = new View[4];
     private final PartyPanel party;
     private final BattlePanel battle;
-    private final Button reorderButton;
     private final ScrollView mapScroll;
     private final RegionalMapView regionalMap;
     private final TextView mapArea;
@@ -157,18 +156,6 @@ public final class ExplorationPanel extends LinearLayout {
         battleHeaderSpacer = new View(context);
         battleHeaderSpacer.setVisibility(GONE);
         header.addView(battleHeaderSpacer, new LayoutParams(0, 1, 1));
-        reorderButton = button("↕", false);
-        reorderButton.setTextSize(21);
-        reorderButton.setMinWidth(0);
-        reorderButton.setMinimumWidth(0);
-        reorderButton.setPadding(0, 0, 0, 0);
-        reorderButton.setContentDescription("Ordenar equipo");
-        if (Build.VERSION.SDK_INT >= 26) reorderButton.setTooltipText("Ordenar equipo");
-        reorderButton.setOnClickListener(v -> openPartyOrder());
-        reorderButton.setVisibility(GONE);
-        LayoutParams reorderParams = new LayoutParams(dp(44), dp(46));
-        reorderParams.rightMargin = dp(5);
-        header.addView(reorderButton, reorderParams);
         focusButton = button("Mando: juego", true);
         focusButton.setMinimumWidth(dp(124));
         focusButton.setMinWidth(dp(124));
@@ -737,10 +724,6 @@ public final class ExplorationPanel extends LinearLayout {
     private ExplorationState.Item selectedBagItem() { return selectedItem>=0&&selectedItem<items.size()?items.get(selectedItem):null; }
 
     private void updateActions() {
-        boolean showReorder = !battleMode && tab == 0 && ready() && actions != null
-                && snapshot.party.size() > 1 && snapshot.capabilities.contains("reorder_party");
-        reorderButton.setVisibility(showReorder ? VISIBLE : GONE);
-        reorderButton.setEnabled(showReorder && canAct("reorder_party"));
         mapOpen.setEnabled(canAct("open_map")); bagOpen.setEnabled(canAct("open_bag")); useButton.setEnabled(canUse(selectedBagItem()));
         previousPage.setEnabled(connected&&actions!=null&&currentPage>0);
         nextPage.setEnabled(connected&&actions!=null&&currentPage+1<currentPageCount);

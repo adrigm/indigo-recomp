@@ -1,6 +1,6 @@
 # Compilación y verificación en este PC
 
-Las APK y las comprobaciones de las PR se ejecutan en este PC. GitHub se utiliza para alojar código, revisar cambios y distribuir releases. No se añadirán workflows de GitHub Actions ni runners autohospedados por defecto. El bootstrap y build ARM64 de M1 ya se han ejecutado en WSL2; la automatización completa de PR sigue pendiente.
+Las APK y las comprobaciones de las PR se ejecutan en este PC. GitHub aloja código, PR y releases. El runtime ARM64 se construye en WSL2. `tools/verify-local.ps1` comprueba la sintaxis de las herramientas, los locks y el puente Ruby y puede ejecutar el build.
 
 El 7 de diciembre de 2026 se desactivó GitHub Actions en la configuración de `adrigm/indigo-recomp` y se verificó `enabled: false`. No se crearon workflows. Mantener esta configuración mientras siga vigente la preferencia del usuario.
 
@@ -22,15 +22,25 @@ La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstre
 ## Flujo local para cada PR
 
 1. Resolver el SHA exacto de la PR y crear un `git worktree` separado, con una rama local identificable. No construir encima del directorio de trabajo principal ni introducir archivos privados del juego en el checkout público.
-2. Ejecutar en ese worktree la futura orden única de compilación y verificación local. **Interfaz propuesta, aún inexistente:** `pwsh -File tools/verify-local.ps1 -BuildAndroid -Abi arm64-v8a`. El script deberá preparar el entorno elegido, comprobar los locks, compilar y devolver un error si falla cualquier comprobación obligatoria.
+2. Ejecutar `pwsh -File tools/verify-local.ps1 -BuildAndroid -Abi arm64-v8a` en ese worktree. Si el entorno ya está preparado, añadir `-SkipBootstrap`.
 3. Registrar SHA de la PR, SHA del runtime, locks y versiones de herramientas, variante, ABI, resultado de compilación y SHA-256 del APK. Conservar logs y artefactos en `.local/`, fuera de Git.
 4. Instalar la variante de prueba con ADB y registrar resultados de [las pruebas del dispositivo](TEST-PLAN.md): arranque, guardado/carga, controles, ambas pantallas, tacto, foco y suspensión según el alcance de la PR. No presentar una compilación correcta como una prueba funcional completada.
 5. Asociar el informe al SHA comprobado. Cualquier cambio posterior en la PR invalida la correspondencia y exige una nueva verificación de ese commit. Solo ejecutar código de PR revisado en este PC; mantener claves de firma y credenciales fuera del worktree y del contenedor de compilación.
 
-Hasta implementar esa orden completa de verificación de PR, la compilación usa `tools/build-runtime.ps1`; las pruebas del dispositivo se ejecutan aparte con los helpers `test-runtime-android.ps1`, `prepare-runtime-smoke.ps1` e `install-runtime-smoke.ps1`. El runtime se prepara desde el commit fijado en una copia Linux privada; no se copia al repositorio público.
+Las pruebas del dispositivo se ejecutan aparte con los helpers `test-runtime-android.ps1`, `prepare-runtime-smoke.ps1` e `install-runtime-smoke.ps1`. El runtime se prepara desde el commit fijado en una copia Linux privada. Los builds que comparten distribución WSL se serializan para proteger ese directorio.
 
 ## Releases desde artefactos locales
 
-Una release se preparará a partir de un commit verificado, con firma de distribución, APK y suma SHA-256 generados localmente. Se publicarán mediante `gh release create` / `gh release upload`, desde este PC, conforme a la [política de actualizaciones](UPDATES.md). Se incluirán notas, identificación del commit, resultados de pruebas y el código fuente correspondiente de los componentes distribuidos.
+Actualiza `application.versionName` y `application.versionCode` en [project.json](../project.json), confirma el cambio en Git y construye desde un checkout limpio.
+
+```powershell
+pwsh -File tools/verify-local.ps1 -BuildAndroid -Release -SkipBootstrap
+pwsh -File tools/sign-release.ps1 -UnsignedApk <apk-sin-firmar>
+pwsh -File tools/package-release.ps1 -Apk <apk-firmada> -BuildReport <build-report.json> -SourceCommit <sha-verificado> -ReleaseTag v0.1.0-beta.1 -Channel prerelease
+```
+
+La firma se aplica en Windows con Build Tools 36.0.0, fuera de Gradle y WSL. `sign-release.ps1 -Initialize` recupera la huella pública del almacén local y solo genera una clave si el proyecto aún carece de certificado fijado. El almacén y la credencial protegida de la cuenta de Windows viven fuera del checkout. Una instalación de validación puede usar `build-runtime.ps1 -ReleaseBaseline` para la primera migración desde código 1. Sus artefactos quedan fuera del canal público.
+
+Prepara la publicación preliminar en GitHub con los artefactos explícitos de `.local/releases/<tag>/`. Indica el commit exacto y añade el resultado de las pruebas de la Thor a las notas. Antes de publicar, contrasta los hashes de los assets subidos. Conserva la firma y aumenta el código de versión para cada publicación futura. [GitHub CLI para publicar](https://cli.github.com/manual/gh_release_create).
 
 Las claves de firma no se subirán a GitHub. Las APK públicas y sus fuentes correspondientes no incluirán los archivos privados del juego. No se activará Actions para compilar ni publicar releases salvo que el usuario cambie esta preferencia.

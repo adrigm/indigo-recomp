@@ -6,9 +6,11 @@ Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el jue
 
 El [registro de M6](docs/M6-STATUS.md) documenta el combate en dos pantallas. El [registro de M5](docs/M5-STATUS.md) recoge la exploración y el [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia.
 
+La [beta ARM64](https://github.com/adrigm/indigo-recomp/releases/tag/v0.1.0-beta.1) se distribuye con su código fuente y sumas SHA-256. El [registro de M7](docs/M7-STATUS.md) recoge la prueba de actualización y recuperación en la Thor.
+
 El runtime ARM64 compila mkxp-z como motor nativo Android y conserva la lógica Ruby del juego. Las funciones de exploración del panel usan los datos y las reglas de Añil. El botón **Mando** y **Select** cambian el control entre el juego y el panel, que admite cruceta, A, B y L/R.
 
-Añil usa una base fija. La preparación de la copia local retira el actualizador original y la integración con Discord. El canal de [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases) está reservado para la app, sus adaptadores y mejoras. La [política de actualizaciones](docs/UPDATES.md) y [project.json](project.json) definen cómo conservar el juego importado y las partidas. El actualizador Android sigue pendiente.
+Añil usa una base fija. La preparación de la copia local retira el actualizador original y la integración con Discord. En la beta, **Buscar actualizaciones** consulta [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases) para actualizar la app y sus adaptadores. **Copias de partidas** exporta o recupera los guardados desde el menú lateral. [Actualizaciones y recuperación](docs/UPDATES.md).
 
 **Las compilaciones y validaciones de PR se harán en este PC.** GitHub Actions está desactivado en la configuración del repositorio y no hay workflows: GitHub alojará código, PR y releases con APK compiladas localmente. Véase [compilación local](docs/LOCAL-BUILDS.md).
 
@@ -65,6 +67,13 @@ pwsh -File tools/build-runtime.ps1 -Jobs 12
 
 La primera orden inventaría la copia local sin ejecutar el juego ni mostrar sus scripts. La segunda prepara el checkout de auditoría. La tercera prepara Ubuntu en WSL2 y compila el runtime ARM64 en su sistema de archivos Linux, dejando APK, hashes e informes en `.local/artifacts/`. La instalación y el diagnóstico en el dispositivo son pasos separados; véase [compilación local](docs/LOCAL-BUILDS.md).
 
+## Instalar la beta
+
+1. Descarga la APK ARM64 de una [versión preliminar](https://github.com/adrigm/indigo-recomp/releases) e instálala con Android.
+2. Prepara tu copia de Añil en el PC con `pwsh -File tools/prepare-anil.ps1 -GamePath './Pokemon Anil v4.14' -CreateZip`, ajustando la ruta a tu carpeta.
+3. Copia el ZIP privado al dispositivo y toca **+ → Importar juego desde ZIP** en Indigo Android. Elige la copia en el lanzador para jugar.
+4. Usa **Pantallas** en el menú lateral para elegir la asignación. Si vienes del diagnóstico, lleva tus guardados con **Copias de partidas**.
+
 ## Licencia
 
-El material propio del proyecto se publica bajo [GPL-3.0](LICENSE). Esto no concede derechos sobre el juego o sus recursos. Las dependencias conservan sus licencias; su integración y los avisos correspondientes se documentarán al incorporarlas. Proyecto independiente, sin afiliación con los titulares de Pokémon ni con el autor de Añil.
+El material propio del proyecto se publica bajo [GPL-3.0](LICENSE). La licencia de cada dependencia y la procedencia de las fuentes distribuidas figuran en los [avisos de terceros](docs/THIRD-PARTY.md). Proyecto independiente, sin afiliación con los titulares de Pokémon ni con el autor de Añil.
