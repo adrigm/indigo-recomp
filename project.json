@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "status": "planned-not-implemented",
+  "status": "beta",
   "name": "Indigo Android",
   "application": {
     "id": "io.github.adrigm.indigo",
-    "versionName": "0.1.0-dev",
-    "versionCode": 1,
+    "versionName": "0.1.0-beta.1",
+    "versionCode": 2,
     "targetAbis": ["arm64-v8a"]
   },
   "build": {
@@ -24,8 +24,8 @@
     "discord": "excluded-from-port"
   },
   "updates": {
-    "implementation": "not-implemented",
-    "enabled": false,
+    "implementation": "android-launcher",
+    "enabled": true,
     "provider": "github-releases",
     "repository": "adrigm/indigo-recomp",
     "releasesUrl": "https://github.com/adrigm/indigo-recomp/releases",
@@ -41,6 +41,6 @@
     "requireSameApplicationId": true,
     "requireSameSigningCertificate": true,
     "requireHigherVersionCode": true,
-    "signingCertificateSha256": null
+    "signingCertificateSha256": "db0d7676475d2c3706419a24890e6d138e58ea61c41412d793ce0c02c4de0309"
   }
 }

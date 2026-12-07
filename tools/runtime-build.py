@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Pinned local diagnostic build support. No device installation or CI calls."""
+"""Pinned local Android build support. No device installation or CI calls."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 PREFIX = Path("/opt/indigo")
-APP_ID = "io.github.adrigm.indigo.diagnostic"
+APP_ID = "io.github.adrigm.indigo"
 PACKAGES = ["build-essential", "cmake", "autoconf", "automake", "libtool",
             "pkg-config", "bison", "xxd", "openjdk-21-jdk-headless", "libssl-dev",
             "libyaml-dev", "zlib1g-dev", "libffi-dev", "libreadline-dev", "python3"]
@@ -222,7 +222,7 @@ def replace_once(text: str, old: str, new: str) -> str:
 
 
 def desired_patches(runtime: Path, *, include_displays=True, include_party=True,
-                    include_exploration=True, include_battle=True):
+                    include_exploration=True, include_battle=True, include_m7=True):
     commit = run(["git", "rev-parse", "HEAD"], cwd=runtime)
     def base(name):
         return run(["git", "show", f"{commit}:{name}"], cwd=runtime) + "\n"
@@ -497,6 +497,67 @@ def desired_patches(runtime: Path, *, include_displays=True, include_party=True,
         "                    preload.put(commands.getAbsolutePath());\n",
         "                    preload.put(commands.getAbsolutePath());\n"
         "                    preload.put(battle.getAbsolutePath());\n")
+    if not include_m7:
+        return changes
+
+    name = "app/build.gradle"
+    text = replace_once(changes[name],
+        "    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())",
+        """    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())
+    sourceSets.main.java.srcDir(providers.gradleProperty('indigoLauncherSources').get())
+    def releaseOverlay = providers.gradleProperty('indigoReleaseOverlay').get()
+    sourceSets.release.manifest.srcFile(new File(releaseOverlay, 'AndroidManifest.xml'))
+    sourceSets.release.res.srcDir(new File(releaseOverlay, 'res'))""")
+    text = replace_once(text, "        versionCode = 1\n        versionName = '0.1.0-dev'",
+        """        versionCode = providers.gradleProperty('indigoReleaseCode').orElse('1').get().toInteger()
+        versionName = providers.gradleProperty('indigoReleaseName').orElse('0.1.0-dev').get()""")
+    text = replace_once(text, """            // Sign with the debug key when no release key is configured, so
+            // the APK produced by CI can be installed directly.
+            // Production release signing is intentionally not configured.""",
+        "            // Release signing runs separately from Gradle.")
+    changes[name] = replace_once(text, '    archivesName = "indigo-diagnostic-${android.defaultConfig.versionName}"',
+        '    archivesName = "indigo-${android.defaultConfig.versionName}"')
+
+    name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
+    changes[name] = replace_once(changes[name],
+        '        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));',
+        '''        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));
+        if (getPackageName().equals("io.github.adrigm.indigo")) {
+            mDrawer.addItem(R.drawable.ic_zip_import, "Buscar actualizaciones",
+                () -> io.github.adrigm.indigo.update.ReleaseUpdates.show(this));
+        }''')
+    text = replace_once(changes[name], "    private SideDrawer mDrawer;",
+        "    private io.github.adrigm.indigo.recovery.SaveRecovery mSaveRecovery;\n    private SideDrawer mDrawer;")
+    text = replace_once(text, "        super.onCreate(savedInstanceState);",
+        "        super.onCreate(savedInstanceState);\n"
+        "        mSaveRecovery = new io.github.adrigm.indigo.recovery.SaveRecovery(this, savedInstanceState);")
+    text = replace_once(text, "    @Override\n    protected void onDestroy()",
+        """    @Override
+    protected void onSaveInstanceState(Bundle state)
+    {
+        super.onSaveInstanceState(state);
+        mSaveRecovery.onSaveInstanceState(state);
+    }
+
+    @Override
+    protected void onDestroy()""")
+    text = replace_once(text, "        mBack.unregister();",
+        "        mSaveRecovery.onDestroy();\n        mBack.unregister();")
+    text = replace_once(text,
+        '        mDrawer.addSection(getString(R.string.tools));',
+        '        mDrawer.addSection(getString(R.string.tools));\n'
+        '        mDrawer.addItem(R.drawable.ic_storage, "Copias de partidas", mSaveRecovery::show);')
+    text = replace_once(text,
+        "        super.onActivityResult(requestCode, resultCode, data);",
+        "        super.onActivityResult(requestCode, resultCode, data);\n"
+        "        if (mSaveRecovery.onActivityResult(requestCode, resultCode, data)) return;")
+    changes[name] = replace_once(text, "    private void launch(GameInfo g)\n    {",
+        """    private void launch(GameInfo g)
+    {
+        if (mSaveRecovery.isBusy()) {
+            Ui.error(this, "Espera a que termine la operación de partidas.");
+            return;
+        }""")
     return changes
 
 
@@ -506,6 +567,7 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
     previous_m3 = desired_patches(runtime, include_party=False)
     previous_m4 = desired_patches(runtime, include_exploration=False)
     previous_m5 = desired_patches(runtime, include_battle=False)
+    previous_m6 = desired_patches(runtime, include_m7=False)
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
     if modified - changes.keys():
         fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - changes.keys())))
@@ -523,7 +585,7 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
                         '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
         known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
         known_upgrade = any(name in stage and current == stage[name]
-                            for stage in (previous_m2, previous_m3, previous_m4, previous_m5))
+                            for stage in (previous_m2, previous_m3, previous_m4, previous_m5, previous_m6))
         if current != original and not (known_resource_upgrade or known_upgrade):
             fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
         if check_only:
@@ -598,31 +660,59 @@ def verify(source_root: Path, lock):
     verify_iconv(runtime, archive(source_root, lock["archives"]["libiconv"]))
     verify_git(PREFIX / "ruby-build", {"repository": lock["hostRuby"]["rubyBuildRepository"],
                                       "commit": lock["hostRuby"]["rubyBuildCommit"]})
-    print("Locked Git sources, original libiconv files and diagnostic patches verified.")
+    print("Locked Git sources, original libiconv files and runtime patches verified.")
 
 
-def report(source_root: Path, lock, stamp: str, jobs: int):
+def release_version(source_root: Path, variant: str):
+    application = load_json(source_root / "project.json")["application"]
+    code = application["versionCode"]
+    name = application["versionName"]
+    if (application["id"] != APP_ID or application["targetAbis"] != ["arm64-v8a"]
+            or type(code) is not int or not 1 <= code <= 2_100_000_000
+            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?", name)):
+        fail("Invalid ARM64 release identity in project.json.")
+    if variant == "baseline":
+        if code <= 1:
+            fail("A baseline needs a versionCode below the first public release.")
+        return (1, "0.1.0-m7-test")
+    if run(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=source_root):
+        fail("Build a public release from a clean Git checkout.")
+    return (code, name)
+
+
+def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
     if not re.fullmatch(r"\d{8}T\d{6}Z", stamp):
         fail("Invalid artifact timestamp.")
     runtime = PREFIX / "runtime"
-    candidates = list((runtime / "app/build/outputs/apk/debug").glob("*.apk"))
+    debug = variant == "debug"
+    application_id = APP_ID + ".diagnostic" if debug else APP_ID
+    version_code, version_name = (1, "0.1.0-dev-debug") if debug else release_version(source_root, variant)
+    candidates = list((runtime / "app/build/outputs/apk" / ("debug" if debug else "release")).glob("*.apk"))
     if len(candidates) != 1:
-        fail("Expected exactly one ARM64 debug APK; refusing to guess: " + str(candidates))
+        fail("Expected exactly one ARM64 APK; refusing to guess: " + str(candidates))
     apk = candidates[0]
     tools = PREFIX / "android-sdk/build-tools/36.0.0"
     badging = run([tools / "aapt", "dump", "badging", apk])
-    if not re.search(r"package: name='" + re.escape(APP_ID) + r"' versionCode='1' versionName='0\.1\.0-dev-debug'", badging):
-        fail("APK identity/version differs from diagnostic configuration.")
+    if f"package: name='{application_id}' versionCode='{version_code}' versionName='{version_name}'" not in badging:
+        fail("APK identity/version differs from the requested configuration.")
+    if ("application-debuggable" in badging) != debug:
+        fail("APK debuggability differs from the requested variant.")
     permissions = run([tools / "aapt", "dump", "permissions", apk])
     if "MANAGE_EXTERNAL_STORAGE" in permissions or "SET_WALLPAPER" in permissions:
-        fail("Diagnostic APK contains a removed permission.")
-    signature = run([tools / "apksigner", "verify", "--verbose", "--print-certs", apk])
-    certificate = run(["keytool", "-exportcert", "-alias", "indigodiagnostic", "-keystore",
-                       PREFIX / "keys/indigo-diagnostic.jks", "-storepass", "android"], binary=True)
-    certificate_sha256 = hashlib.sha256(certificate).hexdigest()
-    match = re.search(r"Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)", signature)
-    if not match or match.group(1).lower() != certificate_sha256:
-        fail("APK signature does not match the local diagnostic certificate.")
+        fail("APK contains a removed permission.")
+    if ("android.permission.REQUEST_INSTALL_PACKAGES" in permissions) == debug:
+        fail("APK installer permission differs from the requested variant.")
+    run([tools / "zipalign", "-c", "-P", "16", "4", apk])
+    signature = None
+    certificate_sha256 = None
+    if debug:
+        signature = run([tools / "apksigner", "verify", "--verbose", "--print-certs", apk])
+        certificate = run(["keytool", "-exportcert", "-alias", "indigodiagnostic", "-keystore",
+                           PREFIX / "keys/indigo-diagnostic.jks", "-storepass", "android"], binary=True)
+        certificate_sha256 = hashlib.sha256(certificate).hexdigest()
+        match = re.search(r"Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)", signature)
+        if not match or match.group(1).lower() != certificate_sha256:
+            fail("APK signature does not match the local diagnostic certificate.")
     readelf = PREFIX / "android-sdk/ndk/25.2.9519653/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
     libraries = []
     with zipfile.ZipFile(apk) as package, tempfile.TemporaryDirectory(dir=PREFIX / "cache", prefix="verify-") as temp:
@@ -651,14 +741,17 @@ def report(source_root: Path, lock, stamp: str, jobs: int):
             if name.endswith("/libruby.so") and not re.search(r"\(SONAME\).*?\[libruby\.so\]", dynamic):
                 fail("Ruby SONAME is not libruby.so.")
             libraries.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "needed": needed, "minLoadAlignment": min(alignments)})
-    artifact_dir = source_root / ".local/artifacts" / ("m1-" + stamp)
+    artifact_dir = source_root / ".local/artifacts" / (("m1-" if debug else f"{variant}-") + stamp)
     artifact_dir.mkdir(parents=True, exist_ok=False)
-    exported = artifact_dir / "indigo-diagnostic-0.1.0-dev-arm64-v8a-debug.apk"
+    file_name = ("indigo-diagnostic-0.1.0-dev-arm64-v8a-debug.apk" if debug else
+                 f"indigo-{version_name}-arm64-v8a-unsigned.apk")
+    exported = artifact_dir / file_name
     shutil.copy2(apk, exported)
     (artifact_dir / "SHA256SUMS").write_text(digest(exported) + "  " + exported.name + "\n")
     (artifact_dir / "apk-badging.txt").write_text(badging + "\n")
     (artifact_dir / "apk-permissions.txt").write_text(permissions + "\n")
-    (artifact_dir / "apk-signature.txt").write_text(signature + "\n")
+    if signature:
+        (artifact_dir / "apk-signature.txt").write_text(signature + "\n")
     maven_cache = PREFIX / "gradle-home/caches/modules-2/files-2.1"
     maven = [{"artifact": p.relative_to(maven_cache).as_posix(), "sha256": digest(p)}
              for p in sorted(maven_cache.rglob("*")) if p.is_file()] if maven_cache.exists() else []
@@ -667,9 +760,12 @@ def report(source_root: Path, lock, stamp: str, jobs: int):
                            for path in (source_root / "android/m3/src/main/java").rglob("*.java"))
     script_files += sorted(path.relative_to(source_root).as_posix()
                            for path in (source_root / "android/m4/src/main/assets").glob("*.rb"))
+    script_files += sorted(path.relative_to(source_root).as_posix()
+                           for path in (source_root / "android/m7/src").rglob("*") if path.is_file())
     result = {
         "status": "compiled-and-static-checks-passed-device-not-tested",
-        "timestampUtc": stamp, "applicationId": APP_ID, "versionCode": 1,
+        "timestampUtc": stamp, "applicationId": application_id,
+        "variant": variant, "versionCode": version_code, "versionName": version_name,
         "runtimeCommit": lock["runtime"]["commit"], "jobs": jobs,
         "projectCommit": run(["git", "rev-parse", "HEAD"], cwd=source_root),
         "projectTrackedChanges": run(["git", "diff", "--name-only", "HEAD"], cwd=source_root).splitlines(),
@@ -695,9 +791,10 @@ def report(source_root: Path, lock, stamp: str, jobs: int):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
-    parser.add_argument("command", choices=["check-lock", "prepare", "patch", "verify", "sdk-catalog", "sdk-verify", "report"])
+    parser.add_argument("command", choices=["check-lock", "prepare", "patch", "verify", "sdk-catalog", "sdk-verify", "release-version", "report"])
     parser.add_argument("--stamp")
     parser.add_argument("--jobs", type=int, default=12)
+    parser.add_argument("--variant", choices=["debug", "baseline", "release"], default="debug")
     args = parser.parse_args()
     source_root = args.source_root.resolve()
     global CURRENT_LOCK
@@ -705,6 +802,11 @@ def main():
     validate_lock(CURRENT_LOCK, load_json(source_root / "runtime.lock.json"))
     if args.command == "check-lock":
         print(json.dumps({"status": "locks-validated-not-built", "nativeRepositories": len(CURRENT_LOCK["native"]), "submodules": len(CURRENT_LOCK["submodules"])}))
+        return
+    if args.command == "release-version":
+        if args.variant == "debug":
+            fail("A release variant is required.")
+        print(*release_version(source_root, args.variant))
         return
     if sys.platform != "linux" or os.geteuid() != 0:
         fail("Execute only as root in the dedicated Ubuntu WSL environment.")
@@ -723,7 +825,7 @@ def main():
     elif args.command == "report":
         if not args.stamp:
             fail("--stamp is required for build reports.")
-        report(source_root, CURRENT_LOCK, args.stamp, args.jobs)
+        report(source_root, CURRENT_LOCK, args.stamp, args.jobs, args.variant)
 
 
 if __name__ == "__main__":
