@@ -32,6 +32,7 @@ public final class TeamSnapshot {
     public final ExplorationState.MapPosition map;
     public final ExplorationState.Bag bag;
     public final boolean explorationReady;
+    public final BattleState battle;
 
     private TeamSnapshot(String sessionId, long revision, String scene,
             List<String> capabilities, List<Member> party, JSONObject root) throws JSONException {
@@ -44,6 +45,7 @@ public final class TeamSnapshot {
         map = ExplorationState.MapPosition.parse(root);
         bag = ExplorationState.Bag.parse(root);
         explorationReady = root.has("explorationReady") && flag(root, "explorationReady");
+        battle = BattleState.parse(root);
     }
 
     public static final class Member {

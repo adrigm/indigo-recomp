@@ -2,11 +2,13 @@
 package io.github.adrigm.indigo.display;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Looper;
@@ -30,13 +32,14 @@ public final class PartyPanel extends LinearLayout {
     /** Async loaders must check relativePath.equals(target.getTag()) before applying a result. */
     public interface IconLoader { void load(String relativePath, ImageView target); }
 
-    private static final int BACKGROUND = Color.rgb(13, 21, 35);
-    private static final int SURFACE = Color.rgb(24, 38, 59);
-    private static final int BORDER = Color.rgb(48, 67, 91);
-    private static final int TEXT = Color.rgb(243, 247, 255);
-    private static final int MUTED = Color.rgb(178, 195, 216);
-    private static final int ACCENT = Color.rgb(112, 224, 193);
-    private static final int GOLD = Color.rgb(255, 207, 116);
+    private static final int BACKGROUND = Color.rgb(17, 23, 34);
+    private static final int SURFACE = Color.rgb(32, 43, 61);
+    private static final int BORDER = Color.rgb(57, 70, 90);
+    private static final int TEXT = Color.rgb(240, 243, 250);
+    private static final int MUTED = Color.rgb(168, 181, 201);
+    private static final int ACCENT = Color.rgb(84, 198, 172);
+    private static final int GOLD = Color.rgb(224, 180, 92);
+    private static final int HEALTHY = Color.rgb(83, 189, 131);
 
     private final Runnable toggleFocus;
     private final boolean embedded;
@@ -201,7 +204,7 @@ public final class PartyPanel extends LinearLayout {
         emptyState.setPadding(dp(25), dp(25), dp(25), dp(25));
         emptyState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         addView(emptyState, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-        showMessage("Esperando al juego", "Esperando los datos del equipo…");
+        showMessage("", "Esperando…");
     }
 
     void setHeaderVisible(boolean visible) {
@@ -223,14 +226,14 @@ public final class PartyPanel extends LinearLayout {
         }
         snapshot = next;
         this.connected = connected;
-        if (!connected) { showMessage("Juego en pausa", "El equipo volverá a actualizarse al reanudar el juego."); return; }
-        if (next == null) { showMessage("Esperando al juego", "Esperando los datos del equipo…"); return; }
+        if (!connected) { showMessage("En pausa", "Reanuda la partida."); return; }
+        if (next == null) { showMessage("", "Esperando…"); return; }
         if (next.capabilities == null || !next.capabilities.contains("view_party")) {
             boolean title = "title".equals(next.scene);
-            showMessage(title ? "Sin partida abierta" : "Cargando partida", title ? "Abre una partida para ver tu equipo." : "El equipo aparecerá cuando termine la carga.");
+            showMessage("", title ? "Abre una partida." : "Cargando…");
             return;
         }
-        if (partyCount() == 0) { showMessage("Sin equipo", "Todavía no hay Pokémon en el equipo."); return; }
+        if (partyCount() == 0) { showMessage("", "Tu equipo está vacío."); return; }
         showingParty = true;
         body.setVisibility(VISIBLE);
         emptyState.setVisibility(GONE);
@@ -317,7 +320,7 @@ public final class PartyPanel extends LinearLayout {
         detailName.setText(displayName);
         detailSpecies.setText((displayName.equalsIgnoreCase(species) ? "" : species + " · ") + "Nv. " + Math.max(0, member.level));
         bindIcon(detailIcon, member.iconPath, displayName);
-        healthValue.setText(healthText(member));
+        healthValue.setText(member.maxHp <= 0 ? "—" : Math.max(0, member.hp) + " / " + member.maxHp);
         healthBar.bind(member.hp, member.maxHp);
         String condition = condition(member);
         status.setText(condition);
@@ -325,7 +328,7 @@ public final class PartyPanel extends LinearLayout {
         for (int index = 0; index < types.length; index++) {
             String type = valueAt(member.types, index);
             types[index].setVisibility(type == null ? GONE : VISIBLE);
-            if (type != null) { types[index].setText(type); types[index].setBackground(shape(Color.rgb(38, 57, 78), BORDER, 1)); }
+            if (type != null) { types[index].setText(type); types[index].setBackground(shape(Color.rgb(45, 59, 80), BORDER, 1)); }
         }
         for (int index = 0; index < typeRows.length; index++) {
             typeRows[index].setVisibility(types[index * 2].getVisibility() == VISIBLE || types[index * 2 + 1].getVisibility() == VISIBLE ? VISIBLE : GONE);
@@ -411,9 +414,9 @@ public final class PartyPanel extends LinearLayout {
         Slot(Context context,int index) {
             super(context); setOrientation(HORIZONTAL); setGravity(Gravity.CENTER_VERTICAL); setMinimumHeight(dp(54)); setPadding(dp(7),dp(7),dp(7),dp(7)); setFocusable(false); noDefaultHighlight(this);
             StateListDrawable background=new StateListDrawable();
-            background.addState(new int[]{android.R.attr.state_activated},shape(Color.rgb(31,59,73),TEXT,2));
-            background.addState(new int[]{android.R.attr.state_selected},shape(Color.rgb(26,52,66),ACCENT,1));
-            background.addState(new int[]{android.R.attr.state_pressed},shape(Color.rgb(43,65,84),TEXT,1));
+            background.addState(new int[]{android.R.attr.state_activated},shape(Color.rgb(39,61,74),TEXT,2));
+            background.addState(new int[]{android.R.attr.state_selected},shape(Color.rgb(34,57,65),ACCENT,1));
+            background.addState(new int[]{android.R.attr.state_pressed},shape(Color.rgb(48,68,82),TEXT,1));
             background.addState(new int[]{},shape(SURFACE,BORDER,1)); setBackground(background);
             icon=new Icon(context,17); addView(icon,new LayoutParams(dp(32),dp(32)));
             LinearLayout labels=column(context); LayoutParams params=new LayoutParams(0,LayoutParams.WRAP_CONTENT,1); params.leftMargin=dp(7); addView(labels,params);
@@ -423,7 +426,7 @@ public final class PartyPanel extends LinearLayout {
         }
         void bind(TeamSnapshot.Member member) {
             setEnabled(member!=null); setAlpha(member==null?0.48f:1f);
-            if(member==null) { name.setText("Hueco libre"); stats.setText("—"); bar.bind(0,0); bindIcon(icon,null,"·"); setContentDescription("Hueco libre"); return; }
+            if(member==null) { name.setText("—"); stats.setText(""); bar.bind(0,0); bindIcon(icon,null,"·"); setContentDescription("Hueco libre"); return; }
             String label=displayName(member); name.setText(label); stats.setText("Nv. "+Math.max(0,member.level)+" · "+healthText(member)); bar.bind(member.hp,member.maxHp); bindIcon(icon,member.iconPath,label);
             setContentDescription("Seleccionar a "+label+", nivel "+member.level+", "+healthText(member)+", "+condition(member));
         }
@@ -431,20 +434,20 @@ public final class PartyPanel extends LinearLayout {
     private final class Icon extends ImageView {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); String fallback="?";
         Icon(Context context,int size) { super(context); setScaleType(ScaleType.FIT_CENTER); setPadding(dp(2),dp(2),dp(2),dp(2)); setBackground(shape(BACKGROUND,BORDER,1)); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); paint.setColor(MUTED); paint.setTextSize(dp(size)); paint.setTextAlign(Paint.Align.CENTER); }
-        @Override protected void onDraw(Canvas canvas) { if(getDrawable()==null) canvas.drawText(fallback,getWidth()/2f,(getHeight()-paint.ascent()-paint.descent())/2f,paint); super.onDraw(canvas); }
+        @Override protected void onDraw(Canvas canvas) { if(getDrawable() instanceof BitmapDrawable) ((BitmapDrawable)getDrawable()).setFilterBitmap(false); if(getDrawable()==null) canvas.drawText(fallback,getWidth()/2f,(getHeight()-paint.ascent()-paint.descent())/2f,paint); super.onDraw(canvas); }
     }
     private final class HealthBar extends View {
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); float fraction; int color=ACCENT;
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); float fraction; int color=HEALTHY;
         HealthBar(Context context) { super(context); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
-        void bind(int hp,int maxHp) { fraction=maxHp<=0?0:Math.max(0,Math.min(1,hp/(float)maxHp)); color=fraction<=0.2f?Color.rgb(249,125,133):fraction<=0.5f?GOLD:ACCENT; invalidate(); }
+        void bind(int hp,int maxHp) { fraction=maxHp<=0?0:Math.max(0,Math.min(1,hp/(float)maxHp)); color=fraction<=0.2f?Color.rgb(239,106,115):fraction<=0.5f?GOLD:HEALTHY; invalidate(); }
         @Override protected void onDraw(Canvas canvas) { super.onDraw(canvas); float radius=getHeight()/2f; paint.setColor(BORDER); canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint); if(fraction>0) { paint.setColor(color); canvas.drawRoundRect(0,0,getWidth()*fraction,getHeight(),radius,radius,paint); } }
     }
     private LinearLayout row(Context context) { LinearLayout view=new LinearLayout(context); view.setOrientation(HORIZONTAL); return view; }
     private LinearLayout column(Context context) { LinearLayout view=new LinearLayout(context); view.setOrientation(VERTICAL); return view; }
-    private TextView text(String value,int sp,int color,boolean bold) { TextView view=new TextView(getContext()); view.setText(value); view.setTextSize(sp); view.setTextColor(color); view.setIncludeFontPadding(false); if(bold) view.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return view; }
+    private TextView text(String value,int sp,int color,boolean bold) { TextView view=new TextView(getContext()); view.setText(value); view.setTextSize(sp); view.setTextColor(color); view.setIncludeFontPadding(false); if(bold) view.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD)); return view; }
     private void singleLine(TextView view) { view.setSingleLine(true); view.setEllipsize(TextUtils.TruncateAt.END); }
-    private Button button(String label) { Button view=new Button(getContext()); view.setText(label); view.setTextSize(11); view.setAllCaps(false); view.setTextColor(TEXT); view.setMinWidth(dp(52)); view.setMinimumWidth(dp(52)); view.setMinHeight(0); view.setMinimumHeight(0); view.setPadding(dp(9),dp(4),dp(9),dp(4)); view.setFocusable(false); noDefaultHighlight(view); StateListDrawable background=new StateListDrawable(); background.addState(new int[]{android.R.attr.state_activated},shape(Color.rgb(30,65,72),ACCENT,1)); background.addState(new int[]{android.R.attr.state_pressed},shape(Color.rgb(43,65,84),TEXT,1)); background.addState(new int[]{},shape(SURFACE,BORDER,1)); view.setBackground(background); return view; }
-    private GradientDrawable shape(int fill,int border,int stroke) { GradientDrawable drawable=new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(9)); drawable.setStroke(dp(stroke),border); return drawable; }
+    private Button button(String label) { Button view=new Button(getContext()); view.setText(label); view.setTextSize(11); view.setAllCaps(false); view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},new int[]{MUTED,TEXT})); view.setMinWidth(dp(52)); view.setMinimumWidth(dp(52)); view.setMinHeight(0); view.setMinimumHeight(0); view.setPadding(dp(9),dp(4),dp(9),dp(4)); view.setFocusable(false); noDefaultHighlight(view); StateListDrawable background=new StateListDrawable(); background.addState(new int[]{android.R.attr.state_activated},shape(Color.rgb(39,61,74),ACCENT,2)); background.addState(new int[]{android.R.attr.state_pressed},shape(Color.rgb(48,68,82),TEXT,1)); background.addState(new int[]{},shape(SURFACE,BORDER,1)); view.setBackground(background); return view; }
+    private GradientDrawable shape(int fill,int border,int stroke) { GradientDrawable drawable=new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(6)); drawable.setStroke(dp(stroke),border); return drawable; }
     private LayoutParams top(int margin) { LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT); params.topMargin=dp(margin); return params; }
     private void noDefaultHighlight(View view) { if(Build.VERSION.SDK_INT>=26) view.setDefaultFocusHighlightEnabled(false); }
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }

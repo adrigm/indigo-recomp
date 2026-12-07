@@ -303,6 +303,14 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                     @Override public void requestPartyOrder(List<String> members) {
                         runAction("reorder_party", members);
                     }
+
+                    @Override public void requestBattleChoice(String token) {
+                        runBattleAction("battle_choose", token);
+                    }
+
+                    @Override public void requestBattleCancel() {
+                        runBattleAction("battle_cancel", null);
+                    }
                 });
         panel.setIconLoader(icons);
         panel.setMapLoader(mapArtwork);
@@ -405,7 +413,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         ExplorationPanel panel = (ExplorationPanel) view;
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) {
-            if (event.getRepeatCount() == 0 && !panel.dismissPrompt()) togglePanelFocus();
+            if (event.getRepeatCount() == 0 && !panel.dismissPrompt() && !panel.handleBattleCancel())
+                togglePanelFocus();
             return true;
         }
         return panel.handlePanelKey(event) || KeyEvent.isGamepadButton(key)
@@ -430,27 +439,51 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     private void runAction(String action, List<String> arguments) {
+        runAction(action, arguments, true);
+    }
+
+    private void runBattleAction(String action, String token) {
+        BattleState battle = renderedSnapshot == null ? null : renderedSnapshot.battle;
+        if (battle == null || battle.decisionId == null) return;
+        List<String> arguments = new ArrayList<>(5);
+        arguments.add(battle.battleId);
+        arguments.add(battle.decisionId);
+        arguments.add(Integer.toString(battle.turn));
+        arguments.add(Integer.toString(battle.actorIndex));
+        BattleState.Option option = token == null ? null : battle.option(token);
+        if (token != null) {
+            if (option == null || !option.enabled) return;
+            arguments.add(token);
+        } else if (!battle.canCancel) {
+            return;
+        }
+        runAction(action, arguments, option != null && option.delegate);
+    }
+
+    private void runAction(String action, List<String> arguments, boolean handOff) {
         if (!(view instanceof ExplorationPanel) || !renderer.isRunning()) return;
         ExplorationPanel panel = (ExplorationPanel) view;
+        boolean battle = action.startsWith("battle_");
         if (ExplorationBridge.submit(action, arguments, renderedSnapshot, code -> {
             if ("started".equals(code)) {
-                if (view == panel) {
+                if (handOff && view == panel) {
                     if (targetId == Display.INVALID_DISPLAY) closeFromPanel();
                     else releasePanelFocus();
                 }
                 return;
             }
-            String message = resultMessage(code, action);
+            String message = battle && "ok".equals(code) ? null : resultMessage(code, action);
             if (view == panel) {
                 panel.setActionPending(false);
                 panel.showActionResult(message);
-            } else if (active == this && !"cancelled".equals(code)) {
+            } else if (active == this && message != null && !"cancelled".equals(code)) {
                 Toast.makeText(game, message, Toast.LENGTH_SHORT).show();
             }
         })) {
             panel.setActionPending(true);
         } else {
-            panel.showActionResult("Espera a que el juego vuelva a la exploración.");
+            panel.showActionResult(battle ? "El combate cambió. Vuelve a elegir."
+                    : "Espera a que el juego vuelva a la exploración.");
         }
     }
 
@@ -509,7 +542,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (view instanceof ExplorationPanel) {
             TeamFeed.removeListener(listener);
             TeamFeed.setEnabled(false);
-            ExplorationBridge.setPanelActive(false);
+            ExplorationBridge.setPanelActive(false, false);
         }
         renderedSnapshot = null;
         view = null;
@@ -521,7 +554,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (contents instanceof PanelView)
             ((PanelView) contents).setTouchCount(touchCount);
         if (contents instanceof ExplorationPanel) {
-            ExplorationBridge.setPanelActive(true);
+            ExplorationBridge.setPanelActive(true, displayId != DisplayRouting.currentId(game));
             TeamFeed.setEnabled(true);
             TeamFeed.addListener(listener);
         }

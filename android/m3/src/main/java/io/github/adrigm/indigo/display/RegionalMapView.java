@@ -23,7 +23,7 @@ final class RegionalMapView extends View {
     RegionalMapView(Context context) {
         super(context);
         setMinimumHeight(dp(150));
-        setBackgroundColor(Color.rgb(13, 21, 35));
+        setBackgroundColor(Color.rgb(21, 28, 40));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -53,6 +53,7 @@ final class RegionalMapView extends View {
         if (!hasImage() || getWidth() <= 0 || getHeight() <= 0) return;
         float width = getWidth() - getPaddingLeft() - getPaddingRight();
         float height = getHeight() - getPaddingTop() - getPaddingBottom();
+        if (width <= 0 || height <= 0) return;
         float scale = Math.min(width / bitmap.getWidth(), height / bitmap.getHeight());
         float drawWidth = bitmap.getWidth() * scale;
         float drawHeight = bitmap.getHeight() * scale;
@@ -64,11 +65,11 @@ final class RegionalMapView extends View {
         float x = imageBounds.left + pinX / (float) sourceWidth * imageBounds.width();
         float y = imageBounds.top + pinY / (float) sourceHeight * imageBounds.height();
         float radius = dp(6);
-        markerPaint.setColor(Color.rgb(13, 21, 35));
+        markerPaint.setColor(Color.rgb(12, 18, 30));
         canvas.drawCircle(x, y, radius + dp(3), markerPaint);
-        markerPaint.setColor(Color.WHITE);
+        markerPaint.setColor(Color.rgb(240, 243, 250));
         canvas.drawCircle(x, y, radius + dp(1), markerPaint);
-        markerPaint.setColor(Color.rgb(255, 104, 119));
+        markerPaint.setColor(Color.rgb(242, 103, 113));
         canvas.drawCircle(x, y, radius, markerPaint);
     }
 

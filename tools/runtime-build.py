@@ -221,7 +221,8 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
-def desired_patches(runtime: Path, *, include_displays=True, include_party=True, include_exploration=True):
+def desired_patches(runtime: Path, *, include_displays=True, include_party=True,
+                    include_exploration=True, include_battle=True):
     commit = run(["git", "rev-parse", "HEAD"], cwd=runtime)
     def base(name):
         return run(["git", "show", f"{commit}:{name}"], cwd=runtime) + "\n"
@@ -483,6 +484,19 @@ def desired_patches(runtime: Path, *, include_displays=True, include_party=True,
     @Override
     public boolean dispatchKeyEvent(KeyEvent evt)
 """)
+    if not include_battle:
+        return changes
+
+    text = replace_once(changes[name],
+        '                File party = extractAsset("indigo_party.rb", "indigo_party.rb");\n'
+        '                if (data != null && commands != null && party != null) {',
+        '                File party = extractAsset("indigo_party.rb", "indigo_party.rb");\n'
+        '                File battle = extractAsset("indigo_battle.rb", "indigo_battle.rb");\n'
+        '                if (data != null && commands != null && party != null && battle != null) {')
+    changes[name] = replace_once(text,
+        "                    preload.put(commands.getAbsolutePath());\n",
+        "                    preload.put(commands.getAbsolutePath());\n"
+        "                    preload.put(battle.getAbsolutePath());\n")
     return changes
 
 
@@ -491,6 +505,7 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
     previous_m2 = desired_patches(runtime, include_displays=False)
     previous_m3 = desired_patches(runtime, include_party=False)
     previous_m4 = desired_patches(runtime, include_exploration=False)
+    previous_m5 = desired_patches(runtime, include_battle=False)
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
     if modified - changes.keys():
         fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - changes.keys())))
@@ -508,7 +523,7 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
                         '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
         known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
         known_upgrade = any(name in stage and current == stage[name]
-                            for stage in (previous_m2, previous_m3, previous_m4))
+                            for stage in (previous_m2, previous_m3, previous_m4, previous_m5))
         if current != original and not (known_resource_upgrade or known_upgrade):
             fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
         if check_only:

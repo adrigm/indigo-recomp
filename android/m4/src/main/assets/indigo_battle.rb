@@ -1,0 +1,665 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Original Android decision adapter. The imported game supplies every menu,
+# validation, callback and battle rule; this file supplies cursor/input edges.
+module IndigoAndroid
+  module BattleAdapter
+    BAG_PAGE_SIZE = 120
+
+    def self.read(object, method, fallback = nil)
+      object && object.respond_to?(method) ? object.public_send(method) : fallback
+    end
+
+    def self.text(value, limit = 240)
+      string = value.to_s.dup
+      string.force_encoding(Encoding::UTF_8) if string.encoding == Encoding::ASCII_8BIT
+      string = string.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      string.gsub(/[\x00-\x1f\x7f]/, " ").byteslice(0, limit).to_s.force_encoding(Encoding::UTF_8).scrub
+    end
+
+    def self.warn_error(error)
+      return if @last_error == error.class.name
+      @last_error = error.class.name
+      System.puts("INDIGO_BATTLE error=#{error.class.name}") if defined?(System) && System.respond_to?(:puts)
+    rescue StandardError
+    end
+
+    def self.begin_battle(scene, battle)
+      return if @battle.equal?(battle) && @battle_scene.equal?(scene)
+      (@contexts || []).each { |entry| dispose_modal_cover(entry) }
+      suppress_drawables([])
+      @battle = battle
+      @battle_scene = scene
+      @contexts = []
+      @edge = nil
+      @suspended = 0
+      @battle_serial = (@battle_serial || 0) + 1
+      @boot_token ||= (Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1_000_000).to_i.to_s(36)
+      @battle_id = "b-#{@boot_token}-#{@battle_serial}"
+    end
+
+    def self.end_battle(scene)
+      return unless scene.equal?(@battle_scene)
+      clear_edge
+      (@contexts || []).each { |entry| dispose_modal_cover(entry) }
+      suppress_drawables([])
+      @contexts = []
+      @battle = @battle_scene = @battle_id = nil
+    end
+
+    def self.active?
+      return false unless @battle && @thread.equal?(Thread.current)
+      temporary = defined?($game_temp) ? $game_temp : nil
+      !temporary || !temporary.respond_to?(:in_battle) || temporary.in_battle
+    end
+
+    def self.context
+      @contexts && @contexts.last
+    end
+
+    def self.with_context(owner, kind, phase, actor = nil, attributes = {})
+      return yield unless active?
+      parent = context
+      entry = { owner: owner, kind: kind, phase: phase,
+                actor: actor.nil? ? (parent ? parent[:actor] : -1) : actor,
+                ready: false, stamp: 0, can_cancel: true }.merge(attributes)
+      @contexts << entry
+      begin
+        prepare_modal_cover(entry) if %i[party_root item_root].include?(kind)
+        yield
+      ensure
+        clear_edge if @edge && @edge[:context].equal?(entry)
+        dispose_modal_cover(entry)
+        @contexts.pop if context.equal?(entry)
+        parent[:ready] = false if parent
+        refresh_upper_visuals
+      end
+    end
+
+    def self.suspend
+      @suspended = (@suspended || 0) + 1
+      context[:ready] = false if context
+      refresh_upper_visuals
+      yield
+    ensure
+      @suspended -= 1
+      context[:ready] = false if context
+      refresh_upper_visuals
+    end
+
+    def self.family_root
+      return nil unless active? && @contexts
+      @contexts.reverse.find { |entry| %i[party_root item_root].include?(entry[:kind]) }
+    end
+
+    def self.window(owner, key)
+      sprites = owner.instance_variable_get(:@sprites)
+      sprites && sprites[key]
+    end
+
+    def self.usable_window?(value)
+      value && !read(value, :disposed?, false) && read(value, :visible, true)
+    end
+
+    def self.companion_visible?
+      defined?(PartyAdapter) && PartyAdapter.respond_to?(:battle_companion_visible?) &&
+        !!PartyAdapter.battle_companion_visible?
+    rescue StandardError => error
+      warn_error(error)
+      false
+    end
+
+    # Rendering only: `visible` stays untouched, because the imported menus and
+    # the decision adapter use it to identify an active input window.
+    def self.menu_drawables(menu)
+      sprites = menu && menu.instance_variable_get(:@sprites)
+      sprites.is_a?(Hash) ? sprites.values.compact : []
+    end
+
+    def self.decision_drawables(keys)
+      drawables = keys.flat_map { |key| menu_drawables(window(@battle_scene, key)) }
+      prompt = window(@battle_scene, "enhancedUIPrompts")
+      drawables << prompt if prompt
+      drawables
+    end
+
+    def self.restore_drawable(drawable, properties)
+      return if read(drawable, :disposed?, false)
+      properties.each do |property, value|
+        drawable.public_send("#{property}=", value) if drawable.public_send(property) != value
+      end
+    rescue StandardError => error
+      warn_error(error)
+    end
+
+    def self.suppress_drawables(drawables)
+      @hidden_drawables ||= {}
+      wanted = drawables.select { |drawable|
+        drawable && !read(drawable, :disposed?, false) && drawable.respond_to?(:opacity) && drawable.respond_to?(:opacity=)
+      }.uniq
+      @hidden_drawables.keys.each do |drawable|
+        next if wanted.include?(drawable)
+        restore_drawable(drawable, @hidden_drawables.delete(drawable))
+      end
+      wanted.each do |drawable|
+        properties = @hidden_drawables[drawable] ||= %i[opacity back_opacity contents_opacity].each_with_object({}) { |property, values|
+          if drawable.respond_to?(property) && drawable.respond_to?("#{property}=")
+            value = drawable.public_send(property)
+            values[property] = value if value.is_a?(Numeric)
+          end
+        }
+        properties.each_key do |property|
+          drawable.public_send("#{property}=", 0) unless drawable.public_send(property) == 0
+        end
+      end
+    rescue StandardError => error
+      warn_error(error)
+    end
+
+    # One private in-memory frame retains the battlefield while the original
+    # Party/Bag runs underneath. No menu state or imported resource is changed.
+    # If the companion appears after entering a modal, keep the original upper
+    # view until the next entry: a late snapshot would contain that very menu.
+    def self.prepare_modal_cover(entry)
+      return unless companion_visible? && defined?(Graphics) && Graphics.respond_to?(:snap_to_bitmap)
+      return unless defined?(Sprite) && defined?(Viewport)
+      # mkxp-z composites the current scene for the snapshot. Its native
+      # command window can be restored between leaving that loop and entering
+      # a modal, so suppress the choices for the actual capture as well.
+      begin
+        suppress_drawables(decision_drawables(%w[commandWindow fightWindow targetWindow]))
+        bitmap = Graphics.snap_to_bitmap
+      ensure
+        suppress_drawables([])
+      end
+      return unless bitmap
+      viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      viewport.z = 1_000_000
+      sprite = Sprite.new(viewport)
+      sprite.bitmap = bitmap
+      sprite.visible = false
+      entry[:cover] = { sprite: sprite, viewport: viewport, bitmap: bitmap }
+      refresh_upper_visuals
+    rescue StandardError => error
+      [sprite, viewport, bitmap].compact.each { |resource| resource.dispose unless read(resource, :disposed?, false) }
+      warn_error(error)
+    end
+
+    def self.dispose_modal_cover(entry)
+      cover = entry.delete(:cover)
+      return unless cover
+      %i[sprite viewport bitmap].each do |key|
+        resource = cover[key]
+        resource.dispose if resource && !read(resource, :disposed?, false)
+      end
+    rescue StandardError => error
+      warn_error(error)
+    end
+
+    # The core calls this immediately before Graphics.update. It also runs at
+    # modal boundaries, so closing/losing the companion restores the next frame.
+    def self.refresh_upper_visuals
+      entry = context
+      dual = active? && companion_visible?
+      supported = dual && entry && (@suspended || 0) == 0
+      kind = entry && entry[:kind]
+      native_key = { command: "commandWindow", fight: "fightWindow", target: "targetWindow" }[kind]
+      direct = supported && native_key && entry[:owner].equal?(@battle_scene)
+      direct = false if direct && @battle_scene.instance_variable_get(:@enhancedUIToggle)
+      drawables = []
+      if direct
+        menu = window(@battle_scene, native_key)
+        drawables = decision_drawables([native_key]) if usable_window?(menu)
+      end
+      suppress_drawables(drawables)
+      (@contexts || []).each do |root|
+        cover = root[:cover]
+        next unless cover && !read(cover[:sprite], :disposed?, false)
+        show = supported && %i[party_root item_root party bag bag_party list].include?(kind) &&
+               family_root.equal?(root)
+        cover[:sprite].visible = !!show
+      end
+    rescue StandardError => error
+      warn_error(error)
+      suppress_drawables([])
+      (@contexts || []).each { |root| root[:cover][:sprite].visible = false if root[:cover] }
+    end
+
+    def self.row(label, action, detail = "", enabled = true, delegate = false)
+      { label: text(label, 128), detail: text(detail), enabled: !!enabled,
+        delegate: !!delegate, action: action }
+    end
+
+    def self.rows(entry)
+      owner = entry[:owner]
+      case entry[:kind]
+      when :command, :list, :scene_list
+        entry[:labels].each_with_index.map { |label, index|
+          label = label.first if label.is_a?(Array)
+          row(label, [:cursor, index])
+        }
+      when :fight
+        battler = @battle.battlers[entry[:actor]]
+        result = []
+        read(battler, :moves, []).first(8).each_with_index do |move, index|
+          next unless move && read(move, :id)
+          allowed = @battle.pbCanChooseMove?(entry[:actor], index, false)
+          detail = "PP #{read(move, :pp, 0)}/#{read(move, :total_pp, 0)}"
+          result << row(read(move, :name), [:cursor, index, read(move, :id)], detail, allowed)
+        end
+        if entry[:special] && read(entry[:window], :mode, 0).to_i > 0
+          label = entry[:special] == :mega ? "Megaevolución" : "Mecánica especial"
+          result << row(label, [:key, :ACTION], text(entry[:special]))
+        end
+        if read(entry[:window], :shiftMode, 0).to_i > 0
+          result << row("Cambiar posición", [:key, :SPECIAL])
+        end
+        result
+      when :target
+        texts = owner.pbCreateTargetTexts(entry[:actor], entry[:target])
+        if read(entry[:target], :num_targets, 1).to_i != 1
+          [row("Confirmar objetivos", [:cursor, read(entry[:window], :index, 0)])]
+        else
+          texts.each_with_index.filter_map do |label, index|
+            next if label.nil?
+            row(label.empty? ? "Posición #{index + 1}" : label, [:cursor, index])
+          end
+        end
+      when :party, :bag_party
+        party = owner.instance_variable_get(:@party) || []
+        party.first(6).each_with_index.filter_map do |pokemon, index|
+          next unless pokemon
+          row(read(pokemon, :name), [:party, index, pokemon.object_id], "PS #{read(pokemon, :hp, 0)}/#{read(pokemon, :totalhp, 0)}")
+        end
+      when :bag
+        bag_rows(entry)
+      else
+        []
+      end
+    end
+
+    def self.bag_rows(entry)
+      owner = entry[:owner]
+      item_window = entry[:window]
+      bag = owner.instance_variable_get(:@bag)
+      pockets = bag && bag.instance_variable_get(:@pockets)
+      pocket = read(item_window, :pocket, 0).to_i
+      contents = pockets && pockets[pocket]
+      return [] unless contents.is_a?(Array)
+      filter = owner.instance_variable_get(:@filterlist)
+      indices = filter ? (filter[pocket] || []) : (0...contents.length).to_a
+      pages = [(indices.length.to_f / BAG_PAGE_SIZE).ceil, 1].max
+      entry[:page] = [[entry.fetch(:page, read(item_window, :index, 0).to_i / BAG_PAGE_SIZE), 0].max, pages - 1].min
+      start = entry[:page] * BAG_PAGE_SIZE
+      result = indices.slice(start, BAG_PAGE_SIZE).to_a.each_with_index.filter_map do |source, offset|
+        item = contents[source]
+        next unless item && item[1].to_i > 0
+        data = GameData::Item.try_get(item[0])
+        next unless data
+        row(data.name, [:bag, start + offset, pocket, source, item[0].to_s], "×#{item[1].to_i}")
+      end
+      result << row("Objetos anteriores", [:page, -1]) if entry[:page] > 0
+      result << row("Más objetos", [:page, 1]) if entry[:page] + 1 < pages
+      result << row("Bolsillo anterior", [:key, :LEFT])
+      result << row("Bolsillo siguiente", [:key, :RIGHT])
+      result
+    end
+
+    def self.busy_snapshot(entry = context)
+      actor = entry ? entry[:actor].to_i : -1
+      battler = actor >= 0 ? read(@battle, :battlers, [])[actor] : nil
+      { "battleId" => @battle_id, "decisionId" => nil, "phase" => "busy",
+        "turn" => [read(@battle, :turnCount, 0).to_i, 0].max,
+        "actorIndex" => actor, "actorName" => battler ? text(read(battler, :name), 128) : nil,
+        "prompt" => "Continúa en la pantalla del juego.", "canCancel" => false,
+        "cursorToken" => nil, "options" => [] }
+    end
+
+    def self.snapshot
+      return nil unless active?
+      entry = context
+      return busy_snapshot(entry) unless entry && entry[:ready] && (@suspended || 0) == 0 && !@edge
+      if %i[command fight].include?(entry[:kind]) && @battle_scene.instance_variable_get(:@enhancedUIToggle)
+        return busy_snapshot(entry)
+      end
+      choices = rows(entry).first(128)
+      return busy_snapshot(entry) if choices.empty?
+      base = busy_snapshot(entry)
+      base["phase"] = entry[:phase]
+      base["prompt"] = text(entry[:prompt])
+      base["canCancel"] = !!entry[:can_cancel]
+      # Do not retain `base`: its envelope/options are filled below. Holding the
+      # mutable envelope would change this fingerprint after storing it.
+      fingerprint = [base["phase"], base["turn"], base["actorIndex"], base["actorName"],
+                     base["prompt"], base["canCancel"], choices, entry[:stamp]]
+      if entry[:fingerprint] != fingerprint
+        @decision_serial = (@decision_serial || 0) + 1
+        entry[:decision_id] = "d#{@decision_serial}"
+        entry[:fingerprint] = fingerprint
+      end
+      base["decisionId"] = entry[:decision_id]
+      entry[:actions] = {}
+      base["options"] = choices.each_with_index.map do |choice, index|
+        token = "#{entry[:decision_id]}-o#{index}"
+        entry[:actions][token] = choice
+        { "token" => token, "label" => choice[:label], "enabled" => choice[:enabled],
+          "detail" => choice[:detail], "delegate" => choice[:delegate] }
+      end
+      cursor = if %i[party bag_party].include?(entry[:kind])
+                 entry[:owner].instance_variable_get(:@activecmd)
+               else
+                 read(entry[:window], :index)
+               end
+      base["cursorToken"] = entry[:actions].find { |_token, choice|
+        %i[cursor party bag].include?(choice[:action][0]) && choice[:action][1] == cursor
+      }&.first
+      base
+    rescue StandardError => error
+      warn_error(error)
+      busy_snapshot
+    end
+
+    def self.finish(id, code)
+      PartyAdapter.finish_command(id, code) if defined?(PartyAdapter) && PartyAdapter.respond_to?(:finish_command)
+    rescue StandardError => error
+      warn_error(error)
+    end
+
+    def self.responsive(entry)
+      return unless context.equal?(entry) && (@suspended || 0) == 0 && @thread.equal?(Thread.current)
+      entry[:ready] = true
+      return if @edge || !defined?(PartyAdapter) || !PartyAdapter.respond_to?(:take_battle_choice)
+      # The core receives requests during its throttled Graphics poll. Keep
+      # normal modal frames cheap, especially for a large imported Bag.
+      if PartyAdapter.respond_to?(:battle_choice_pending?)
+        return unless PartyAdapter.battle_choice_pending?
+      end
+      live = snapshot
+      return unless live && live["decisionId"]
+      request = PartyAdapter.take_battle_choice(live)
+      return unless request
+      id, token = request
+      if token == "cancel"
+        return finish(id, "invalid") unless entry[:can_cancel]
+        arm_edge(entry, id, :BACK)
+        return
+      end
+      choice = entry[:actions] && entry[:actions][token]
+      return finish(id, "stale") unless choice
+      return finish(id, "unavailable") unless choice[:enabled]
+      operation, value = choice[:action]
+      case operation
+      when :page
+        entry[:page] += value
+        entry[:stamp] += 1
+        finish(id, "ok")
+      when :key
+        arm_edge(entry, id, value)
+      when :party
+        entry[:owner].pbSelect(value)
+        arm_edge(entry, id, :USE)
+      when :bag
+        entry[:window].index = value
+        entry[:owner].pbRefreshIndexChanged
+        arm_edge(entry, id, :USE)
+      when :cursor
+        entry[:window].index = value
+        arm_edge(entry, id, :USE)
+      else
+        finish(id, "invalid")
+      end
+    rescue StandardError => error
+      warn_error(error)
+      finish(id, "error") if defined?(id) && id
+    end
+
+    def self.arm_edge(entry, id, key)
+      return finish(id, "unavailable") unless defined?(Input) && Input.const_defined?(key)
+      entry[:ready] = false
+      @edge = { context: entry, id: id, key: Input.const_get(key), consumed: false }
+    end
+
+    def self.input_trigger(key)
+      edge = @edge
+      return nil unless edge && @thread.equal?(Thread.current)
+      return nil unless context.equal?(edge[:context]) && (@suspended || 0) == 0
+      return false if edge[:consumed] || key != edge[:key]
+      edge[:consumed] = true
+      edge[:context][:stamp] += 1
+      finish(edge[:id], "ok")
+      true
+    end
+
+    def self.edge_active?
+      @edge && @thread.equal?(Thread.current) && context.equal?(@edge[:context]) && (@suspended || 0) == 0
+    end
+
+    def self.clear_edge
+      edge = @edge
+      @edge = nil
+      finish(edge[:id], "unavailable") if edge && !edge[:consumed]
+    end
+
+    def self.before_scene_frame(scene, value)
+      entry = context
+      return unless entry && entry[:owner].equal?(scene)
+      expected = case entry[:kind]
+                 when :command then window(scene, "commandWindow")
+                 when :fight then window(scene, "fightWindow")
+                 when :target then window(scene, "targetWindow")
+                 when :scene_list then value if defined?(Window_CommandPokemon) && value.is_a?(Window_CommandPokemon)
+                 end
+      entry[:ready] = false unless expected && value.equal?(expected)
+    end
+
+    def self.scene_frame(scene, value)
+      entry = context
+      return unless entry && entry[:owner].equal?(scene)
+      expected = case entry[:kind]
+                 when :command then window(scene, "commandWindow")
+                 when :fight then window(scene, "fightWindow")
+                 when :target then window(scene, "targetWindow")
+                 when :scene_list then value if defined?(Window_CommandPokemon) && value.is_a?(Window_CommandPokemon)
+                 end
+      return unless expected && expected.equal?(value) && usable_window?(expected)
+      if entry[:kind] == :scene_list && read(window(scene, "messageWindow"), :busy?, false)
+        entry[:ready] = false
+        return
+      end
+      entry[:window] = expected
+      responsive(entry)
+    end
+
+    def self.capture_window(value)
+      entry = context
+      return unless entry && entry[:kind] == :list
+      entry[:window] = value if !entry[:window] || read(entry[:window], :disposed?, false)
+    end
+
+    def self.family_frame(scene)
+      entry = context
+      return unless entry && entry[:owner].equal?(scene)
+      case entry[:kind]
+      when :party, :bag_party
+        responsive(entry)
+      when :bag
+        entry[:window] = window(scene, "itemlist")
+        responsive(entry) if usable_window?(entry[:window]) && !read(entry[:window], :sorting, false)
+      when :list
+        responsive(entry) if usable_window?(entry[:window])
+      end
+    end
+
+    module InputHook
+      def update(*arguments, &block)
+        IndigoAndroid::BattleAdapter.clear_edge
+        super
+      end
+
+      def trigger?(key)
+        value = IndigoAndroid::BattleAdapter.input_trigger(key)
+        value.nil? ? super : value
+      end
+
+      def repeat?(key)
+        IndigoAndroid::BattleAdapter.edge_active? ? false : super
+      end
+    end
+
+    module WindowHook
+      def update(*arguments, &block)
+        result = super
+        IndigoAndroid::BattleAdapter.capture_window(self)
+        result
+      end
+    end
+
+    module SceneHook
+      def pbStartBattle(battle, *arguments, &block)
+        IndigoAndroid::BattleAdapter.begin_battle(self, battle)
+        super
+      end
+
+      def pbEndBattle(*arguments, &block)
+        super
+      ensure
+        IndigoAndroid::BattleAdapter.end_battle(self)
+      end
+
+      def pbCommandMenuEx(actor, labels, mode = 0, &block)
+        IndigoAndroid::BattleAdapter.with_context(self, :command, "command", actor,
+          labels: labels.drop(1).first(4), prompt: labels[0], can_cancel: mode > 0) { super }
+      end
+
+      def pbFightMenu(actor, special = nil, &block)
+        IndigoAndroid::BattleAdapter.with_context(self, :fight, "fight", actor,
+          special: special, prompt: "Elige un movimiento.") { super }
+      end
+
+      def pbChooseTarget(actor, target, visible = nil, &block)
+        IndigoAndroid::BattleAdapter.with_context(self, :target, "target", actor,
+          target: target, prompt: "Elige un objetivo.") { super }
+      end
+
+      def pbPartyScreen(actor, can_cancel = false, mode = 0, &block)
+        IndigoAndroid::BattleAdapter.with_context(self, :party_root, "switch", actor,
+          can_cancel: can_cancel, prompt: "Elige un Pokémon.") { super }
+      end
+
+      def pbItemMenu(actor, first_action, &block)
+        IndigoAndroid::BattleAdapter.with_context(self, :item_root, "item", actor,
+          prompt: "Elige un objeto.") { super }
+      end
+
+      def pbShowCommands(prompt, labels, default_value, &block)
+        IndigoAndroid::BattleAdapter.with_context(self, :scene_list, "message", nil,
+          labels: labels, prompt: prompt, can_cancel: default_value >= 0) { super }
+      end
+
+      def pbUpdate(value = nil, &block)
+        IndigoAndroid::BattleAdapter.before_scene_frame(self, value)
+        result = super
+        IndigoAndroid::BattleAdapter.scene_frame(self, value)
+        result
+      end
+    end
+
+    module PartyHook
+      def pbChoosePokemon(*arguments, &block)
+        root = IndigoAndroid::BattleAdapter.family_root
+        return super unless root
+        phase = root[:kind] == :party_root ? "switch" : "item"
+        IndigoAndroid::BattleAdapter.with_context(self, :party, phase, root[:actor],
+          prompt: "Elige un Pokémon.", can_cancel: root[:can_cancel]) { super }
+      end
+
+      def pbShowCommands(prompt, labels, index = 0, &block)
+        root = IndigoAndroid::BattleAdapter.family_root
+        return super unless root
+        phase = root[:kind] == :party_root ? "switch" : "item"
+        IndigoAndroid::BattleAdapter.with_context(self, :list, phase, root[:actor],
+          labels: labels, prompt: prompt) { super }
+      end
+
+      def update(*arguments, &block)
+        result = super
+        IndigoAndroid::BattleAdapter.family_frame(self)
+        result
+      end
+    end
+
+    module BagHook
+      # Añil's effective battle Bag keeps its own party lane, rather than
+      # constructing PokemonParty_Scene for an item's recipient.
+      def pbChoosePoke(option, switching = false, &block)
+        root = IndigoAndroid::BattleAdapter.family_root
+        return super unless root && root[:kind] == :item_root && option == 0
+        IndigoAndroid::BattleAdapter.with_context(self, :bag_party, "item", root[:actor],
+          prompt: "Elige el destinatario del objeto.") { super }
+      end
+
+      def pbChoosePokemon(*arguments, &block)
+        root = IndigoAndroid::BattleAdapter.family_root
+        return super unless root && root[:kind] == :item_root
+        IndigoAndroid::BattleAdapter.with_context(self, :bag_party, "item", root[:actor],
+          prompt: "Elige un Pokémon.") { super }
+      end
+
+      def pbChooseItem(*arguments, &block)
+        root = IndigoAndroid::BattleAdapter.family_root
+        return super unless root && root[:kind] == :item_root
+        IndigoAndroid::BattleAdapter.with_context(self, :bag, "item", root[:actor],
+          prompt: "Elige un objeto de este bolsillo.") { super }
+      end
+
+      def pbShowCommands(prompt, labels, index = 0, &block)
+        root = IndigoAndroid::BattleAdapter.family_root
+        return super unless root && root[:kind] == :item_root
+        IndigoAndroid::BattleAdapter.with_context(self, :list, "item", root[:actor],
+          labels: labels, prompt: prompt) { super }
+      end
+
+      def pbUpdate(*arguments, &block)
+        result = super
+        IndigoAndroid::BattleAdapter.family_frame(self)
+        result
+      end
+    end
+
+    # These auxiliary modals keep their original upper-screen controls. They
+    # must not expose the enclosing choice while a message/summary is waiting.
+    module PartyAuxiliaryHook
+      %i[pbDisplay pbDisplayConfirm pbSummary pbChooseNumber].each do |method|
+        define_method(method) do |*arguments, &block|
+          IndigoAndroid::BattleAdapter.suspend { super(*arguments, &block) }
+        end
+      end
+    end
+
+    module BagAuxiliaryHook
+      %i[pbDisplay pbConfirm pbChooseNumber pbSummary].each do |method|
+        define_method(method) do |*arguments, &block|
+          IndigoAndroid::BattleAdapter.suspend { super(*arguments, &block) }
+        end
+      end
+    end
+
+    def self.install!
+      return unless defined?(Battle::Scene) && defined?(Input)
+      @thread = Thread.current
+      [[Battle::Scene, SceneHook], [Input.singleton_class, InputHook]].each do |type, hook|
+        type.prepend(hook) unless type.ancestors.include?(hook)
+      end
+      if defined?(Window_CommandPokemon)
+        Window_CommandPokemon.prepend(WindowHook) unless Window_CommandPokemon.ancestors.include?(WindowHook)
+      end
+      if defined?(PokemonParty_Scene)
+        PokemonParty_Scene.prepend(PartyHook) unless PokemonParty_Scene.ancestors.include?(PartyHook)
+        PokemonParty_Scene.prepend(PartyAuxiliaryHook) unless PokemonParty_Scene.ancestors.include?(PartyAuxiliaryHook)
+      end
+      if defined?(PokemonBag_Scene)
+        PokemonBag_Scene.prepend(BagHook) unless PokemonBag_Scene.ancestors.include?(BagHook)
+        PokemonBag_Scene.prepend(BagAuxiliaryHook) unless PokemonBag_Scene.ancestors.include?(BagAuxiliaryHook)
+      end
+    end
+  end
+end

@@ -37,6 +37,8 @@ public final class ExplorationPanel extends LinearLayout {
         void requestOpenGameMenu(String menu);
         void requestUseItem(String itemId, String targetMemberId);
         void requestPartyOrder(List<String> memberIds);
+        void requestBattleChoice(String token);
+        void requestBattleCancel();
     }
 
     public interface MapLoader {
@@ -47,25 +49,27 @@ public final class ExplorationPanel extends LinearLayout {
         void load(ExplorationState.MapPosition position, Callback callback);
     }
 
-    private static final int BACKGROUND = Color.rgb(13, 21, 35);
-    private static final int SURFACE = Color.rgb(24, 38, 59);
-    private static final int BORDER = Color.rgb(48, 67, 91);
-    private static final int TEXT = Color.rgb(243, 247, 255);
-    private static final int MUTED = Color.rgb(178, 195, 216);
-    private static final int ACCENT = Color.rgb(112, 224, 193);
-    private static final String[] SECTIONS = {"team", "map", "bag"};
+    private static final int BACKGROUND = Color.rgb(17, 23, 34);
+    private static final int SURFACE = Color.rgb(32, 43, 61);
+    private static final int BORDER = Color.rgb(57, 70, 90);
+    private static final int TEXT = Color.rgb(240, 243, 250);
+    private static final int MUTED = Color.rgb(168, 181, 201);
+    private static final int ACCENT = Color.rgb(226, 88, 99);
+    private static final int SELECTED = Color.rgb(51, 68, 91);
+    private static final String[] SECTIONS = {"team", "map", "bag", "battle"};
     private static final int ITEMS = 0, FILTERS = 1, DETAILS = 2, PAGES = 3;
 
     private final boolean embedded;
     private final Runnable toggleFocus;
     private final Actions actions;
-    private final Button[] tabs = new Button[3];
+    private final Button[] tabs = new Button[4];
     private final Button focusButton;
-    private final TextView hint;
+    private final View battleHeaderSpacer;
     private final TextView feedback;
     private final FrameLayout content;
-    private final View[] pages = new View[3];
+    private final View[] pages = new View[4];
     private final PartyPanel party;
+    private final BattlePanel battle;
     private final Button reorderButton;
     private final ScrollView mapScroll;
     private final RegionalMapView regionalMap;
@@ -121,6 +125,9 @@ public final class ExplorationPanel extends LinearLayout {
     private boolean confirmSelected = true;
     private boolean ordering;
     private int orderCursor;
+    private String activeBattleId;
+    private int beforeBattleTab;
+    private boolean battleMode;
 
     public ExplorationPanel(Context context, boolean embedded, Runnable close,
             Runnable toggleFocus, Actions actions) {
@@ -135,7 +142,7 @@ public final class ExplorationPanel extends LinearLayout {
         noDefaultHighlight(this);
 
         LinearLayout header = row();
-        String[] names = {"Equipo", "Mapa", "Bolsa"};
+        String[] names = {"Equipo", "Mapa", "Bolsa", "Combate"};
         for (int index = 0; index < tabs.length; index++) {
             final int section = index;
             tabs[index] = button(names[index], false);
@@ -144,6 +151,10 @@ public final class ExplorationPanel extends LinearLayout {
             params.rightMargin = dp(5);
             header.addView(tabs[index], params);
         }
+        tabs[3].setVisibility(GONE);
+        battleHeaderSpacer = new View(context);
+        battleHeaderSpacer.setVisibility(GONE);
+        header.addView(battleHeaderSpacer, new LayoutParams(0, 1, 1));
         focusButton = button("Mando: juego", true);
         focusButton.setMinimumWidth(dp(124));
         focusButton.setMinWidth(dp(124));
@@ -158,17 +169,13 @@ public final class ExplorationPanel extends LinearLayout {
         closeParams.leftMargin = dp(5);
         header.addView(closeButton, closeParams);
         addView(header, full(0));
-        hint = text("Select: mando · L/R: pestañas · A: seleccionar · B: juego", 10, MUTED, false);
-        hint.setMaxLines(2);
-        addView(hint, full(6));
-
         content = new FrameLayout(context);
         LayoutParams contentParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
         contentParams.topMargin = dp(8);
         addView(content, contentParams);
 
         LinearLayout teamPage = column();
-        reorderButton = button("Ordenar equipo (X)", false);
+        reorderButton = button("Ordenar", false);
         reorderButton.setOnClickListener(v -> openPartyOrder());
         teamPage.addView(reorderButton, new LayoutParams(LayoutParams.MATCH_PARENT, dp(38)));
         party = new PartyPanel(context, embedded, close, toggleFocus);
@@ -189,7 +196,7 @@ public final class ExplorationPanel extends LinearLayout {
         mapPage.addView(regionalMap, new LayoutParams(LayoutParams.MATCH_PARENT, dp(218)));
         mapStatus = text("Esperando al juego…", 12, MUTED, false);
         mapPage.addView(mapStatus, full(6));
-        mapOpen = button("Abrir mapa en el juego (A)", false);
+        mapOpen = button("Abrir mapa", false);
         mapOpen.setOnClickListener(v -> openOriginalMenu("map"));
         mapPage.addView(mapOpen, full(10));
         mapScroll.addView(mapPage, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -214,7 +221,7 @@ public final class ExplorationPanel extends LinearLayout {
         bagList.setAdapter(itemAdapter);
         bagList.setOnItemClickListener((parent, view, position, id) -> selectItem(position));
         itemListFrame.addView(bagList, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        bagEmpty = text("Esperando la bolsa…", 14, MUTED, false);
+        bagEmpty = text("Cargando…", 14, MUTED, false);
         bagEmpty.setGravity(Gravity.CENTER);
         bagEmpty.setPadding(dp(10), dp(10), dp(10), dp(10));
         itemListFrame.addView(bagEmpty, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -225,7 +232,7 @@ public final class ExplorationPanel extends LinearLayout {
         LayoutParams detailsParams = new LayoutParams(0, LayoutParams.MATCH_PARENT, 0.54f);
         detailsParams.leftMargin = dp(8);
         bagBody.addView(itemDetails, detailsParams);
-        itemName = text("Selecciona un objeto", 17, TEXT, true);
+        itemName = text("", 17, TEXT, true);
         itemName.setMaxLines(2);
         itemName.setEllipsize(TextUtils.TruncateAt.END);
         itemDetails.addView(itemName);
@@ -238,10 +245,10 @@ public final class ExplorationPanel extends LinearLayout {
         LayoutParams descriptionParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
         descriptionParams.topMargin = dp(10);
         itemDetails.addView(descriptionScroll, descriptionParams);
-        useButton = button("Usar objeto (A)", true);
+        useButton = button("Usar", true);
         useButton.setOnClickListener(v -> confirmUseItem());
         itemDetails.addView(useButton, full(8));
-        bagOpen = button("Abrir bolsa en el juego (X)", false);
+        bagOpen = button("Abrir bolsa", false);
         bagOpen.setOnClickListener(v -> openOriginalMenu("bag"));
         itemDetails.addView(bagOpen, full(6));
 
@@ -258,11 +265,20 @@ public final class ExplorationPanel extends LinearLayout {
         pageControls.addView(nextPage, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)));
         bagPage.addView(pageControls, full(7));
         pages[2] = bagPage;
+        battle = new BattlePanel(context, new BattlePanel.Actions() {
+            @Override public void requestBattleChoice(String token) {
+                if (ExplorationPanel.this.actions != null && !actionPending) ExplorationPanel.this.actions.requestBattleChoice(token);
+            }
+            @Override public void requestBattleCancel() {
+                if (ExplorationPanel.this.actions != null && !actionPending) ExplorationPanel.this.actions.requestBattleCancel();
+            }
+        });
+        pages[3] = battle;
         for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         promptOverlay = column();
         promptOverlay.setPadding(dp(15), dp(13), dp(15), dp(13));
-        promptOverlay.setBackground(shape(Color.rgb(20, 33, 50), ACCENT, 1));
+        promptOverlay.setBackground(shape(SURFACE, TEXT, 2));
         promptOverlay.setClickable(true);
         FrameLayout.LayoutParams promptParams = new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         promptParams.setMargins(dp(10), dp(8), dp(10), dp(8));
@@ -277,9 +293,9 @@ public final class ExplorationPanel extends LinearLayout {
         promptBodyParams.topMargin = dp(10);
         promptOverlay.addView(promptScroll, promptBodyParams);
         LinearLayout promptButtons = row();
-        promptConfirm = button("Confirmar (A)", true);
+        promptConfirm = button("Confirmar", true);
         promptConfirm.setOnClickListener(v -> confirmPrompt());
-        promptCancel = button("Cancelar (B)", false);
+        promptCancel = button("Cancelar", false);
         promptCancel.setOnClickListener(v -> dismissPrompt());
         promptButtons.addView(promptConfirm, new LayoutParams(0, dp(42), 1));
         LayoutParams cancelParams = new LayoutParams(0, dp(42), 1);
@@ -316,6 +332,13 @@ public final class ExplorationPanel extends LinearLayout {
         if (changedSession) { dismissPrompt(); selectedItemId = null; mapKey = null; mapGeneration++; }
         if ((!connected || !ready()) && promptOverlay.getVisibility() == VISIBLE) dismissPrompt();
         party.render(next, connected);
+        battle.render(next == null ? null : next.battle, connected);
+        if (connected && next != null) {
+            BattleState currentBattle = next.battle;
+            boolean inBattle = currentBattle != null || "battle".equals(next.scene);
+            if (currentBattle != null) activeBattleId = currentBattle.battleId;
+            if (inBattle != battleMode) setBattleMode(inBattle);
+        }
         if (tab == 1) renderMap();
         if (tab == 2) renderBag();
         updateActions();
@@ -327,6 +350,7 @@ public final class ExplorationPanel extends LinearLayout {
         focusButton.setText(focused ? "Mando: panel" : "Mando: juego");
         focusButton.setActivated(focused);
         party.setPanelFocus(focused && tab == 0);
+        battle.setPanelFocus(focused && tab == 3);
         setFocusable(focused);
         setFocusableInTouchMode(focused);
         if (focused && tab != 0) requestFocus();
@@ -336,6 +360,7 @@ public final class ExplorationPanel extends LinearLayout {
     public void setActionPending(boolean pending) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setActionPending(pending)); return; }
         actionPending = pending;
+        battle.setActionPending(pending);
         if (pending) showActionResult("Aplicando…");
         updateActions();
     }
@@ -358,12 +383,17 @@ public final class ExplorationPanel extends LinearLayout {
         return true;
     }
 
+    public boolean handleBattleCancel() {
+        return tab == 3 && battle.handleBattleCancel();
+    }
+
     public boolean handlePanelKey(KeyEvent event) {
         if (event == null) return false;
         int key = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_UP) {
             boolean childHandled = party.handlePanelKey(event);
-            return heldKeys.remove(key) || childHandled || (panelFocus && panelKey(key));
+            boolean battleHandled = battle.handlePanelKey(event);
+            return heldKeys.remove(key) || childHandled || battleHandled || (panelFocus && panelKey(key));
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (key == KeyEvent.KEYCODE_BUTTON_SELECT) {
@@ -374,14 +404,17 @@ public final class ExplorationPanel extends LinearLayout {
         if (!panelFocus || !panelKey(key)) return false;
         heldKeys.add(key);
         if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_ESCAPE) {
-            if (event.getRepeatCount() == 0 && !dismissPrompt() && toggleFocus != null) toggleFocus.run();
+            if (event.getRepeatCount() == 0 && !dismissPrompt() && !handleBattleCancel() && toggleFocus != null) toggleFocus.run();
             return true;
         }
         if (promptOverlay.getVisibility() == VISIBLE) { handlePromptKey(event); return true; }
         if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
-            if (event.getRepeatCount() == 0) selectTab((tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? 2 : 1)) % 3, true);
+            if (battleMode) return true;
+            int count = 3;
+            if (event.getRepeatCount() == 0) selectTab((tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? count - 1 : 1)) % count, true);
             return true;
         }
+        if (tab == 3) return battle.handlePanelKey(event) || panelKey(key);
         if (key == KeyEvent.KEYCODE_BUTTON_X) {
             if (event.getRepeatCount() == 0) { if (tab == 0) openPartyOrder(); else openOriginalMenu(tab == 1 ? "map" : "bag"); }
             return true;
@@ -406,10 +439,12 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void selectTab(int next, boolean notify) {
+        if (battleMode && next != 3) return;
         dismissPrompt();
-        tab = Math.max(0, Math.min(2, next));
+        tab = battleMode ? 3 : Math.max(0, Math.min(2, next));
         for (int index = 0; index < pages.length; index++) { pages[index].setVisibility(index == tab ? VISIBLE : GONE); tabs[index].setSelected(index == tab); }
         party.setPanelFocus(panelFocus && tab == 0);
+        battle.setPanelFocus(panelFocus && tab == 3);
         if (tab == 1) renderMap();
         if (tab == 2) renderBag();
         if (notify && actions != null) actions.selectSection(SECTIONS[tab], currentPocket, currentPage);
@@ -417,17 +452,30 @@ public final class ExplorationPanel extends LinearLayout {
         updateNavigationStyle();
     }
 
+    private void setBattleMode(boolean enabled) {
+        if (enabled == battleMode) return;
+        if (enabled) beforeBattleTab = tab < 3 ? tab : 0;
+        battleMode = enabled;
+        for (int index = 0; index < tabs.length; index++) tabs[index].setVisibility(!enabled && index < 3 ? VISIBLE : GONE);
+        battleHeaderSpacer.setVisibility(enabled ? VISIBLE : GONE);
+        if (enabled) selectTab(3, false);
+        else {
+            activeBattleId = null;
+            selectTab(beforeBattleTab, true);
+        }
+    }
+
     private void renderMap() {
         ExplorationState.MapPosition position = snapshot == null ? null : snapshot.map;
         if (!connected || position == null) {
-            mapArea.setText("Mapa regional");
-            mapRegion.setText(!connected ? "Juego en pausa" : "Esperando ubicación…");
-            mapStatus.setText(!connected ? "El mapa se actualizará al reanudar." : "Abre una partida para consultar su mapa.");
+            mapArea.setText("");
+            mapRegion.setText(!connected ? "En pausa" : "");
+            mapStatus.setText(!connected ? "Reanuda la partida." : "Abre una partida.");
             regionalMap.setVisibility(GONE);
             return;
         }
         mapArea.setText(fallback(position.area, "Ubicación actual"));
-        mapRegion.setText(fallback(position.region, "Región no disponible"));
+        mapRegion.setText(fallback(position.region, ""));
         regionalMap.setPin(position.iconX, position.iconY);
         if (clean(position.imagePath) == null) {
             mapGeneration++;
@@ -435,8 +483,8 @@ public final class ExplorationPanel extends LinearLayout {
             regionalMap.setImage(null, 0, 0);
             regionalMap.setVisibility(GONE);
             mapStatus.setText(position.mapUnlocked
-                    ? "El mapa regional no está disponible en esta ubicación."
-                    : "Consigue el mapa o la Pokégear en el juego para verlo aquí.");
+                    ? "Mapa no disponible en esta zona."
+                    : "Necesitas el mapa o la Pokégear.");
             return;
         }
         regionalMap.setVisibility(VISIBLE);
@@ -465,7 +513,7 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void updateMapStatus() {
-        mapStatus.setText(mapLoading ? "Cargando mapa…" : !regionalMap.hasImage() ? "No se pudo mostrar el mapa importado." : regionalMap.hasPosition() ? "● Tu ubicación" : "Mapa disponible; posición no indicada en esta zona.");
+        mapStatus.setText(mapLoading ? "Cargando…" : !regionalMap.hasImage() ? "Mapa no disponible." : regionalMap.hasPosition() ? "" : "Sin posición regional.");
     }
 
     private String mapIdentity(ExplorationState.MapPosition position) {
@@ -486,7 +534,7 @@ public final class ExplorationPanel extends LinearLayout {
         selectedItem = 0;
         for (int index=0; index<items.size(); index++) if (Objects.equals(items.get(index).id,oldId)) selectedItem=index;
         selectedItemId=items.isEmpty()?null:items.get(selectedItem).id;
-        bagEmpty.setText(!connected ? "Juego en pausa" : bag == null ? "Esperando la bolsa…" : "Este bolsillo está vacío.");
+        bagEmpty.setText(!connected ? "En pausa" : bag == null ? "Cargando…" : "Sin objetos");
         bagEmpty.setVisibility(items.isEmpty()?VISIBLE:GONE);
         bagList.setVisibility(items.isEmpty()?GONE:VISIBLE);
         itemAdapter.notifyDataSetChanged();
@@ -523,10 +571,10 @@ public final class ExplorationPanel extends LinearLayout {
 
     private void bindItemDetail() {
         ExplorationState.Item item=selectedBagItem();
-        itemName.setText(item==null?"Selecciona un objeto":item.name);
-        itemQuantity.setText(item==null?"":"Cantidad: "+item.quantity);
-        itemDescription.setText(item==null?"Su descripción aparecerá aquí.":item.description);
-        useButton.setText(item!=null&&!item.usable?"No se puede usar ahora":"Usar objeto (A)");
+        itemName.setText(item==null?"":item.name);
+        itemQuantity.setText(item==null?"":"× "+item.quantity);
+        itemDescription.setText(item==null?"":item.description);
+        useButton.setText(item!=null&&!item.usable?"No disponible":"Usar");
         updateActions();
     }
 
@@ -598,14 +646,13 @@ public final class ExplorationPanel extends LinearLayout {
             for(TeamSnapshot.Member member:orderedParty) ids.add(member.id);
             sendAction(() -> actions.requestPartyOrder(Collections.unmodifiableList(ids)));
         };
-        promptTitle.setText("Ordenar equipo"); promptConfirm.setText("Aplicar orden (A)");
+        promptTitle.setText("Ordenar equipo"); promptConfirm.setText("Aplicar orden");
         confirmSelected=true; promptOverlay.setVisibility(VISIBLE);
         rebuildOrderPrompt(); updatePromptStyle(); updateActions();
     }
 
     private void rebuildOrderPrompt() {
         promptBody.removeAllViews();
-        promptBody.addView(text("↑↓ elegir · ← subir / → bajar · A aplicar",12,MUTED,false),full(0));
         for(int index=0;index<orderedParty.size();index++) {
             final int slot=index;
             Button label=button((index+1)+". "+orderedParty.get(index).name,false);
@@ -624,13 +671,13 @@ public final class ExplorationPanel extends LinearLayout {
         LayoutParams downParams=new LayoutParams(0,dp(40),1); downParams.leftMargin=dp(7);
         moveButtons.addView(moveDown,downParams);
         promptBody.addView(moveButtons,full(8));
-        if(orderCursor+1<promptBody.getChildCount()) promptBody.getChildAt(orderCursor+1).requestRectangleOnScreen(new android.graphics.Rect(0,0,promptBody.getChildAt(orderCursor+1).getWidth(),promptBody.getChildAt(orderCursor+1).getHeight()),false);
+        if(orderCursor<promptBody.getChildCount()) promptBody.getChildAt(orderCursor).requestRectangleOnScreen(new android.graphics.Rect(0,0,promptBody.getChildAt(orderCursor).getWidth(),promptBody.getChildAt(orderCursor).getHeight()),false);
     }
 
     private void showPrompt(String title,String message,Runnable action) {
         ordering=false; promptAction=action; confirmSelected=true;
         promptTitle.setText(title); promptBody.removeAllViews(); promptBody.addView(text(message,15,TEXT,false));
-        promptConfirm.setText("Confirmar (A)"); promptOverlay.setVisibility(VISIBLE); promptScroll.scrollTo(0,0); updatePromptStyle(); updateActions();
+        promptConfirm.setText("Confirmar"); promptOverlay.setVisibility(VISIBLE); promptScroll.scrollTo(0,0); updatePromptStyle(); updateActions();
     }
 
     private void moveOrderedMember(int direction) {
@@ -687,8 +734,6 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void updateNavigationStyle() {
-        String base="Select: mando · L/R: pestañas · ";
-        hint.setText(promptOverlay.getVisibility()==VISIBLE ? (ordering?"↑↓ elegir · ←→ mover · A aplicar · B cancelar":"←→ elegir · A confirmar · B cancelar") : tab==0 ? base+"↑↓ equipo · X ordenar · B juego" : tab==1 ? base+"↑↓ mapa · A abrir · B juego" : base+(bagZone==FILTERS?"←→ bolsillo · A filtrar · ↓ lista":bagZone==PAGES?"←→ página · A abrir · ↑ lista":bagZone==DETAILS?"↑↓ texto · A usar · ← lista":"↑↓ objetos · ← bolsillo · → detalle · A usar"));
         for(int index=0;index<pocketButtons.size();index++) { Button button=pocketButtons.get(index); button.setSelected(pocketChoices.get(index).id==currentPocket); button.setActivated(panelFocus&&tab==2&&bagZone==FILTERS&&index==pocketCursor); }
         itemDetails.setBackground(shape(SURFACE,panelFocus&&tab==2&&bagZone==DETAILS?ACCENT:BORDER,panelFocus&&tab==2&&bagZone==DETAILS?2:1));
         previousPage.setActivated(panelFocus&&tab==2&&bagZone==PAGES&&pageCursor==0);
@@ -704,9 +749,9 @@ public final class ExplorationPanel extends LinearLayout {
     private String fallback(String value,String other) { return clean(value)==null?other:value; }
     private LinearLayout row() { LinearLayout view=new LinearLayout(getContext()); view.setOrientation(HORIZONTAL); return view; }
     private LinearLayout column() { LinearLayout view=new LinearLayout(getContext()); view.setOrientation(VERTICAL); return view; }
-    private TextView text(String value,int sp,int color,boolean bold) { TextView view=new TextView(getContext()); view.setText(value); view.setTextSize(sp); view.setTextColor(color); view.setIncludeFontPadding(false); if(bold)view.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return view; }
+    private TextView text(String value,int sp,int color,boolean bold) { TextView view=new TextView(getContext()); view.setText(value); view.setTextSize(sp); view.setTextColor(color); view.setIncludeFontPadding(false); if(bold)view.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD)); return view; }
     private LayoutParams full(int margin) { LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT); params.topMargin=dp(margin); return params; }
-    private GradientDrawable shape(int fill,int border,int stroke) { GradientDrawable drawable=new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(8)); drawable.setStroke(dp(stroke),border); return drawable; }
+    private GradientDrawable shape(int fill,int border,int stroke) { GradientDrawable drawable=new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(6)); drawable.setStroke(dp(stroke),border); return drawable; }
     private Button button(String label, boolean primary) {
         Button view = new Button(getContext());
         view.setText(label);
@@ -723,13 +768,13 @@ public final class ExplorationPanel extends LinearLayout {
         view.setFocusable(false);
         noDefaultHighlight(view);
         StateListDrawable background = new StateListDrawable();
-        background.addState(disabled, shape(Color.rgb(39, 48, 62), BORDER, 1));
+        background.addState(disabled, shape(Color.rgb(41, 51, 67), BORDER, 1));
         background.addState(new int[]{android.R.attr.state_pressed},
-                shape(primary ? Color.rgb(164, 243, 222) : Color.rgb(43, 65, 84), TEXT, 2));
+                shape(primary ? Color.rgb(242, 118, 123) : SELECTED, TEXT, 2));
         background.addState(new int[]{android.R.attr.state_activated},
-                shape(primary ? ACCENT : Color.rgb(30, 65, 72), TEXT, 2));
+                shape(primary ? ACCENT : SELECTED, TEXT, 2));
         background.addState(new int[]{android.R.attr.state_selected},
-                shape(Color.rgb(30, 65, 72), ACCENT, 1));
+                shape(SELECTED, ACCENT, 2));
         background.addState(new int[]{}, shape(primary ? ACCENT : SURFACE, primary ? ACCENT : BORDER, 1));
         view.setBackground(background);
         return view;
@@ -757,7 +802,7 @@ public final class ExplorationPanel extends LinearLayout {
             ExplorationState.Item item=items.get(position);
             ((TextView)view.getChildAt(0)).setText(item.name); ((TextView)view.getChildAt(1)).setText("×"+item.quantity);
             boolean selected=position==selectedItem;
-            view.setBackground(shape(selected?Color.rgb(28,52,68):SURFACE,selected?ACCENT:BORDER,selected&&panelFocus&&bagZone==ITEMS?2:1));
+            view.setBackground(shape(selected?Color.rgb(54,48,66):SURFACE,selected?ACCENT:BORDER,selected&&panelFocus&&bagZone==ITEMS?2:1));
             view.setContentDescription(item.name+", cantidad "+item.quantity);
             return view;
         }

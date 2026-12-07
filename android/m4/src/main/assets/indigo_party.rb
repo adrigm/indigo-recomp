@@ -4,6 +4,7 @@
 module IndigoAndroid
   module PartyAdapter
     INTERVAL = 0.2
+    BATTLE_INTERVAL = 0.1
     MAX_BYTES = 64 * 1024
     METRICS_INTERVAL = 10.0
     METRICS_SAMPLES = 512
@@ -154,8 +155,8 @@ module IndigoAndroid
         section, pocket, page = selection
         ready = scene == "overworld" && !!ExplorationCommands.ready?
         state["explorationReady"] = ready
-        state["map"] = Exploration.map if section == "map"
-        if section == "bag"
+        state["map"] = Exploration.map if section == "map" && scene != "battle"
+        if section == "bag" && scene != "battle"
           state["bag"] = Exploration.bag(pocket, page)
           state["bag"]["items"].each do |item|
             item["usable"] = ExplorationCommands.item_available?(item["id"])
@@ -168,6 +169,7 @@ module IndigoAndroid
           state["capabilities"] << "use_item" if state["bag"]
         end
       end
+      state["battle"] = BattleAdapter.snapshot if player && scene == "battle" && defined?(BattleAdapter)
       state
     end
 
@@ -237,13 +239,35 @@ module IndigoAndroid
     end
 
     def self.read_command
-      return if @command || @executing_command || !defined?(ExplorationCommands)
+      if @command && @accepted_state && !@accepted_state["explorationReady"]
+        finish_command(@command[0], "busy")
+        @command = nil
+      end
+      if @battle_command && !battle_command_matches?(@battle_command, @accepted_state && @accepted_state["battle"])
+        finish_command(@battle_command[0], "stale")
+        @battle_command = nil
+      end
+      return if @command || @battle_command || @executing_command || !defined?(ExplorationCommands)
       wire = Android.bridge("indigo.explore.take", "").to_s
       return if wire.empty? || wire.bytesize > 1024
       id, session, revision, action, *arguments = wire.split("|", -1)
       return unless id && id.match?(/\A[1-9][0-9]{0,18}\z/)
       unless session == @session_id && revision == @accepted_revision.to_s
         finish_command(id, "stale")
+        return
+      end
+      if %w[battle_choose battle_cancel].include?(action)
+        expected = action == "battle_choose" ? 5 : 4
+        unless arguments.length == expected && arguments.all? { |str| str.match?(/\A[A-Za-z0-9._-]{1,128}\z/) }
+          finish_command(id, "invalid")
+          return
+        end
+        entry = [id, session, revision, action, arguments]
+        if battle_command_matches?(entry, @accepted_state && @accepted_state["battle"])
+          @battle_command = entry
+        else
+          finish_command(id, "stale")
+        end
         return
       end
       unless @accepted_state && @accepted_state["explorationReady"]
@@ -284,6 +308,40 @@ module IndigoAndroid
       Android.bridge("indigo.explore.result", "#{id}|#{code}").to_s
     end
 
+    def self.battle_command_matches?(entry, context)
+      return false unless context && context["decisionId"]
+      _id, session, revision, action, arguments = entry
+      return false unless session == @session_id && revision == @accepted_revision.to_s
+      battle_id, decision_id, turn, actor_index, token = arguments
+      return false unless battle_id == context["battleId"] && decision_id == context["decisionId"] &&
+                          turn == context["turn"].to_s && actor_index == context["actorIndex"].to_s
+      return context["canCancel"] == true if action == "battle_cancel"
+      context["options"].any? { |option| option["token"] == token && option["enabled"] == true }
+    end
+
+    # Called only by a supported original battle selector, after its frame
+    # update. The original handler consumes the confirm/cancel edge.
+    def self.battle_choice_pending?
+      !@battle_command.nil?
+    end
+
+    def self.battle_companion_visible?
+      @battle_companion_visible == true
+    end
+
+    def self.take_battle_choice(context)
+      return nil unless @battle_command
+      entry = @battle_command
+      @battle_command = nil
+      id, _session, _revision, action, arguments = entry
+      unless battle_command_matches?(entry, context)
+        finish_command(id, "stale")
+        return nil
+      end
+      return nil unless finish_command(id, "started") == "ok"
+      [id, action == "battle_cancel" ? "cancel" : arguments.last]
+    end
+
     # Called by the outer Scene_Map update. Graphics.update can also be called
     # inside dialogue, battles and modal menus, so it only receives commands.
     def self.drain_command
@@ -317,10 +375,12 @@ module IndigoAndroid
       @sampling = true
       begin
         return if @next_poll && started < @next_poll
-        @next_poll = started + INTERVAL
+        interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
+        @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(team|map|bag):([0-9]{1,2}):([0-9]{1,3})\z/.match(gate)
+        match = /\A[12]:[0-9]+:(team|map|bag|battle):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
         visible = !match.nil?
+        @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0
         probing = gate.start_with?("2:") || gate == "2" || gate == "-2"
         configure_metrics(probing, mode, started)
@@ -330,6 +390,7 @@ module IndigoAndroid
           @pending_state = nil
           @pending_json = nil
           @command = nil
+          @battle_command = nil
           return
         end
         force = gate != @last_gate
@@ -358,6 +419,9 @@ module IndigoAndroid
 
     module GraphicsHook
       def update(*arguments, &block)
+        if defined?(BattleAdapter) && BattleAdapter.respond_to?(:refresh_upper_visuals)
+          BattleAdapter.refresh_upper_visuals
+        end
         result = super
         IndigoAndroid::PartyAdapter.tick
         result
@@ -372,6 +436,7 @@ module IndigoAndroid
         Graphics.singleton_class.prepend(GraphicsHook)
       end
       ExplorationCommands.install! if defined?(ExplorationCommands)
+      BattleAdapter.install! if defined?(BattleAdapter)
     end
 
     def self.arm!
