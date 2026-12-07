@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java b/app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java
+index b58a84cb5672ee3cb0eb6df6b135bbac3d342594..6cdf0d47d9bba59defd3f6052f5154c049fb98eb 100644
+--- a/app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java
++++ b/app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java
+@@ -39,6 +39,8 @@ public class FileOps
+         cancelled = true;
+     }
+ 
++    public long totalBytes() { return bytesTotal; }
++
+     public boolean isCancelled()
+     {
+         return cancelled;

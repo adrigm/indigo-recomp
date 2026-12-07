@@ -1,0 +1,15 @@
+diff --git a/app/src/main/res/values/indigo-diagnostic.xml b/app/src/main/res/values/indigo-diagnostic.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..849c9e2137a7c5f8446612780b14c20d3f11d9e7
+--- /dev/null
++++ b/app/src/main/res/values/indigo-diagnostic.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>
++    <string name="indigo_controller">Botones del mando</string>
++    <string name="indigo_pad_a">A confirma · B vuelve</string>
++    <string name="indigo_pad_b">B confirma · A vuelve</string>
++    <string name="indigo_unprepared">Prepara la copia de Añil en el PC e importa la carpeta o ZIP preparado.</string>
++    <string name="indigo_no_space">No hay espacio suficiente para importar esta carpeta.</string>
++</resources>

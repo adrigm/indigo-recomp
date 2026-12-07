@@ -52,10 +52,10 @@ printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 )
 bash ./gradlew ":app:$GRADLE_TASK" --no-daemon --stacktrace --max-workers="$JOBS" \
   -PmkxpAbis=arm64-v8a -PindigoJobs="$JOBS" \
-  -PindigoAndroidSources="$SOURCE_ROOT/android/m3/src/main/java" \
-  -PindigoPartyAssets="$SOURCE_ROOT/android/m4/src/main/assets" \
-  -PindigoLauncherSources="$SOURCE_ROOT/android/m7/src/main/java" \
-  -PindigoReleaseOverlay="$SOURCE_ROOT/android/m7/src/release" \
+  -PindigoAndroidSources="$SOURCE_ROOT/android/companion/java" \
+  -PindigoPartyAssets="$SOURCE_ROOT/android/adapter" \
+  -PindigoLauncherSources="$SOURCE_ROOT/android/app/java" \
+  -PindigoReleaseOverlay="$SOURCE_ROOT/android/app/release" \
   "${PROJECT_CONFIG[@]}"
 python3 "$HELPER" --source-root "$SOURCE_ROOT" report --stamp "$STAMP" --jobs "$JOBS" --variant "$VARIANT"
 echo 'APK compiled and checked locally. Device tests are separate.'

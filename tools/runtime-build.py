@@ -203,7 +203,7 @@ def prepare(source_root: Path, lock):
     runtime = PREFIX / "runtime"
     ensure_git(runtime, lock["runtime"], allow_changes=True)
     # Check known runtime edits before fetching any dependencies into it.
-    apply_patches(runtime, check_only=True, allow_unpatched=True)
+    apply_patches(runtime, source_root, check_only=True, allow_unpatched=True)
     for entry in lock["native"] + lock["submodules"]:
         ensure_git(runtime / "app" / "jni" / entry["directory"], entry)
     verify_submodule_links(runtime, lock)
@@ -217,385 +217,109 @@ def prepare(source_root: Path, lock):
     print("Pinned runtime sources and bootstrap archives prepared; Android APK not built.")
 
 
-def replace_once(text: str, old: str, new: str) -> str:
-    if text.count(old) != 1:
-        fail("Pinned upstream patch anchor changed: " + old[:100])
-    return text.replace(old, new, 1)
+PATCH_DIRECTORY = PurePosixPath("patches/runtime")
 
 
-def desired_patches(runtime: Path, *, include_displays=True, include_party=True,
-                    include_exploration=True, include_battle=True, include_m7=True):
-    commit = run(["git", "rev-parse", "HEAD"], cwd=runtime)
-    def base(name):
-        return run(["git", "show", f"{commit}:{name}"], cwd=runtime) + "\n"
-    changes = {}
-    name = "app/build.gradle"
-    text = base(name)
-    for old, new in [
-        ("applicationId = 'com.hatkid.mkxpz'", "applicationId = 'io.github.adrigm.indigo'"),
-        ("minSdk = 19", "minSdk = 21"),
-        ("versionCode = 30", "versionCode = 1"),
-        ("versionName = '0.3.0'", "versionName = '0.1.0-dev'"),
-        ("            enable = true", "            enable = false"),
-        ("            universalApk = true", "            universalApk = false"),
-        ("applicationIdSuffix = '.debug'", "applicationIdSuffix = '.diagnostic'"),
-        ("storeFile = file('mkxpz-debug.jks')", "storeFile = file('/opt/indigo/keys/indigo-diagnostic.jks')"),
-        ("keyAlias = 'androiddebugkey'", "keyAlias = 'indigodiagnostic'"),
-        ("signingConfig = signingConfigs.debug", "// Production release signing is intentionally not configured."),
-        ("arguments '-j' + Runtime.runtime.availableProcessors()", "arguments '-j' + (project.findProperty('indigoJobs') ?: '12'), 'APP_ABI=arm64-v8a', 'APP_PLATFORM=android-21'"),
-        ('archivesName = "mkxp-z-${android.defaultConfig.versionName}"', 'archivesName = "indigo-diagnostic-${android.defaultConfig.versionName}"'),
-        ("        externalNativeBuild {", "        ndk { abiFilters 'arm64-v8a' }\n\n        externalNativeBuild {")]:
-        text = replace_once(text, old, new)
-    changes[name] = text
-    name = "app/jni/Application.mk"
-    text = replace_once(base(name), "APP_ABI      := armeabi-v7a arm64-v8a x86 x86_64", "APP_ABI      := arm64-v8a")
-    changes[name] = replace_once(text, "APP_PLATFORM := android-19", "APP_PLATFORM := android-21")
-    name = "gradle/wrapper/gradle-wrapper.properties"
-    changes[name] = base(name) + "distributionSha256Sum=" + CURRENT_LOCK["toolchain"]["gradleDistributionSha256"] + "\n"
-    name = "app/src/main/AndroidManifest.xml"
-    text = base(name)
-    for permission in ("MANAGE_EXTERNAL_STORAGE", "SET_WALLPAPER"):
-        pattern = r'    <uses-permission\b(?=[^>]*android:name="android\.permission\.' + permission + r'")[^>]*/>\s*'
-        text, count = re.subn(pattern, "", text)
-        if count != 1:
-            fail("Permission patch anchor changed: " + permission)
-    text = text.replace('@string/app_name', '@string/indigo_diagnostic_name')
-    text = replace_once(text, 'android:label="mkxp-z"', 'android:label="@string/indigo_diagnostic_name"')
-    changes[name] = text
-    changes["app/src/main/res/values/indigo-diagnostic.xml"] = (
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n'
-        '    <string name="indigo_controller">Botones del mando</string>\n'
-        '    <string name="indigo_pad_a">A confirma · B vuelve</string>\n'
-        '    <string name="indigo_pad_b">B confirma · A vuelve</string>\n'
-        '    <string name="indigo_unprepared">Prepara la copia de Añil en el PC e importa la carpeta o ZIP preparado.</string>\n'
-        '    <string name="indigo_no_space">No hay espacio suficiente para importar esta carpeta.</string>\n'
-        '</resources>\n')
-
-    # SDL translates controller buttons to its joystick events. The legacy
-    # interception sent their Android codes through SDL's keyboard path.
-    name = "app/src/main/java/com/hatkid/mkxpz/MainActivity.java"
-    text = replace_once(base(name),
-        "    private boolean mGamepadWanted = true;",
-        "    private boolean mGamepadWanted = true;\n    private boolean mSwapControllerButtons;")
-    text = replace_once(text, "        prepareLaunch(getIntent());",
-        '        mSwapControllerButtons = Prefs.get(this).getBoolean("indigo_swap_ab", false);\n'
-        "        prepareLaunch(getIntent());")
-    text = replace_once(text,
-        "        if (mGamepad.processGamepadEvent(evt))\n            return true;\n\n        return super.dispatchKeyEvent(evt);",
-        """        if (mSwapControllerButtons && (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B)) {
-            int mapped = code == KeyEvent.KEYCODE_BUTTON_A ? KeyEvent.KEYCODE_BUTTON_B : KeyEvent.KEYCODE_BUTTON_A;
-            evt = new KeyEvent(evt.getDownTime(), evt.getEventTime(), evt.getAction(), mapped,
-                evt.getRepeatCount(), evt.getMetaState(), evt.getDeviceId(), evt.getScanCode(),
-                evt.getFlags(), evt.getSource());
-        }
-        return super.dispatchKeyEvent(evt);""")
-    changes[name] = text
-
-    name = "app/src/main/java/org/libsdl/app/SDLSurface.java"
-    text = replace_once(base(name),
-        "        getHolder().addCallback(this);\n\n        setFocusable(true);",
-        """        getHolder().addCallback(this);
-
-        // The game draws the entire surface. Keep input focus without drawing
-        // Android's focus highlight when SDL returns focus after text entry.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            setDefaultFocusHighlightEnabled(false);
-        }
-        setFocusable(true);""")
-    changes[name] = text
-
-    name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
-    text = replace_once(base(name), "Ui.toolbarTitle(this, getString(R.string.app_name))",
-        "Ui.toolbarTitle(this, getString(R.string.indigo_diagnostic_name))")
-    text = replace_once(text, "mPermissionCard.setVisibility(access ? View.GONE : View.VISIBLE);",
-        "mPermissionCard.setVisibility(View.GONE);")
-    text = replace_once(text, "    private void launch(GameInfo g)\n    {",
-        """    private void launch(GameInfo g)
-    {
-        if (new File(g.dir, "pu_config").isFile() && new File(g.dir, "poke_updater").isDirectory()) {
-            Ui.error(this, getString(R.string.indigo_unprepared));
-            return;
-        }""")
-    text = replace_once(text,
-        '        mDrawer.addItem(R.drawable.ic_zip_import, getString(R.string.import_zip), this::pickZip);',
-        '''        mDrawer.addItem(R.drawable.ic_zip_import, getString(R.string.import_zip), this::pickZip);
-        mDrawer.addItem(R.drawable.ic_gamepad, getString(R.string.indigo_controller), () -> {
-            boolean swapped = Prefs.get(this).getBoolean("indigo_swap_ab", false);
-            Ui.dialog(this).setTitle(R.string.indigo_controller).setSingleChoiceItems(
-                new String[] {getString(R.string.indigo_pad_a), getString(R.string.indigo_pad_b)}, swapped ? 1 : 0,
-                (dialog, choice) -> {
-                    Prefs.get(this).edit().putBoolean("indigo_swap_ab", choice == 1).apply();
-                    dialog.dismiss();
-                }).setNegativeButton(android.R.string.cancel, null).show();
-        });''')
-    text = replace_once(text,
-        '        runImport(getString(R.string.importing, src.getName()), dest, (ops) -> {\n'
-        '            List<FsEntry> top = src.list();\n            ops.measure(top);',
-        """        runImport(getString(R.string.importing, src.getName()), dest, (ops) -> {
-            List<FsEntry> top = src.list();
-            ops.measure(top);
-            if (ops.totalBytes() > dest.getUsableSpace())
-                throw new java.io.IOException(getString(R.string.indigo_no_space));""")
-    changes[name] = text
-
-    name = "app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java"
-    changes[name] = replace_once(base(name), "    public boolean isCancelled()",
-        "    public long totalBytes() { return bytesTotal; }\n\n    public boolean isCancelled()")
-
-    if not include_displays:
-        return changes
-
-    name = "app/build.gradle"
-    changes[name] = replace_once(changes[name], "android {\n",
-        "android {\n    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())\n")
-
-    name = "app/src/main/AndroidManifest.xml"
-    changes[name] = replace_once(changes[name], "        <!-- Full file manager", """        <activity
-            android:name="io.github.adrigm.indigo.display.CompanionActivity"
-            android:label="Panel de diagnóstico"
-            android:theme="@android:style/Theme.Material.NoActionBar"
-            android:process=":game"
-            android:taskAffinity="${applicationId}.panel"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|uiMode"
-            android:resizeableActivity="true"
-            android:excludeFromRecents="true"
-            android:exported="false" />
-
-        <!-- Full file manager""")
-
-    name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
-    text = replace_once(changes[name], "\nimport java.io.File;",
-        "\nimport io.github.adrigm.indigo.display.DisplayRouting;\n\nimport java.io.File;")
-    text = replace_once(text,
-        '        mDrawer.addItem(R.drawable.ic_storage, getString(R.string.use_traditional_folder), this::useTraditional);',
-        '        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));\n'
-        '        mDrawer.addItem(R.drawable.ic_storage, getString(R.string.use_traditional_folder), this::useTraditional);')
-    changes[name] = replace_once(text, "            i.putExtra(MainActivity.EXTRA_SCRIPTS, g.scriptsOverride);\n        startActivity(i);",
-        "            i.putExtra(MainActivity.EXTRA_SCRIPTS, g.scriptsOverride);\n        DisplayRouting.launchGame(this, i);")
-
-    name = "app/src/main/java/com/hatkid/mkxpz/MainActivity.java"
-    text = replace_once(changes[name], "\nimport java.io.File;",
-        "\nimport io.github.adrigm.indigo.display.GameDisplays;\n\nimport java.io.File;")
-    text = replace_once(text, "    private SideDrawer mDrawer;",
-        "    private GameDisplays mIndigoDisplays;\n    private SideDrawer mDrawer;")
-    text = replace_once(text, "        buildOverlay();",
-        "        mIndigoDisplays = new GameDisplays(this, getIntent(),\n"
-        "            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED);\n"
-        "        buildOverlay();")
-    text = replace_once(text, "        super.onWindowFocusChanged(hasFocus);",
-        "        super.onWindowFocusChanged(hasFocus);\n"
-        "        if (hasFocus && mIndigoDisplays != null)\n"
-        "            mIndigoDisplays.queueRefresh();")
-    text = replace_once(text, "        mDrawer.addItem(R.drawable.ic_play, getString(R.string.resume), () -> {});",
-        "        mDrawer.addItem(R.drawable.ic_play, getString(R.string.resume), () -> {});\n"
-        '        mDrawer.addItem(R.drawable.ic_desktop, "Panel de diagnóstico", mIndigoDisplays::openPanel);')
-    text = replace_once(text, "    @Override\n    protected void onDestroy()",
-        """    @Override
-    protected void onStop()
-    {
-        super.onStop();
-        if (mIndigoDisplays != null)
-            mIndigoDisplays.stop();
-    }
-
-    @Override
-    protected void onDestroy()""")
-    changes[name] = replace_once(text,
-        "        } else {\n            runSDLThread();\n        }\n    }",
-        "        } else {\n            runSDLThread();\n        }\n"
-        "        if (mIndigoDisplays != null)\n            mIndigoDisplays.start();\n    }")
-
-    if not include_party:
-        return changes
-
-    name = "app/build.gradle"
-    changes[name] = replace_once(changes[name],
-        "    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())",
-        "    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())\n"
-        "    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())")
-
-    name = "app/src/main/java/com/hatkid/mkxpz/MainActivity.java"
-    text = replace_once(changes[name], "import io.github.adrigm.indigo.display.GameDisplays;",
-        "import io.github.adrigm.indigo.display.GameDisplays;\n"
-        "import io.github.adrigm.indigo.display.PartyBridge;")
-    text = replace_once(text, "    private GameDisplays mIndigoDisplays;",
-        "    private GameDisplays mIndigoDisplays;\n    private File mIndigoPartyRoot;")
-    text = replace_once(text, "            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED);",
-        "            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED, mIndigoPartyRoot);")
-    text = replace_once(text, "            if (preload.length() > 0)\n",
-        """            // The read-only bridge belongs to the APK, including for previously imported copies.
-            File gameRoot = new File(path);
-            if (new File(gameRoot, "indigo-android.rb").isFile()
-                    && new File(gameRoot, "Data/PluginScripts.rxdata").isFile()) {
-                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
-                if (party != null) {
-                    preload.put(party.getAbsolutePath());
-                    mIndigoPartyRoot = gameRoot;
-                    PartyBridge.setBenchmark(new File(getFilesDir(), "indigo-party-benchmark").isFile());
-                }
-            }
-            if (preload.length() > 0)
-""")
-    text = replace_once(text, 'R.drawable.ic_desktop, "Panel de diagnóstico", mIndigoDisplays::openPanel',
-        'R.drawable.ic_desktop, mIndigoPartyRoot == null ? "Panel de diagnóstico" : "Equipo",\n'
-        '            mIndigoDisplays::openPanel')
-    text = replace_once(text, "    public boolean dispatchKeyEvent(KeyEvent evt)\n    {",
-        """    public boolean dispatchKeyEvent(KeyEvent evt)
-    {
-        // A release still reaches SDL if the same key was held before the player changed focus.
-        if (mIndigoDisplays != null && evt.getAction() == KeyEvent.ACTION_DOWN
-                && mIndigoDisplays.dispatchPanelKey(evt))
-            return true;""")
-    changes[name] = replace_once(text, "    public static byte[] bridge(String cmd, byte[] arg)\n    {",
-        """    public static byte[] bridge(String cmd, byte[] arg)
-    {
-        byte[] partyResponse = PartyBridge.dispatch(cmd, arg);
-        if (partyResponse != null)
-            return partyResponse;""")
-    if not include_exploration:
-        return changes
-
-    text = replace_once(changes[name],
-        "            // The read-only bridge belongs to the APK, including for previously imported copies.",
-        "            // The panel bridge belongs to the APK, including for previously imported copies.")
-    text = replace_once(text, """                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
-                if (party != null) {
-                    preload.put(party.getAbsolutePath());""",
-        """                File data = extractAsset("indigo_exploration.rb", "indigo_exploration.rb");
-                File commands = extractAsset("indigo_exploration_commands.rb", "indigo_exploration_commands.rb");
-                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
-                if (data != null && commands != null && party != null) {
-                    preload.put(data.getAbsolutePath());
-                    preload.put(commands.getAbsolutePath());
-                    preload.put(party.getAbsolutePath());""")
-    text = replace_once(text, 'mIndigoPartyRoot == null ? "Panel de diagnóstico" : "Equipo"',
-        'mIndigoPartyRoot == null ? "Panel de diagnóstico" : "Panel Indigo"')
-    text = replace_once(text, """        // A release still reaches SDL if the same key was held before the player changed focus.
-        if (mIndigoDisplays != null && evt.getAction() == KeyEvent.ACTION_DOWN
-                && mIndigoDisplays.dispatchPanelKey(evt))""",
-        """        // The panel consumes both edges only for the keys it pressed.
-        if (mIndigoDisplays != null && mIndigoDisplays.dispatchPanelKey(evt))""")
-    changes[name] = replace_once(text, "    public boolean dispatchKeyEvent(KeyEvent evt)\n",
-        """    public boolean dispatchGenericMotionEvent(android.view.MotionEvent evt) {
-        return (mIndigoDisplays != null && mIndigoDisplays.dispatchPanelMotion(evt))
-            || super.dispatchGenericMotionEvent(evt);
-    }
-
-    @Override
-    public boolean dispatchKeyEvent(KeyEvent evt)
-""")
-    if not include_battle:
-        return changes
-
-    text = replace_once(changes[name],
-        '                File party = extractAsset("indigo_party.rb", "indigo_party.rb");\n'
-        '                if (data != null && commands != null && party != null) {',
-        '                File party = extractAsset("indigo_party.rb", "indigo_party.rb");\n'
-        '                File battle = extractAsset("indigo_battle.rb", "indigo_battle.rb");\n'
-        '                if (data != null && commands != null && party != null && battle != null) {')
-    changes[name] = replace_once(text,
-        "                    preload.put(commands.getAbsolutePath());\n",
-        "                    preload.put(commands.getAbsolutePath());\n"
-        "                    preload.put(battle.getAbsolutePath());\n")
-    if not include_m7:
-        return changes
-
-    name = "app/build.gradle"
-    text = replace_once(changes[name],
-        "    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())",
-        """    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())
-    sourceSets.main.java.srcDir(providers.gradleProperty('indigoLauncherSources').get())
-    def releaseOverlay = providers.gradleProperty('indigoReleaseOverlay').get()
-    sourceSets.release.manifest.srcFile(new File(releaseOverlay, 'AndroidManifest.xml'))
-    sourceSets.release.res.srcDir(new File(releaseOverlay, 'res'))""")
-    text = replace_once(text, "        versionCode = 1\n        versionName = '0.1.0-dev'",
-        """        versionCode = providers.gradleProperty('indigoReleaseCode').orElse('1').get().toInteger()
-        versionName = providers.gradleProperty('indigoReleaseName').orElse('0.1.0-dev').get()""")
-    text = replace_once(text, """            // Sign with the debug key when no release key is configured, so
-            // the APK produced by CI can be installed directly.
-            // Production release signing is intentionally not configured.""",
-        "            // Release signing runs separately from Gradle.")
-    changes[name] = replace_once(text, '    archivesName = "indigo-diagnostic-${android.defaultConfig.versionName}"',
-        '    archivesName = "indigo-${android.defaultConfig.versionName}"')
-
-    name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
-    changes[name] = replace_once(changes[name],
-        '        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));',
-        '''        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));
-        if (getPackageName().equals("io.github.adrigm.indigo")) {
-            mDrawer.addItem(R.drawable.ic_zip_import, "Buscar actualizaciones",
-                () -> io.github.adrigm.indigo.update.ReleaseUpdates.show(this));
-        }''')
-    text = replace_once(changes[name], "    private SideDrawer mDrawer;",
-        "    private io.github.adrigm.indigo.recovery.SaveRecovery mSaveRecovery;\n    private SideDrawer mDrawer;")
-    text = replace_once(text, "        super.onCreate(savedInstanceState);",
-        "        super.onCreate(savedInstanceState);\n"
-        "        mSaveRecovery = new io.github.adrigm.indigo.recovery.SaveRecovery(this, savedInstanceState);")
-    text = replace_once(text, "    @Override\n    protected void onDestroy()",
-        """    @Override
-    protected void onSaveInstanceState(Bundle state)
-    {
-        super.onSaveInstanceState(state);
-        mSaveRecovery.onSaveInstanceState(state);
-    }
-
-    @Override
-    protected void onDestroy()""")
-    text = replace_once(text, "        mBack.unregister();",
-        "        mSaveRecovery.onDestroy();\n        mBack.unregister();")
-    text = replace_once(text,
-        '        mDrawer.addSection(getString(R.string.tools));',
-        '        mDrawer.addSection(getString(R.string.tools));\n'
-        '        mDrawer.addItem(R.drawable.ic_storage, "Copias de partidas", mSaveRecovery::show);')
-    text = replace_once(text,
-        "        super.onActivityResult(requestCode, resultCode, data);",
-        "        super.onActivityResult(requestCode, resultCode, data);\n"
-        "        if (mSaveRecovery.onActivityResult(requestCode, resultCode, data)) return;")
-    changes[name] = replace_once(text, "    private void launch(GameInfo g)\n    {",
-        """    private void launch(GameInfo g)
-    {
-        if (mSaveRecovery.isBusy()) {
-            Ui.error(this, "Espera a que termine la operación de partidas.");
-            return;
-        }""")
-    return changes
+def runtime_patches(source_root: Path) -> list[Path]:
+    """The ordered series of project edits to the pinned runtime checkout."""
+    patches = sorted((source_root / PATCH_DIRECTORY).glob("[0-9][0-9][0-9][0-9]-*.patch"))
+    if not patches:
+        fail("No runtime patches found in " + str(PATCH_DIRECTORY))
+    return patches
 
 
-def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
-    changes = desired_patches(runtime)
-    previous_m2 = desired_patches(runtime, include_displays=False)
-    previous_m3 = desired_patches(runtime, include_party=False)
-    previous_m4 = desired_patches(runtime, include_exploration=False)
-    previous_m5 = desired_patches(runtime, include_battle=False)
-    previous_m6 = desired_patches(runtime, include_m7=False)
+def patched_files(patch: Path) -> list[str]:
+    names = []
+    for line in patch.read_text(encoding="utf-8").splitlines():
+        if line.startswith("+++ b/"):
+            name = line[len("+++ b/"):]
+            if PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts:
+                fail("Runtime patch escapes the checkout: " + patch.name)
+            names.append(name)
+    if not names:
+        fail("Runtime patch changes no file: " + patch.name)
+    return names
+
+
+def runtime_patch_files(source_root: Path) -> list[str]:
+    names = [name for patch in runtime_patches(source_root) for name in patched_files(patch)]
+    if len(set(names)) != len(names):
+        fail("Each runtime file must be changed by one patch only.")
+    return names
+
+
+def original_file(runtime: Path, name: str):
+    result = subprocess.run(["git", "show", f"HEAD:{name}"], cwd=runtime,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return result.stdout if result.returncode == 0 else None
+
+
+def expected_files(runtime: Path, patch: Path) -> dict:
+    """Applies one patch to the pinned versions of its files, outside the checkout."""
+    with tempfile.TemporaryDirectory(prefix="indigo-patch-") as temp:
+        root = Path(temp)
+        for name in patched_files(patch):
+            original = original_file(runtime, name)
+            if original is not None:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(original)
+        result = subprocess.run(["git", "apply", "--whitespace=nowarn", str(patch)], cwd=root,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode != 0:
+            fail(f"{patch.name} no longer applies to the pinned runtime commit: "
+                 + result.stderr.decode("utf-8", "replace").strip())
+        return {name: (root / name).read_bytes() for name in patched_files(patch)}
+
+
+def apply_patches(runtime: Path, source_root: Path, *, check_only=False, allow_unpatched=False):
+    """Brings each file named by patches/runtime/*.patch to its patched content.
+
+    A file is rewritten only when it still matches the pinned commit; any other
+    content is preserved and reported. The checkout is never reset.
+    """
+    owned = set(runtime_patch_files(source_root))
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
-    if modified - changes.keys():
-        fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - changes.keys())))
-    for name, desired in changes.items():
-        path = runtime / name
-        current = path.read_text(encoding="utf-8") if path.exists() else None
-        if current == desired:
-            continue
-        original_result = subprocess.run(["git", "show", f"HEAD:{name}"], cwd=runtime,
-                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        original = original_result.stdout.decode("utf-8").replace("\r\n", "\n") if original_result.returncode == 0 else None
-        # M1 generated this resource in the private checkout. Permit upgrading
-        # that exact version while preserving any user edits.
-        m1_resources = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-                        '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
-        known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
-        known_upgrade = any(name in stage and current == stage[name]
-                            for stage in (previous_m2, previous_m3, previous_m4, previous_m5, previous_m6))
-        if current != original and not (known_resource_upgrade or known_upgrade):
-            fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
-        if check_only:
-            if not allow_unpatched:
-                fail("Diagnostic patch has not been applied: " + name)
-        else:
+    if modified - owned:
+        fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - owned)))
+    for patch in runtime_patches(source_root):
+        for name, desired in expected_files(runtime, patch).items():
+            path = runtime / name
+            current = path.read_bytes() if path.is_file() else None
+            if current == desired:
+                continue
+            original = original_file(runtime, name)
+            if current != original:
+                fail(f"Runtime file differs from both the pinned commit and {patch.name}: {path}; "
+                     "preserving it.")
+            if check_only:
+                if not allow_unpatched:
+                    fail("Runtime patch has not been applied: " + name)
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(desired, encoding="utf-8", newline="\n")
+            path.write_bytes(desired)
+
+
+def export_patches(runtime: Path, source_root: Path):
+    """Rewrites each patch from the runtime checkout after a deliberate edit there."""
+    owned = set(runtime_patch_files(source_root))
+    modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
+    if modified - owned:
+        fail("Add a new numbered patch for these files first: " + ", ".join(sorted(modified - owned)))
+    for patch in runtime_patches(source_root):
+        names = patched_files(patch)
+        new_files = [name for name in names if original_file(runtime, name) is None]
+        if new_files:
+            run(["git", "add", "--intent-to-add", "--", *new_files], cwd=runtime)
+        try:
+            diff = run(["git", "diff", "--no-color", "--full-index", "HEAD", "--", *names],
+                       cwd=runtime, binary=True)
+        finally:
+            if new_files:
+                run(["git", "reset", "--quiet", "--", *new_files], cwd=runtime)
+        if not diff:
+            fail("Patch would become empty; delete it deliberately instead: " + patch.name)
+        patch.write_bytes(diff)
+    print("Runtime patches rewritten from " + str(runtime))
 
 
 def verify_submodule_links(runtime: Path, lock):
@@ -654,7 +378,7 @@ def sdk_verify(lock):
 def verify(source_root: Path, lock):
     runtime = PREFIX / "runtime"
     verify_git(runtime, lock["runtime"], allow_changes=True)
-    apply_patches(runtime, check_only=True)
+    apply_patches(runtime, source_root, check_only=True)
     ensure_entries = lock["native"] + lock["submodules"]
     for entry in ensure_entries:
         verify_git(runtime / "app" / "jni" / entry["directory"], entry)
@@ -760,11 +484,9 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
     script_files = ["tools/runtime-build.py", "tools/linux/bootstrap-runtime.sh",
                     "tools/linux/build-runtime.sh", "tools/linux/project_git.py"]
     script_files += sorted(path.relative_to(source_root).as_posix()
-                           for path in (source_root / "android/m3/src/main/java").rglob("*.java"))
+                           for path in (source_root / "android").rglob("*") if path.is_file())
     script_files += sorted(path.relative_to(source_root).as_posix()
-                           for path in (source_root / "android/m4/src/main/assets").glob("*.rb"))
-    script_files += sorted(path.relative_to(source_root).as_posix()
-                           for path in (source_root / "android/m7/src").rglob("*") if path.is_file())
+                           for path in runtime_patches(source_root))
     result = {
         "status": "compiled-and-static-checks-passed-device-not-tested",
         "timestampUtc": stamp, "applicationId": application_id,
@@ -776,7 +498,7 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
         "diagnosticCertificateSha256": certificate_sha256,
         "lockSha256": digest(source_root / "native-dependencies.lock.json"),
         "buildScriptsSha256": {name: digest(source_root / name) for name in script_files},
-        "runtimePatchFilesSha256": {name: digest(runtime / name) for name in desired_patches(runtime)},
+        "runtimePatchFilesSha256": {name: digest(runtime / name) for name in runtime_patch_files(source_root)},
         "nativeDependencies": [{"directory": e["directory"], "commit": run(["git", "rev-parse", "HEAD"], cwd=runtime / "app/jni" / e["directory"]),
                                 "trackedChanges": run(["git", "diff", "--name-only", "HEAD"], cwd=runtime / "app/jni" / e["directory"]).splitlines()}
                                for e in lock["native"] + lock["submodules"]],
@@ -794,7 +516,7 @@ def report(source_root: Path, lock, stamp: str, jobs: int, variant: str):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
-    parser.add_argument("command", choices=["check-lock", "prepare", "patch", "verify", "sdk-catalog", "sdk-verify", "release-version", "report"])
+    parser.add_argument("command", choices=["check-lock", "prepare", "patch", "export-patches", "verify", "sdk-catalog", "sdk-verify", "release-version", "report"])
     parser.add_argument("--stamp")
     parser.add_argument("--jobs", type=int, default=12)
     parser.add_argument("--variant", choices=["debug", "baseline", "release"], default="debug")
@@ -803,6 +525,10 @@ def main():
     global CURRENT_LOCK
     CURRENT_LOCK = load_json(source_root / "native-dependencies.lock.json")
     validate_lock(CURRENT_LOCK, load_json(source_root / "runtime.lock.json"))
+    gradle_sum = "+distributionSha256Sum=" + CURRENT_LOCK["toolchain"]["gradleDistributionSha256"]
+    if not any(gradle_sum in patch.read_text(encoding="utf-8").splitlines()
+               for patch in runtime_patches(source_root)):
+        fail("The Gradle wrapper patch disagrees with the locked distribution SHA-256.")
     if args.command == "check-lock":
         print(json.dumps({"status": "locks-validated-not-built", "nativeRepositories": len(CURRENT_LOCK["native"]), "submodules": len(CURRENT_LOCK["submodules"])}))
         return
@@ -818,7 +544,9 @@ def main():
     if args.command == "prepare":
         prepare(source_root, CURRENT_LOCK)
     elif args.command == "patch":
-        apply_patches(PREFIX / "runtime")
+        apply_patches(PREFIX / "runtime", source_root)
+    elif args.command == "export-patches":
+        export_patches(PREFIX / "runtime", source_root)
     elif args.command == "verify":
         verify(source_root, CURRENT_LOCK)
     elif args.command == "sdk-catalog":

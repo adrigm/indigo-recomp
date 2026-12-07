@@ -22,7 +22,7 @@ module Android
     end
   end
 end
-load File.expand_path("../android/m4/src/main/assets/indigo_party.rb", __dir__)
+load File.expand_path("../android/adapter/indigo_party.rb", __dir__)
 module IndigoAndroid::ExplorationCommands
   class << self
     attr_accessor :state, :executed

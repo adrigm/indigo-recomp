@@ -32,14 +32,14 @@ public final class PartyPanel extends LinearLayout {
     /** Async loaders must check relativePath.equals(target.getTag()) before applying a result. */
     public interface IconLoader { void load(String relativePath, ImageView target); }
 
-    private static final int BACKGROUND = Color.rgb(17, 23, 34);
-    private static final int SURFACE = Color.rgb(32, 43, 61);
-    private static final int BORDER = Color.rgb(57, 70, 90);
-    private static final int TEXT = Color.rgb(240, 243, 250);
-    private static final int MUTED = Color.rgb(168, 181, 201);
-    private static final int ACCENT = Color.rgb(84, 198, 172);
-    private static final int GOLD = Color.rgb(224, 180, 92);
-    private static final int HEALTHY = Color.rgb(83, 189, 131);
+    private static final int BACKGROUND = IndigoTheme.BACKGROUND;
+    private static final int SURFACE = IndigoTheme.SURFACE;
+    private static final int BORDER = IndigoTheme.BORDER;
+    private static final int TEXT = IndigoTheme.TEXT;
+    private static final int MUTED = IndigoTheme.MUTED;
+    private static final int ACCENT = IndigoTheme.TEAL;
+    private static final int GOLD = IndigoTheme.GOLD;
+    private static final int HEALTHY = IndigoTheme.GREEN;
 
     private final Runnable toggleFocus;
     private final boolean embedded;
@@ -469,11 +469,11 @@ public final class PartyPanel extends LinearLayout {
     }
     private LinearLayout row(Context context) { LinearLayout view=new LinearLayout(context); view.setOrientation(HORIZONTAL); return view; }
     private LinearLayout column(Context context) { LinearLayout view=new LinearLayout(context); view.setOrientation(VERTICAL); return view; }
-    private TextView text(String value,int sp,int color,boolean bold) { TextView view=new TextView(getContext()); view.setText(value); view.setTextSize(sp); view.setTextColor(color); view.setIncludeFontPadding(false); if(bold) view.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD)); return view; }
+    private TextView text(String value,int sp,int color,boolean bold) { return IndigoTheme.text(getContext(),value,sp,color,bold); }
     private void singleLine(TextView view) { view.setSingleLine(true); view.setEllipsize(TextUtils.TruncateAt.END); }
     private Button button(String label) { Button view=new Button(getContext()); view.setText(label); view.setTextSize(11); view.setAllCaps(false); view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},new int[]{MUTED,TEXT})); view.setMinWidth(dp(52)); view.setMinimumWidth(dp(52)); view.setMinHeight(0); view.setMinimumHeight(0); view.setPadding(dp(9),dp(4),dp(9),dp(4)); view.setFocusable(false); noDefaultHighlight(view); StateListDrawable background=new StateListDrawable(); background.addState(new int[]{android.R.attr.state_activated},shape(Color.rgb(39,61,74),ACCENT,2)); background.addState(new int[]{android.R.attr.state_pressed},shape(Color.rgb(48,68,82),TEXT,1)); background.addState(new int[]{},shape(SURFACE,BORDER,1)); view.setBackground(background); return view; }
-    private GradientDrawable shape(int fill,int border,int stroke) { GradientDrawable drawable=new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(6)); drawable.setStroke(dp(stroke),border); return drawable; }
+    private GradientDrawable shape(int fill,int border,int stroke) { return IndigoTheme.shape(getContext(),fill,border,stroke); }
     private LayoutParams top(int margin) { LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT); params.topMargin=dp(margin); return params; }
     private void noDefaultHighlight(View view) { if(Build.VERSION.SDK_INT>=26) view.setDefaultFocusHighlightEnabled(false); }
-    private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
+    private int dp(int value) { return IndigoTheme.dp(getContext(),value); }
 }

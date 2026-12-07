@@ -40,10 +40,10 @@ if ($LASTEXITCODE -ne 0 -or $tmp -cnotmatch '^/tmp/indigo-save-tests\.[A-Za-z0-9
     throw 'No se pudo crear el directorio temporal de las pruebas de partidas.'
 }
 try {
-    $src = "$linuxProject/android/m7/src"
+    $src = "$linuxProject/android/app"
     $pkg = 'io/github/adrigm/indigo/recovery'
     $jdk = '/usr/lib/jvm/java-21-openjdk-amd64/bin'
-    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/classes" "$src/main/java/$pkg/SaveArchive.java" "$src/main/java/$pkg/SaveStore.java" "$src/test/java/$pkg/SaveRecoveryTest.java"
+    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/classes" "$src/java/$pkg/SaveArchive.java" "$src/java/$pkg/SaveStore.java" "$src/test/$pkg/SaveRecoveryTest.java"
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de partidas.' }
     & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/classes" 'io.github.adrigm.indigo.recovery.SaveRecoveryTest' "$tmp/data"
     if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas de partidas.' }

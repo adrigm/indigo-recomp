@@ -1,0 +1,16 @@
+diff --git a/app/src/main/java/org/libsdl/app/SDLSurface.java b/app/src/main/java/org/libsdl/app/SDLSurface.java
+index 0857e4b6f3dbd830add6fe9c6a4d7b648589e122..d3e29131507e0c761f300109dafb7db37149b568 100644
+--- a/app/src/main/java/org/libsdl/app/SDLSurface.java
++++ b/app/src/main/java/org/libsdl/app/SDLSurface.java
+@@ -45,6 +45,11 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
+         super(context);
+         getHolder().addCallback(this);
+ 
++        // The game draws the entire surface. Keep input focus without drawing
++        // Android's focus highlight when SDL returns focus after text entry.
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            setDefaultFocusHighlightEnabled(false);
++        }
+         setFocusable(true);
+         setFocusableInTouchMode(true);
+         requestFocus();

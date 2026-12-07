@@ -19,6 +19,19 @@ M1 utiliza Windows + WSL2/Ubuntu. Las rutas locales previstas son:
 
 La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstream auditado. La cadena utilizada incluye JDK 21, Ruby anfitrión 3.1.6, NDK r25c (`25.2.9519653`), SDK/target 37, Build Tools 36.0.0, AGP 9.5.0 y Gradle 9.9.1. Las dependencias requieren compiladores, CMake, autotools, pkg-config, bison, xxd y Python. Nuestros scripts restringen ARM64 y fijan las fuentes, versiones y hashes. Los paquetes APT se registran en el informe y Maven incluye hashes observados; sus baselines no están congeladas todavía.
 
+## Código del proyecto y parches del runtime
+
+| Carpeta | Contenido |
+| --- | --- |
+| `android/app/` | Código propio del lanzador: actualizaciones, copias de partidas, manifest y recursos de la release, y sus pruebas |
+| `android/companion/` | Pantalla inferior: paneles, puente con el juego, pantallas y entrada. `IndigoTheme` reúne colores y piezas comunes |
+| `android/adapter/` | Adaptadores Ruby que se cargan con el juego importado |
+| `patches/runtime/` | Cambios propios sobre el runtime fijado, uno por archivo y en orden numérico |
+
+`tools/runtime-build.py patch` aplica `patches/runtime/*.patch` a `/opt/indigo/runtime`. Solo reescribe un archivo que coincide con el commit fijado o ya tiene el contenido parcheado; cualquier otra edición se conserva y detiene el build. Estos parches producen los mismos archivos que la beta 0.1.0-beta.1.
+
+Para cambiar el runtime, edita los archivos en `/opt/indigo/runtime` dentro de WSL y ejecuta `python3 tools/runtime-build.py --source-root <proyecto> export-patches`. El comando reescribe cada parche a partir de ese checkout. Un archivo nuevo del runtime necesita antes un parche numerado propio. Un checkout preparado con un hito anterior a M7 debe restaurar esos archivos desde el commit fijado antes de parchear.
+
 ## Flujo local para cada PR
 
 1. Resolver el SHA exacto de la PR y crear un `git worktree` separado, con una rama local identificable. No construir encima del directorio de trabajo principal ni introducir archivos privados del juego en el checkout público.
