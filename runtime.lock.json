@@ -2,6 +2,7 @@
   "repository": "https://github.com/BookerRues9/mkxp-z-android-reworked.git",
   "commit": "88d16d3fbce67e74a0d219e2ab9e81588184b1a2",
   "reviewedOn": "2026-12-07",
-  "status": "candidate-not-built",
-  "purpose": "Runtime candidato aislado para auditar y validar antes de integrar"
+  "status": "candidate-built-and-diagnostic-tested-arm64",
+  "purpose": "Runtime candidato compilado localmente y probado en Thor con diagnostico propio; compatibilidad con Anil pendiente",
+  "validationReport": "docs/M1-STATUS.md"
 }

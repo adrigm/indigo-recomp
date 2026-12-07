@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "host": "windows-x64",
+  "execution": "local-wsl2",
+  "distroName": "IndigoBuild",
+  "wsl": {
+    "packageId": "Microsoft.WSL",
+    "installedVersion": "3.0.5",
+    "installerUrl": "https://github.com/microsoft/WSL/releases/download/3.0.5/Microsoft.WSL_3.0.5.0_x64_ARM64.msixbundle",
+    "installerSha256": "98cb1219de93ceb8ec59ee136f7019f6f2078f23d61d04540e6db546a52b93a5"
+  },
+  "linuxRootfs": {
+    "distribution": "Ubuntu Base 24.04.5 amd64",
+    "fileName": "ubuntu-base-24.04.5-base-amd64.tar.gz",
+    "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz",
+    "sha256": "e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86",
+    "checksumSource": "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/SHA256SUMS"
+  },
+  "githubActions": false
+}

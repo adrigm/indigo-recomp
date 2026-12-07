@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-07",
+  "scope": "ARM64 runtime with original diagnostic content; Anil not tested",
+  "runtimeCommit": "88d16d3fbce67e74a0d219e2ab9e81588184b1a2",
+  "build": {
+    "execution": "local-wsl2",
+    "sourceCommit": "c4e6fde4aa2c4c0b71a6ade8d4821f7265c66036",
+    "apk": {
+      "file": "indigo-diagnostic-0.1.0-dev-arm64-v8a-debug.apk",
+      "sha256": "4f01618acc74a73e42d361e9461b8884eac1d1c1ec454808300ea84693df0e8f",
+      "sizeBytes": 16140857
+    },
+    "applicationId": "io.github.adrigm.indigo.diagnostic",
+    "diagnosticCertificateSha256": "1851140afa6e80d12f7af3bd75a715d952962db99ca71de68c7f3da90ffba81b",
+    "nativeLibraryCount": 7,
+    "minimumElfLoadAlignment": 16384,
+    "sdk": [
+      {
+        "package": "platforms;android-37.0",
+        "revision": "2",
+        "packageXmlSha256": "7f8001358f1b6432ea6186dd0fe6ba00bb67ea8daf24c708d05a02f5570091d7"
+      },
+      {
+        "package": "build-tools;36.0.0",
+        "revision": "36.0.0",
+        "packageXmlSha256": "6834eed4a3e3abf1fdf725adee726f9f7931cbaaaa58b5e92cc028024422b1e9"
+      },
+      {
+        "package": "ndk;25.2.9519653",
+        "revision": "25.2.9519653",
+        "packageXmlSha256": "a60634aa972ad36a692334361457bfc3acfa5771f472873b6d79b9c5951cce08"
+      },
+      {
+        "package": "platform-tools",
+        "revision": "37.0.3",
+        "packageXmlSha256": "8b5dad23c71fbfc0ec80693253f95e63aa82aea088ea22fbfcc9a5581e4e812f"
+      }
+    ],
+    "incrementalRebuildSameApk": true,
+    "buildLockSha256": "061c5e57a8103f225eb9afe57ca10a0d564f03d84fbae2b1514aa47efdbc7725"
+  },
+  "device": {
+    "model": "AYN Thor",
+    "androidVersion": 13,
+    "androidApi": 33,
+    "abi": "arm64-v8a"
+  },
+  "firstRun": {
+    "runId": "thor-m1-local",
+    "status": "passed",
+    "durationSeconds": 90,
+    "frames": 5369,
+    "inputEvents": 57,
+    "exitReason": "duration_reached",
+    "physicalControlsConfirmedByUser": true,
+    "imageObserved": true,
+    "initialShortToneHeard": false
+  },
+  "secondRun": {
+    "runId": "thor-m1-audio",
+    "status": "passed",
+    "durationSeconds": 120,
+    "frames": 6960,
+    "inputEvents": 16,
+    "checks": {
+      "ruby": {
+        "status": "passed",
+        "detail": {
+          "version": "3.1.7",
+          "platform": "aarch64-linux-android-android",
+          "marshal_roundtrip": true
+        }
+      },
+      "system_data_directory": {
+        "status": "passed",
+        "detail": {
+          "write_readback": true,
+          "storage": "system_data_directory"
+        }
+      },
+      "graphics_setup": {
+        "status": "passed",
+        "detail": {
+          "width": 512,
+          "height": 384,
+          "frame_rate": 60
+        }
+      },
+      "input_setup": {
+        "status": "passed",
+        "detail": {
+          "polled_keys": [
+            "DOWN",
+            "LEFT",
+            "RIGHT",
+            "UP",
+            "A",
+            "B",
+            "C",
+            "X",
+            "Y",
+            "Z",
+            "L",
+            "R"
+          ]
+        }
+      },
+      "audio_playback_api": {
+        "status": "passed",
+        "detail": {
+          "generated_pcm_bytes": 35280,
+          "playback_call": "accepted",
+          "audibility": "not_observed"
+        }
+      },
+      "graphics_update": {
+        "status": "passed",
+        "frames": 6960
+      },
+      "input_polling": {
+        "status": "passed",
+        "observed_events": 16
+      },
+      "input_event_required": {
+        "status": "passed"
+      }
+    },
+    "fixtureSourceSha256": "646d1fdb15b42adfade35c30e8ce9fef1e24ff2096cf77ba687b0a043964f57a",
+    "audioPlays": 24,
+    "audioErrors": 0,
+    "audioHeardConfirmedByUser": true,
+    "finishedUtc": "2026-12-07T12:13:52Z",
+    "exitReason": "duration_reached",
+    "suspendResume": {
+      "requestedSleepSeconds": 3,
+      "sdlPauseResumeObserved": true,
+      "framesContinued": true,
+      "inputAfterResume": "ADB synthetic long-press LEFT observed at frame 2605",
+      "inputSourceNote": "Physical controls confirmed separately by user; one post-resume event injected with ADB"
+    }
+  },
+  "githubActions": {
+    "enabled": false,
+    "runCount": 0
+  },
+  "limits": [
+    "Game compatibility, game saves and dual-display companion remain M2/M3 work.",
+    "Audio tested with generated PCM WAV; this is not codec coverage for the game.",
+    "APT versions recorded without a frozen snapshot; Maven artifact hashes recorded without an enforced reviewed baseline.",
+    "Incremental build matched the first APK; bit-identical clean-room reconstruction has not been tested."
+  ]
+}

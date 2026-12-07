@@ -1,29 +1,44 @@
 # Entorno Android y AYN Thor
 
-Auditoría de solo lectura realizada el 7 de diciembre de 2026. No se instaló ninguna aplicación ni se modificaron ajustes del dispositivo. Este informe omite números de serie, identificadores físicos de pantallas, huellas RSA, direcciones de red, cuentas y aplicaciones personales.
+Registro del 7 de diciembre de 2026. La auditoría inicial fue de solo lectura; después M1 preparó WSL2, compiló e instaló una APK propia y ejecutó dos diagnósticos con resultado `passed`. El usuario confirmó imagen, mando físico y audio audible. Véanse [estado M1](M1-STATUS.md), [validación depurada](validation/m1-thor-2026-12-07.json) y [captura revisada](validation/m1-runtime.png). Añil y el panel de dos pantallas todavía no se han probado.
+
+Este informe omite números de serie, identificadores físicos de pantallas, huellas RSA, direcciones de red, cuentas y aplicaciones personales.
 
 ## Herramientas del equipo
 
 | Componente | Resultado observado |
 | --- | --- |
 | Android Studio | Instalado; build `AI-262.10968.63.2622.17032966` |
-| Java incluido en Android Studio | OpenJDK `25.0.4.1` |
+| Java incluido en Android Studio | OpenJDK `25.0.4.1`; el build Linux utiliza JDK 21 |
 | Android SDK | Instalado en la ruta habitual `%LOCALAPPDATA%\Android\Sdk` |
 | Platform Tools / ADB | `37.0.3-16887417`; ADB `1.0.41` |
 | Plataforma SDK | `android-37.0`, Android 17 / API 37.0, revisión 2 según `source.properties` |
 | Build Tools | `36.0.0` |
 | Emulador e imagen | Instalados; imagen Google Play x86_64 API 37.0 |
-| NDK y CMake del SDK | No encontrados en las rutas estándar del SDK |
-| Command-line Tools / sdkmanager | No encontrados en el SDK inspeccionado |
-| Gradle | Sin comando global ni distribuciones en la caché estándar inspeccionada |
-| Docker / WSL | Docker no está en `PATH`; `wsl --list --quiet` informa que WSL no está instalado |
+| NDK y CMake del SDK Windows | No encontrados en las rutas inspeccionadas inicialmente; el build usa NDK y CMake dentro de WSL2 |
+| Command-line Tools / sdkmanager Windows | No encontrados en el SDK inspeccionado inicialmente; instalados en la cadena Linux dedicada |
+| Gradle | Se utiliza el wrapper fijado del runtime dentro de WSL2 |
+| Docker / WSL | Build ejecutado con WSL 3.0.5 y Ubuntu Base 24.04.5 amd64; no se utilizó Docker |
 | Git y GitHub CLI | Disponibles; GitHub CLI tiene una sesión válida |
 
-ADB y Java no estaban en `PATH`; tampoco estaban definidas `ANDROID_HOME`, `ANDROID_SDK_ROOT` o `JAVA_HOME`. Se usaron rutas absolutas para la auditoría. La ausencia de una instalación en estas rutas no descarta otras instalaciones fuera de ellas.
+En la auditoría inicial de Windows, ADB y Java no estaban en `PATH` y no estaban definidas `ANDROID_HOME`, `ANDROID_SDK_ROOT` o `JAVA_HOME`; se usaron rutas absolutas. Los scripts de compilación configuran sus propias variables dentro de Linux. Las instalaciones de Windows y WSL2 son entornos separados.
 
-La cadena de compilación aún debe prepararse conforme a los requisitos de la revisión elegida de mkxp-z Android. El candidato incluye Gradle Wrapper y declara JDK 21, NDK r25c y SDK 37; véase [evaluación del runtime](runtime-evaluation.md). Falta preparar esas herramientas y el entorno Linux de dependencias nativas. CMake se utiliza en esa cadena de dependencias; no es necesariamente una instalación adicional del SDK de Windows.
+## Cadena Linux utilizada en M1
 
-No se instalaron dependencias durante esta entrega de planificación. Por preferencia del usuario, M1 preparará la cadena en este PC con WSL2 o Docker Linux local; no se usarán compilaciones de GitHub Actions. Cualquier paso de instalación que requiera intervención del usuario se identificará entonces.
+Tras el reinicio requerido por VirtualMachinePlatform, la distribución WSL2 dedicada arrancó y completó una compilación ARM64 y una repetición incremental. La APK resultante se instaló como `io.github.adrigm.indigo.diagnostic`, con una firma de diagnóstico propia.
+
+| Componente Linux | Resultado verificado |
+| --- | --- |
+| JDK | OpenJDK 21; paquete Ubuntu `21.0.13.1+2-1~24.04.1` |
+| CMake anfitrión | 3.28.3 |
+| Ruby anfitrión / destino Android | 3.1.6 / 3.1.7 |
+| NDK | `25.2.9519653` / r25c |
+| SDK de compilación / Build Tools | `android-37.0`, revisión 2 / 36.0.0 |
+| Platform Tools | 37.0.3, fijados y verificados |
+| Command-line Tools | Archivo Linux `13114758`, con hash fijado |
+| AGP / Gradle Wrapper | 9.5.0 / 9.9.1 |
+
+Las fuentes y versiones están en [environment.lock.json](../environment.lock.json), [native-dependencies.lock.json](../native-dependencies.lock.json) y los [scripts Linux](../tools/linux/). La [evaluación del runtime](runtime-evaluation.md) conserva la auditoría del commit base. Los informes privados del build registran paquetes y hashes reales; APT todavía no está congelado a un snapshot y falta revisar la línea base de verificación Maven. Las compilaciones se ejecutan en este PC, sin GitHub Actions.
 
 ## Dispositivo comprobado
 
@@ -38,7 +53,7 @@ La conexión pasó de `unauthorized` a `device` después de que el usuario autor
 | GPU y API gráfica | Qualcomm Adreno 740 / OpenGL ES 3.2 |
 | Actividades en pantallas secundarias | Función `android.software.activities_on_secondary_displays` anunciada |
 
-El primer objetivo de compilación propuesto es `arm64-v8a`. Las ABI anunciadas y OpenGL ES son evidencia del dispositivo; no constituyen una prueba de arranque del motor.
+Se compiló e instaló la variante `arm64-v8a`. El diagnóstico original ejecutó Ruby/SDL, gráficos, entrada y audio en este dispositivo; véase [M1](M1-STATUS.md). Esta prueba del motor no acredita todavía compatibilidad con los scripts, recursos o partidas de Añil.
 
 ## Pantallas
 
@@ -65,7 +80,7 @@ El sistema informó áreas disponibles para aplicaciones algo menores por sus ba
 - El mapa de teclas del firmware incluye DPAD, botones A/B/X/Y, L1/R1/L2/R2, START/SELECT y pulsaciones de sticks; también declara ejes Android estándar.
 - Se detectaron ejes `X`, `Y`, `HAT_X` y `HAT_Y` con intervalos normalizados en el dispositivo de mando.
 
-Esto comprueba la exposición de entradas por Android. Aún se deben comprobar pulsaciones físicas, zonas muertas, repetición, tacto simultáneo y qué sucede con el foco del juego al tocar la otra pantalla.
+En M1 el usuario confirmó el manejo con el mando físico y el primer diagnóstico registró 57 eventos de entrada. Tras un ciclo corto de apagado y encendido de pantalla, el motor siguió avanzando y registró una entrada adicional inyectada por ADB. Son comprobaciones concretas de esa sesión; siguen pendientes cobertura de todos los controles, zonas muertas, repetición, tacto simultáneo y foco al tocar la otra pantalla.
 
 ## Prueba de concepto recomendada
 
@@ -102,6 +117,8 @@ $adbTool = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
 
 ## Referencias primarias
 
+- [Estado M1](M1-STATUS.md): APK, SHA-256, toolchain utilizada y pruebas Android ejecutadas.
+- [Lock de entorno](../environment.lock.json), [lock de dependencias nativas](../native-dependencies.lock.json) y [verificador del build](../tools/runtime-build.py).
 - [Android: Presentation](https://developer.android.com/reference/android/app/Presentation): ventana asociada a otra pantalla, selección del display y restricciones de política.
 - [Android: DisplayManager](https://developer.android.com/reference/android/hardware/display/DisplayManager): enumeración de pantallas y categoría de presentación.
 - [AOSP: política de lanzamiento de actividades](https://source.android.com/docs/core/display/multi_display/activity-launch): selección de pantalla y restricciones de lanzamiento.

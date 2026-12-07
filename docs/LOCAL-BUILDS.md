@@ -1,17 +1,23 @@
 # Compilación y verificación en este PC
 
-Las APK y las comprobaciones de las PR se ejecutarán en este PC. GitHub se utilizará para alojar código, revisar cambios y distribuir releases. No se añadirán workflows de GitHub Actions ni runners autohospedados por defecto. Esta es la política inicial del proyecto; la automatización local descrita aquí todavía no está implementada.
+Las APK y las comprobaciones de las PR se ejecutan en este PC. GitHub se utiliza para alojar código, revisar cambios y distribuir releases. No se añadirán workflows de GitHub Actions ni runners autohospedados por defecto. El bootstrap y build ARM64 de M1 ya se han ejecutado en WSL2; la automatización completa de PR sigue pendiente.
 
 El 7 de diciembre de 2026 se desactivó GitHub Actions en la configuración de `adrigm/indigo-recomp` y se verificó `enabled: false`. No se crearon workflows. Mantener esta configuración mientras siga vigente la preferencia del usuario.
 
+## Preparación de M1
+
+Se instaló WSL 3.0.5 y se habilitó VirtualMachinePlatform. Después del reinicio se importó Ubuntu Base 24.04.5 en la distribución dedicada `IndigoBuild`; bootstrap, compilación inicial y recompilación incremental completados. La APK de diagnóstico está probada en Thor. El detalle y los límites de reproducibilidad están en [M1-STATUS.md](M1-STATUS.md).
+
+El entorno se prepara con `pwsh -File tools/setup-local-environment.ps1`; `-DownloadOnly` verifica la imagen Ubuntu sin intentar arrancar WSL. La entrada de compilación es `pwsh -File tools/build-runtime.ps1 -Jobs 12`; después del bootstrap se puede usar `-SkipBootstrap` para reconstruir. Los archivos descargados, la distribución y los artefactos permanecen en `.local/`.
+
 ## Entorno previsto
 
-Se elegirá una de estas rutas Linux locales para las dependencias nativas:
+M1 utiliza Windows + WSL2/Ubuntu. Las rutas locales previstas son:
 
 - **Windows + WSL2/Ubuntu:** checkout y compilación dentro del sistema de archivos Linux. ADB de Windows puede instalar y probar el APK resultante en la Thor.
 - **Docker Linux local:** el `build.ps1` del runtime candidato ya utiliza Docker; fijar la imagen por digest y conservar su definición en el proyecto cuando se integre.
 
-La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstream auditado. Su toolchain declarada incluye JDK 21, Ruby anfitrión 3.1, NDK r25c (`25.2.9519653`), SDK/target 37, Build Tools 36.0.0, AGP 9.5.0 y Gradle 9.9.1. Las dependencias requieren compiladores, CMake, autotools, pkg-config, bison, xxd y Python. El script real del candidato es `tools/build-android.sh arm64-v8a`. Estas versiones se deben instalar y comprobar antes de dar por reproducible el build; no se han instalado como parte del plan inicial.
+La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstream auditado. La cadena utilizada incluye JDK 21, Ruby anfitrión 3.1.6, NDK r25c (`25.2.9519653`), SDK/target 37, Build Tools 36.0.0, AGP 9.5.0 y Gradle 9.9.1. Las dependencias requieren compiladores, CMake, autotools, pkg-config, bison, xxd y Python. Nuestros scripts restringen ARM64 y fijan las fuentes, versiones y hashes. Los paquetes APT se registran en el informe y Maven incluye hashes observados; sus baselines no están congeladas todavía.
 
 ## Flujo local para cada PR
 
@@ -21,7 +27,7 @@ La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstre
 4. Instalar la variante de prueba con ADB y registrar resultados de [las pruebas del dispositivo](TEST-PLAN.md): arranque, guardado/carga, controles, ambas pantallas, tacto, foco y suspensión según el alcance de la PR. No presentar una compilación correcta como una prueba funcional completada.
 5. Asociar el informe al SHA comprobado. Cualquier cambio posterior en la PR invalida la correspondencia y exige una nueva verificación de ese commit. Solo ejecutar código de PR revisado en este PC; mantener claves de firma y credenciales fuera del worktree y del contenedor de compilación.
 
-Hasta implementar esa orden única, las compilaciones seguirán los scripts reales del runtime fijado y se documentarán los comandos usados. El repositorio inicial no contiene todavía una aplicación Android compilable.
+Hasta implementar esa orden completa de verificación de PR, la compilación usa `tools/build-runtime.ps1`; las pruebas del dispositivo se ejecutan aparte con los helpers `test-runtime-android.ps1`, `prepare-runtime-smoke.ps1` e `install-runtime-smoke.ps1`. El runtime se prepara desde el commit fijado en una copia Linux privada; no se copia al repositorio público.
 
 ## Releases desde artefactos locales
 

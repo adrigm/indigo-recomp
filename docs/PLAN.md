@@ -29,9 +29,11 @@ Entregables: repositorio público, plan, inventario del juego, evaluación del r
 
 Salida: estructura pública revisada y siguiente experimento definido. Las auditorías no equivalen a compatibilidad demostrada.
 
-Entregado en esta primera etapa: repositorio público, auditorías estáticas, inspección ADB de la Thor y herramientas iniciales comprobadas. Las fases M1–M7 están registradas en [GitHub Issues](https://github.com/adrigm/indigo-recomp/issues). No hay APK compilada del proyecto todavía.
+Entregado en esta primera etapa: repositorio público, auditorías estáticas, inspección ADB de la Thor y herramientas iniciales comprobadas. Las fases M1–M7 están registradas en [GitHub Issues](https://github.com/adrigm/indigo-recomp/issues). La compilación y prueba posteriores corresponden a M1.
 
 ## M1 — Runtime ARM64 reproducible
+
+Completado el 7 de diciembre de 2026: build ARM64 local desde fuentes fijadas, APK firmada instalada en Thor y diagnóstico original aprobado con imagen, mando, sonido y suspensión/reanudación. La recompilación incremental produjo la misma APK. Ver [registro de M1](M1-STATUS.md). La validación no acredita todavía compatibilidad con Añil ni bit a bit desde una segunda máquina limpia; los límites de APT/Maven quedan documentados.
 
 Depende de M0. Preparar en este PC SDK/NDK/JDK y entorno de dependencias nativas según el commit candidato. Verificar que todas las versiones declaradas se pueden resolver. Usar Docker con backend Linux o WSL2 local; Android Studio por sí solo no cubre toda la cadena de compilación del upstream. No se usará CI alojado para compilar.
 
