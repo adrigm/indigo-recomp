@@ -17,10 +17,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Immutable, presentation-only party state. Parsing belongs on the feed's worker thread. */
+/** Immutable state from the active game. Parsing belongs on the feed's worker thread. */
 public final class TeamSnapshot {
     public static final int PROTOCOL_VERSION = 1;
-    public static final int MAX_BYTES = 16 * 1024;
+    public static final int MAX_BYTES = 64 * 1024;
     private static final int MAX_DEPTH = 8;
 
     public final int protocolVersion;
@@ -29,15 +29,21 @@ public final class TeamSnapshot {
     public final String scene;
     public final List<String> capabilities;
     public final List<Member> party;
+    public final ExplorationState.MapPosition map;
+    public final ExplorationState.Bag bag;
+    public final boolean explorationReady;
 
     private TeamSnapshot(String sessionId, long revision, String scene,
-            List<String> capabilities, List<Member> party) {
+            List<String> capabilities, List<Member> party, JSONObject root) throws JSONException {
         this.protocolVersion = PROTOCOL_VERSION;
         this.sessionId = sessionId;
         this.revision = revision;
         this.scene = scene;
         this.capabilities = immutable(capabilities);
         this.party = immutable(party);
+        map = ExplorationState.MapPosition.parse(root);
+        bag = ExplorationState.Bag.parse(root);
+        explorationReady = root.has("explorationReady") && flag(root, "explorationReady");
     }
 
     public static final class Member {
@@ -128,7 +134,7 @@ public final class TeamSnapshot {
             for (int i = 0; i < entries.length(); i++) {
                 party.add(new Member(object(entries.get(i), "member")));
             }
-            return new TeamSnapshot(session, revision, scene, capabilities, party);
+            return new TeamSnapshot(session, revision, scene, capabilities, party, root);
         } catch (JSONException | IOException error) {
             throw new IllegalArgumentException("Malformed party snapshot", error);
         }
@@ -216,14 +222,14 @@ public final class TeamSnapshot {
         }
     }
 
-    private static JSONObject object(Object value, String name) throws JSONException {
+    static JSONObject object(Object value, String name) throws JSONException {
         if (!(value instanceof JSONObject)) {
             throw invalid("Expected " + name + " object");
         }
         return (JSONObject) value;
     }
 
-    private static JSONArray array(JSONObject object, String key, int maximum) throws JSONException {
+    static JSONArray array(JSONObject object, String key, int maximum) throws JSONException {
         Object value = object.get(key);
         if (!(value instanceof JSONArray) || ((JSONArray) value).length() > maximum) {
             throw invalid("Invalid array: " + key);
@@ -239,7 +245,7 @@ public final class TeamSnapshot {
         return result;
     }
 
-    private static String string(JSONObject object, String key, int maximum, boolean empty)
+    static String string(JSONObject object, String key, int maximum, boolean empty)
             throws JSONException {
         return string(object.get(key), key, maximum, empty);
     }
@@ -269,7 +275,7 @@ public final class TeamSnapshot {
         return text;
     }
 
-    private static String nullableString(JSONObject object, String key, int maximum)
+    static String nullableString(JSONObject object, String key, int maximum)
             throws JSONException {
         Object value = object.get(key);
         return value == JSONObject.NULL ? null : string(value, key, maximum, true);
@@ -283,13 +289,19 @@ public final class TeamSnapshot {
         return ((Number) value).longValue();
     }
 
-    private static int integer(JSONObject object, String key, int minimum, int maximum)
+    static int integer(JSONObject object, String key, int minimum, int maximum)
             throws JSONException {
         long value = number(object, key);
         if (value < minimum || value > maximum) {
             throw invalid("Integer out of range: " + key);
         }
         return (int) value;
+    }
+
+    static boolean flag(JSONObject object, String key) throws JSONException {
+        Object value = object.get(key);
+        if (!(value instanceof Boolean)) throw invalid("Expected boolean: " + key);
+        return (Boolean) value;
     }
 
     private static JSONException invalid(String message) {

@@ -40,6 +40,7 @@ public final class PartyPanel extends LinearLayout {
 
     private final Runnable toggleFocus;
     private final boolean embedded;
+    private final LinearLayout header;
     private final TextView subtitle;
     private final Button focusButton;
     private final LinearLayout body;
@@ -81,7 +82,7 @@ public final class PartyPanel extends LinearLayout {
         setFocusable(false);
         noDefaultHighlight(this);
 
-        LinearLayout header = row(context);
+        header = row(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout heading = column(context);
         heading.addView(text("Equipo", 22, TEXT, true));
@@ -201,6 +202,10 @@ public final class PartyPanel extends LinearLayout {
         emptyState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         addView(emptyState, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
         showMessage("Esperando al juego", "Esperando los datos del equipo…");
+    }
+
+    void setHeaderVisible(boolean visible) {
+        header.setVisibility(visible ? VISIBLE : GONE);
     }
 
     public void setIconLoader(IconLoader loader) {
