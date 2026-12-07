@@ -1,0 +1,15 @@
+diff --git a/app/jni/Application.mk b/app/jni/Application.mk
+index 4dc645dbd97426cbf319db1d4247c2ec14e217a2..2c0bbf56bd1ef9e097de23ccb4788ee7e5e635af 100644
+--- a/app/jni/Application.mk
++++ b/app/jni/Application.mk
+@@ -3,8 +3,8 @@
+ # All four Android ABIs are built. 32-bit ABIs target Android 4.4 (API 19),
+ # 64-bit ABIs are automatically raised to API 21 by the NDK (first release
+ # with 64-bit support).
+-APP_ABI      := armeabi-v7a arm64-v8a x86 x86_64
+-APP_PLATFORM := android-19
++APP_ABI      := arm64-v8a
++APP_PLATFORM := android-21
+ 
+ # Release optimizations (was "debug" before, which disabled all optimizations)
+ APP_OPTIM := release

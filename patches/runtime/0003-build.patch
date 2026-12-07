@@ -1,0 +1,92 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index d93cd24dc45064b52879972ccd922b4b58371d08..80a240c1958a0076802ccd263b5ff2bb8e901a87 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -7,6 +7,12 @@ def mkxpAbis = (project.findProperty('mkxpAbis') ?: 'armeabi-v7a,arm64-v8a,x86,x
+         .toString().split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+ 
+ android {
++    sourceSets.main.java.srcDir(providers.gradleProperty('indigoAndroidSources').get())
++    sourceSets.main.assets.srcDir(providers.gradleProperty('indigoPartyAssets').get())
++    sourceSets.main.java.srcDir(providers.gradleProperty('indigoLauncherSources').get())
++    def releaseOverlay = providers.gradleProperty('indigoReleaseOverlay').get()
++    sourceSets.release.manifest.srcFile(new File(releaseOverlay, 'AndroidManifest.xml'))
++    sourceSets.release.res.srcDir(new File(releaseOverlay, 'res'))
+     namespace = 'com.hatkid.mkxpz'
+ 
+     // Android 17 (API 37)
+@@ -17,16 +23,18 @@ android {
+     ndkVersion = '25.2.9519653'
+ 
+     defaultConfig {
+-        applicationId = 'com.hatkid.mkxpz'
++        applicationId = 'io.github.adrigm.indigo'
+         // Android 4.4 KitKat (32-bit ABIs). 64-bit ABIs need Android 5.0+.
+-        minSdk = 19
++        minSdk = 21
+         targetSdk = 37
+-        versionCode = 30
+-        versionName = '0.3.0'
++        versionCode = providers.gradleProperty('indigoReleaseCode').orElse('1').get().toInteger()
++        versionName = providers.gradleProperty('indigoReleaseName').orElse('0.1.0-dev').get()
++
++        ndk { abiFilters 'arm64-v8a' }
+ 
+         externalNativeBuild {
+             ndkBuild {
+-                arguments '-j' + Runtime.runtime.availableProcessors()
++                arguments '-j' + (project.findProperty('indigoJobs') ?: '12'), 'APP_ABI=arm64-v8a', 'APP_PLATFORM=android-21'
+             }
+         }
+     }
+@@ -37,9 +45,9 @@ android {
+     // private upload key (KEYSTORE_BASE64 secret in the workflow).
+     signingConfigs {
+         debug {
+-            storeFile = file('mkxpz-debug.jks')
++            storeFile = file('/opt/indigo/keys/indigo-diagnostic.jks')
+             storePassword = 'android'
+-            keyAlias = 'androiddebugkey'
++            keyAlias = 'indigodiagnostic'
+             keyPassword = 'android'
+         }
+     }
+@@ -48,25 +56,23 @@ android {
+         release {
+             minifyEnabled = false
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+-            // Sign with the debug key when no release key is configured, so
+-            // the APK produced by CI can be installed directly.
+-            signingConfig = signingConfigs.debug
++            // Release signing runs separately from Gradle.
+         }
+ 
+         debug {
+             debuggable = true
+             jniDebuggable = true
+-            applicationIdSuffix = '.debug'
++            applicationIdSuffix = '.diagnostic'
+             versionNameSuffix = '-debug'
+         }
+     }
+ 
+     splits {
+         abi {
+-            enable = true
++            enable = false
+             reset()
+             include(*mkxpAbis)
+-            universalApk = true
++            universalApk = false
+         }
+     }
+ 
+@@ -96,7 +102,7 @@ android {
+ }
+ 
+ base {
+-    archivesName = "mkxp-z-${android.defaultConfig.versionName}"
++    archivesName = "indigo-${android.defaultConfig.versionName}"
+ }
+ 
+ dependencies {

@@ -248,7 +248,7 @@ def verify_build_sources(project_root, commit, report, lock):
 
 
 def verify_assets(project, runtime, files):
-    adapters = project / "android/m4/src/main/assets"
+    adapters = project / "android/adapter"
     helpers = runtime / "app/src/main/assets"
     expected = {
         f"assets/{path.relative_to(root).as_posix()}": digest(path)

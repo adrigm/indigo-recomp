@@ -32,16 +32,16 @@ public final class BattlePanel extends LinearLayout {
         void requestBattleCancel();
     }
 
-    private static final int PAPER = Color.rgb(14, 21, 32);
-    private static final int CARD = Color.rgb(32, 43, 61);
-    private static final int INK = Color.rgb(240, 243, 250);
-    private static final int MUTED = Color.rgb(168, 181, 201);
-    private static final int BORDER = Color.rgb(9, 15, 25);
-    private static final int INDIGO = Color.rgb(111, 139, 196);
-    private static final int RED = Color.rgb(239, 93, 99);
-    private static final int OCHRE = Color.rgb(230, 179, 77);
-    private static final int TEAL = Color.rgb(73, 194, 164);
-    private static final int BLUE = Color.rgb(102, 168, 238);
+    private static final int PAPER = IndigoTheme.BACKGROUND;
+    private static final int CARD = IndigoTheme.SURFACE;
+    private static final int INK = IndigoTheme.TEXT;
+    private static final int MUTED = IndigoTheme.MUTED;
+    private static final int BORDER = IndigoTheme.BORDER_DARK;
+    private static final int INDIGO = IndigoTheme.INDIGO;
+    private static final int RED = IndigoTheme.RED_BRIGHT;
+    private static final int OCHRE = IndigoTheme.OCHRE;
+    private static final int TEAL = IndigoTheme.TEAL_DEEP;
+    private static final int BLUE = IndigoTheme.BLUE;
 
     private final Actions actions;
     private final TextView actor;
@@ -320,7 +320,7 @@ public final class BattlePanel extends LinearLayout {
     }
 
     private int tint(int base, int accent, float amount) {
-        return Color.rgb(Math.round(Color.red(base) * (1 - amount) + Color.red(accent) * amount), Math.round(Color.green(base) * (1 - amount) + Color.green(accent) * amount), Math.round(Color.blue(base) * (1 - amount) + Color.blue(accent) * amount));
+        return IndigoTheme.mix(base, accent, amount);
     }
 
     private String optionsKey(BattleState state) {
@@ -339,9 +339,9 @@ public final class BattlePanel extends LinearLayout {
     private boolean acceptKey(int key) { return key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER; }
     private boolean handledKey(int key) { return acceptKey(key) || key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_ESCAPE || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT; }
     private String clean(String value) { return value == null || value.trim().isEmpty() ? null : value.trim(); }
-    private TextView text(String value, int size, int color, boolean bold) { TextView view = new TextView(getContext()); view.setText(value); view.setTextSize(size); view.setTextColor(color); view.setIncludeFontPadding(false); if (bold) view.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD)); return view; }
+    private TextView text(String value, int size, int color, boolean bold) { return IndigoTheme.text(getContext(), value, size, color, bold); }
     private LayoutParams full(int margin) { LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT); params.topMargin = dp(margin); return params; }
-    private GradientDrawable shape(int fill, int border, int stroke) { GradientDrawable drawable = new GradientDrawable(); drawable.setColor(fill); drawable.setStroke(dp(stroke), border); drawable.setCornerRadius(dp(6)); return drawable; }
+    private GradientDrawable shape(int fill, int border, int stroke) { return IndigoTheme.shape(getContext(), fill, border, stroke); }
     private void noDefaultHighlight(View view) { if (Build.VERSION.SDK_INT >= 26) view.setDefaultFocusHighlightEnabled(false); }
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private int dp(int value) { return IndigoTheme.dp(getContext(), value); }
 }

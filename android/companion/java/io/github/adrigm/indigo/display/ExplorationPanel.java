@@ -49,13 +49,13 @@ public final class ExplorationPanel extends LinearLayout {
         void load(ExplorationState.MapPosition position, Callback callback);
     }
 
-    private static final int BACKGROUND = Color.rgb(17, 23, 34);
-    private static final int SURFACE = Color.rgb(32, 43, 61);
-    private static final int BORDER = Color.rgb(57, 70, 90);
-    private static final int TEXT = Color.rgb(240, 243, 250);
-    private static final int MUTED = Color.rgb(168, 181, 201);
-    private static final int ACCENT = Color.rgb(226, 88, 99);
-    private static final int SELECTED = Color.rgb(51, 68, 91);
+    private static final int BACKGROUND = IndigoTheme.BACKGROUND;
+    private static final int SURFACE = IndigoTheme.SURFACE;
+    private static final int BORDER = IndigoTheme.BORDER;
+    private static final int TEXT = IndigoTheme.TEXT;
+    private static final int MUTED = IndigoTheme.MUTED;
+    private static final int ACCENT = IndigoTheme.RED;
+    private static final int SELECTED = IndigoTheme.SELECTED;
     private static final String[] SECTIONS = {"team", "map", "bag", "battle"};
     private static final int ITEMS = 0, FILTERS = 1, DETAILS = 2, PAGES = 3;
 
@@ -746,9 +746,9 @@ public final class ExplorationPanel extends LinearLayout {
     private String fallback(String value,String other) { return clean(value)==null?other:value; }
     private LinearLayout row() { LinearLayout view=new LinearLayout(getContext()); view.setOrientation(HORIZONTAL); return view; }
     private LinearLayout column() { LinearLayout view=new LinearLayout(getContext()); view.setOrientation(VERTICAL); return view; }
-    private TextView text(String value,int sp,int color,boolean bold) { TextView view=new TextView(getContext()); view.setText(value); view.setTextSize(sp); view.setTextColor(color); view.setIncludeFontPadding(false); if(bold)view.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD)); return view; }
+    private TextView text(String value,int sp,int color,boolean bold) { return IndigoTheme.text(getContext(),value,sp,color,bold); }
     private LayoutParams full(int margin) { LayoutParams params=new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT); params.topMargin=dp(margin); return params; }
-    private GradientDrawable shape(int fill,int border,int stroke) { GradientDrawable drawable=new GradientDrawable(); drawable.setColor(fill); drawable.setCornerRadius(dp(6)); drawable.setStroke(dp(stroke),border); return drawable; }
+    private GradientDrawable shape(int fill,int border,int stroke) { return IndigoTheme.shape(getContext(),fill,border,stroke); }
     private Button button(String label, boolean primary) {
         Button view = new Button(getContext());
         view.setText(label);
@@ -765,9 +765,9 @@ public final class ExplorationPanel extends LinearLayout {
         view.setFocusable(false);
         noDefaultHighlight(view);
         StateListDrawable background = new StateListDrawable();
-        background.addState(disabled, shape(Color.rgb(41, 51, 67), BORDER, 1));
+        background.addState(disabled, shape(IndigoTheme.DISABLED, BORDER, 1));
         background.addState(new int[]{android.R.attr.state_pressed},
-                shape(primary ? Color.rgb(242, 118, 123) : SELECTED, TEXT, 2));
+                shape(primary ? IndigoTheme.RED_PRESSED : SELECTED, TEXT, 2));
         background.addState(new int[]{android.R.attr.state_activated},
                 shape(primary ? ACCENT : SELECTED, TEXT, 2));
         background.addState(new int[]{android.R.attr.state_selected},
@@ -777,7 +777,7 @@ public final class ExplorationPanel extends LinearLayout {
         return view;
     }
     private void noDefaultHighlight(View view) { if(Build.VERSION.SDK_INT>=26)view.setDefaultFocusHighlightEnabled(false); }
-    private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
+    private int dp(int value) { return IndigoTheme.dp(getContext(),value); }
 
     private static final class PocketChoice {
         final int id; final String name;
