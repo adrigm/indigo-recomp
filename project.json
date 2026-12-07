@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "status": "planned-not-implemented",
+  "name": "Indigo Android",
+  "application": {
+    "id": "io.github.adrigm.indigo",
+    "versionName": "0.1.0-dev",
+    "versionCode": 1,
+    "targetAbis": ["arm64-v8a"]
+  },
+  "build": {
+    "provider": "local",
+    "githubActionsEnabled": false,
+    "pullRequestChecks": "local",
+    "publishPrebuiltArtifacts": true
+  },
+  "game": {
+    "source": "user-local-import",
+    "includeInPublicApk": false,
+    "downloadGameContent": false,
+    "originalUpdater": "excluded-from-port"
+  },
+  "integrations": {
+    "discord": "excluded-from-port"
+  },
+  "updates": {
+    "implementation": "not-implemented",
+    "enabled": false,
+    "provider": "github-releases",
+    "repository": "adrigm/indigo-recomp",
+    "releasesUrl": "https://github.com/adrigm/indigo-recomp/releases",
+    "apiUrl": "https://api.github.com/repos/adrigm/indigo-recomp/releases",
+    "channel": "stable",
+    "allowPrerelease": false,
+    "checkMode": "manual",
+    "downloadMode": "user-confirmed",
+    "installMode": "android-package-installer",
+    "silentInstall": false,
+    "metadataAsset": "indigo-update.json",
+    "checksumAlgorithm": "SHA-256",
+    "requireSameApplicationId": true,
+    "requireSameSigningCertificate": true,
+    "requireHigherVersionCode": true,
+    "signingCertificateSha256": null
+  }
+}

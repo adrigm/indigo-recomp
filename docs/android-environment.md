@@ -23,7 +23,7 @@ ADB y Java no estaban en `PATH`; tampoco estaban definidas `ANDROID_HOME`, `ANDR
 
 La cadena de compilación aún debe prepararse conforme a los requisitos de la revisión elegida de mkxp-z Android. El candidato incluye Gradle Wrapper y declara JDK 21, NDK r25c y SDK 37; véase [evaluación del runtime](runtime-evaluation.md). Falta preparar esas herramientas y el entorno Linux de dependencias nativas. CMake se utiliza en esa cadena de dependencias; no es necesariamente una instalación adicional del SDK de Windows.
 
-No se instalaron dependencias durante esta entrega de planificación. M1 podrá preparar la cadena con Linux/CI, o instalar WSL/Docker si se elige compilación local; cualquier paso que requiera intervención del usuario se identificará entonces.
+No se instalaron dependencias durante esta entrega de planificación. Por preferencia del usuario, M1 preparará la cadena en este PC con WSL2 o Docker Linux local; no se usarán compilaciones de GitHub Actions. Cualquier paso de instalación que requiera intervención del usuario se identificará entonces.
 
 ## Dispositivo comprobado
 

@@ -6,6 +6,10 @@ Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el jue
 
 La propuesta es compilar mkxp-z como motor nativo Android y conservar la lógica Ruby del juego. Una interfaz Android consumirá el estado de Pokémon Essentials mediante un puente controlado. La compatibilidad del juego completo sigue pendiente de pruebas.
 
+Añil será una base fija: el port retirará su actualizador original y la integración con Discord. Solo se actualizarán nuestra app, sus adaptadores y mejoras mediante [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases), conservando el juego importado y las partidas. La [política de actualizaciones](docs/UPDATES.md) y [project.json](project.json) preparan esa ruta; el actualizador Android aún no está implementado.
+
+**Las compilaciones y validaciones de PR se harán en este PC.** GitHub Actions está desactivado en la configuración del repositorio y no hay workflows: GitHub alojará código, PR y releases con APK compiladas localmente. Véase [compilación local](docs/LOCAL-BUILDS.md).
+
 ## Plan
 
 1. Preparar una compilación ARM64 reproducible del runtime y registrar sus dependencias.
@@ -16,7 +20,7 @@ La propuesta es compilar mkxp-z como motor nativo Android y conservar la lógica
 6. Llevar las decisiones del combate a la pantalla inferior.
 7. Validar sesiones largas, guardados y actualizaciones; publicar una APK sin archivos del juego.
 
-El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios de aceptación. La [arquitectura](docs/ARCHITECTURE.md) describe la separación entre motor y panel.
+El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios de aceptación. Las siete fases tienen seguimiento en [GitHub Issues](https://github.com/adrigm/indigo-recomp/issues). La [arquitectura](docs/ARCHITECTURE.md) describe la separación entre motor y panel.
 
 ## Evidencia y pruebas
 
@@ -27,6 +31,8 @@ El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios
 | [Evaluación del runtime](docs/runtime-evaluation.md) | Commit candidato, build, JNI y riesgos |
 | [Plan de pruebas](docs/TEST-PLAN.md) | Cómo se verificará cada entrega |
 | [Protocolo del panel](docs/bridge-protocol.md) | Contrato propuesto entre Ruby y Android |
+| [Actualizaciones propias](docs/UPDATES.md) | Versionado, firma, releases y conservación de datos |
+| [Compilación local](docs/LOCAL-BUILDS.md) | Preparación del PC, validación de PR y publicación sin Actions |
 
 ## Referencias
 

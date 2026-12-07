@@ -8,6 +8,10 @@ Se compilará el motor C/C++ mkxp-z para Android ARM64. El juego seguirá ejecut
 
 El runtime propuesto por el usuario es el primer candidato. Se mantiene aislado y fijado por commit hasta superar una compilación limpia y el arranque de Añil. Una reescritura completa del juego en otro motor queda fuera de esta primera ruta.
 
+Decisión de producto: la distribución de Añil es una base fija y no se buscarán ni descargarán actualizaciones del juego original. Se retirarán su actualizador y Discord del perfil del port. El canal propio actualizará únicamente la aplicación, los adaptadores y las mejoras, preservando recursos importados y partidas; ver [actualizaciones propias](UPDATES.md).
+
+Restricción de infraestructura: las compilaciones y validaciones de PR se ejecutarán en este PC. No se crearán workflows de GitHub Actions por defecto. Los artefactos de las releases se compilarán localmente y se subirán a GitHub; ver [compilación local](LOCAL-BUILDS.md).
+
 ## Reparto de funciones
 
 | Contexto | Pantalla superior | Pantalla inferior |
@@ -25,9 +29,11 @@ Entregables: repositorio público, plan, inventario del juego, evaluación del r
 
 Salida: estructura pública revisada y siguiente experimento definido. Las auditorías no equivalen a compatibilidad demostrada.
 
+Entregado en esta primera etapa: repositorio público, auditorías estáticas, inspección ADB de la Thor y herramientas iniciales comprobadas. Las fases M1–M7 están registradas en [GitHub Issues](https://github.com/adrigm/indigo-recomp/issues). No hay APK compilada del proyecto todavía.
+
 ## M1 — Runtime ARM64 reproducible
 
-Depende de M0. Preparar SDK/NDK/JDK y entorno de dependencias nativas según el commit candidato. Verificar que todas las versiones declaradas se pueden resolver. Usar Docker con backend Linux, WSL/Linux o CI Linux según lo que esté disponible; Android Studio por sí solo no cubre toda la cadena de compilación del upstream.
+Depende de M0. Preparar en este PC SDK/NDK/JDK y entorno de dependencias nativas según el commit candidato. Verificar que todas las versiones declaradas se pueden resolver. Usar Docker con backend Linux o WSL2 local; Android Studio por sí solo no cubre toda la cadena de compilación del upstream. No se usará CI alojado para compilar.
 
 Entregables: instrucciones exactas, versiones fijadas, APK de diagnóstico compilada desde fuente, logs depurados y primer arranque del motor con contenido de prueba propio. Fijar también los SHA/hashes de dependencias transitivas, incluida la rama de Ruby descargada por upstream. Asignar identificador de aplicación y firma propios antes de distribuir builds del proyecto.
 
@@ -37,7 +43,7 @@ Criterio de aceptación: un checkout limpio produce una APK ARM64 instalable en 
 
 Depende de M1. Crear copia de trabajo privada del juego. Determinar qué scripts carga realmente el runtime, el orden de plugins y cómo aplicar un adaptador propio sin modificar la instalación original. Resolver APIs Windows, rutas, fuentes y diferencias de mkxp-z mediante cambios mínimos y medidos.
 
-Entregables: importación local mediante selector de archivos de Android a almacenamiento de la app; perfil de compatibilidad; controles físicos configurables; copia e importación/exportación de partidas. Desactivar el actualizador Windows y Discord del perfil Android. Medir espacio libre y dar errores recuperables durante la importación. No activar los ocho parches AAI que no forman parte del bundle actual.
+Entregables: importación local mediante selector de archivos de Android a almacenamiento de la app; perfil de compatibilidad; controles físicos configurables; copia e importación/exportación de partidas. Retirar del perfil Android el actualizador original (comprobación, mensajes, descargas y ejecución) y Discord (carga de librería y callbacks), sin modificar la copia de origen. Medir espacio libre y dar errores recuperables durante la importación. No activar los ocho parches AAI que no forman parte del bundle actual.
 
 Criterio de aceptación: título, nueva partida, exploración, combate, menú, audio, guardado y reanudación tras cerrar la app. Abrir únicamente copias de partidas de PC hasta comprobar la compatibilidad en ambos sentidos. Registrar qué zonas se han probado.
 
@@ -75,9 +81,9 @@ Criterio de aceptación: combates salvajes, entrenadores y dobles, cambios forza
 
 ## M7 — Beta y distribución
 
-Depende de M2–M6. Pruebas prolongadas, rendimiento térmico, consumo, ciclo de vida, migraciones y actualización de APK conservando datos. Añadir una compilación CI de Android solo cuando la ruta local esté reproducida; inicialmente construir únicamente ARM64.
+Depende de M2–M6. Pruebas prolongadas, rendimiento térmico, consumo, ciclo de vida, migraciones y actualización de APK conservando datos. Automatizar las comprobaciones con scripts locales reproducibles para PR y releases; inicialmente construir únicamente ARM64. Adjuntar evidencia depurada de las validaciones locales, sin ejecutar GitHub Actions.
 
-Entregables: APK sin archivos originales del juego, código fuente correspondiente, instrucciones de importación, avisos de licencia, informe de compatibilidad y mecanismo de recuperación de partidas. La clave de firma permanece privada y estable.
+Entregables: APK sin archivos originales del juego, código fuente correspondiente, instrucciones de importación, avisos de licencia, informe de compatibilidad y mecanismo de recuperación de partidas. Preparar GitHub Releases con versión, `versionCode`, checksum y notas de cambios; la instalación seguirá el flujo de Android. La clave de firma permanece privada y estable. El canal propio nunca descargará recursos ni versiones del juego original.
 
 Criterio de aceptación: completar la matriz del [plan de pruebas](TEST-PLAN.md), identificar límites conocidos y verificar instalación limpia y actualización. No afirmar que todo el juego funciona basándose en el arranque o en una única sesión.
 

@@ -42,6 +42,12 @@ Los adaptadores se cargarán desde un mecanismo de preload/patch validado para l
 
 El panel obtendrá imágenes, nombres y reglas de la copia importada. Los prototipos públicos usarán contenido propio o ficticio. Ningún snapshot incluirá rutas personales ni objetos Ruby serializados completos.
 
+## Actualizaciones propias
+
+La copia de Añil es una entrada fija. El perfil Android retirará su actualizador y Discord antes del arranque; no se incluirán sus ejecutables, librerías ni callbacks activos. La instalación original privada permanecerá intacta.
+
+El port tendrá identidad, versión y canal de releases propios definidos inicialmente en [project.json](../project.json). Las actualizaciones de APK y adaptadores se distribuirán juntas, con la misma identidad y firma y un `versionCode` creciente. El juego importado y las partidas se conservarán fuera de los archivos reemplazados por la actualización. La [política de actualizaciones](UPDATES.md) define los pasos; todavía no hay cliente Android ni publicación de APK implementados.
+
 ## Recuperación y rendimiento
 
 Cada carga de partida o reinicio crea una nueva sesión del puente y cancela las solicitudes pendientes. Si el adaptador falla, el motor debe conservar sus menús originales y permitir desactivar el panel. Las funciones de consulta se incorporarán antes que las mutaciones.
