@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "profile": "fixed-local-copy-no-desktop-integrations-v1",
+  "bundles": {
+    "Data/Scripts.rxdata": {
+      "sha256": "e276de98e8ac8e8577968cd4b9c981cfb74e93c4dd598446cfcc219977f50831",
+      "entries": 450,
+      "scripts": 356
+    },
+    "Data/PluginScripts.rxdata": {
+      "sha256": "aa1a2afd4003063b7c650c840b15d20dc9eee0cc95ba66ab0041395e739a3c5e",
+      "entries": 52,
+      "scripts": 320
+    }
+  },
+  "excludedPlugins": [
+    "Discord Rich Presence API",
+    "Pokemon Essentials Game Updater"
+  ]
+}

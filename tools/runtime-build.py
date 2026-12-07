@@ -261,7 +261,71 @@ def desired_patches(runtime: Path):
     changes[name] = text
     changes["app/src/main/res/values/indigo-diagnostic.xml"] = (
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
+        '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n'
+        '    <string name="indigo_controller">Botones del mando</string>\n'
+        '    <string name="indigo_pad_a">A confirma · B vuelve</string>\n'
+        '    <string name="indigo_pad_b">B confirma · A vuelve</string>\n'
+        '    <string name="indigo_unprepared">Prepara la copia de Añil en el PC e importa la carpeta o ZIP preparado.</string>\n'
+        '    <string name="indigo_no_space">No hay espacio suficiente para importar esta carpeta.</string>\n'
+        '</resources>\n')
+
+    # SDL translates controller buttons to its joystick events. The legacy
+    # interception sent their Android codes through SDL's keyboard path.
+    name = "app/src/main/java/com/hatkid/mkxpz/MainActivity.java"
+    text = replace_once(base(name),
+        "    private boolean mGamepadWanted = true;",
+        "    private boolean mGamepadWanted = true;\n    private boolean mSwapControllerButtons;")
+    text = replace_once(text, "        prepareLaunch(getIntent());",
+        '        mSwapControllerButtons = Prefs.get(this).getBoolean("indigo_swap_ab", false);\n'
+        "        prepareLaunch(getIntent());")
+    text = replace_once(text,
+        "        if (mGamepad.processGamepadEvent(evt))\n            return true;\n\n        return super.dispatchKeyEvent(evt);",
+        """        if (mSwapControllerButtons && (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B)) {
+            int mapped = code == KeyEvent.KEYCODE_BUTTON_A ? KeyEvent.KEYCODE_BUTTON_B : KeyEvent.KEYCODE_BUTTON_A;
+            evt = new KeyEvent(evt.getDownTime(), evt.getEventTime(), evt.getAction(), mapped,
+                evt.getRepeatCount(), evt.getMetaState(), evt.getDeviceId(), evt.getScanCode(),
+                evt.getFlags(), evt.getSource());
+        }
+        return super.dispatchKeyEvent(evt);""")
+    changes[name] = text
+
+    name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
+    text = replace_once(base(name), "Ui.toolbarTitle(this, getString(R.string.app_name))",
+        "Ui.toolbarTitle(this, getString(R.string.indigo_diagnostic_name))")
+    text = replace_once(text, "mPermissionCard.setVisibility(access ? View.GONE : View.VISIBLE);",
+        "mPermissionCard.setVisibility(View.GONE);")
+    text = replace_once(text, "    private void launch(GameInfo g)\n    {",
+        """    private void launch(GameInfo g)
+    {
+        if (new File(g.dir, "pu_config").isFile() && new File(g.dir, "poke_updater").isDirectory()) {
+            Ui.error(this, getString(R.string.indigo_unprepared));
+            return;
+        }""")
+    text = replace_once(text,
+        '        mDrawer.addItem(R.drawable.ic_zip_import, getString(R.string.import_zip), this::pickZip);',
+        '''        mDrawer.addItem(R.drawable.ic_zip_import, getString(R.string.import_zip), this::pickZip);
+        mDrawer.addItem(R.drawable.ic_gamepad, getString(R.string.indigo_controller), () -> {
+            boolean swapped = Prefs.get(this).getBoolean("indigo_swap_ab", false);
+            Ui.dialog(this).setTitle(R.string.indigo_controller).setSingleChoiceItems(
+                new String[] {getString(R.string.indigo_pad_a), getString(R.string.indigo_pad_b)}, swapped ? 1 : 0,
+                (dialog, choice) -> {
+                    Prefs.get(this).edit().putBoolean("indigo_swap_ab", choice == 1).apply();
+                    dialog.dismiss();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+        });''')
+    text = replace_once(text,
+        '        runImport(getString(R.string.importing, src.getName()), dest, (ops) -> {\n'
+        '            List<FsEntry> top = src.list();\n            ops.measure(top);',
+        """        runImport(getString(R.string.importing, src.getName()), dest, (ops) -> {
+            List<FsEntry> top = src.list();
+            ops.measure(top);
+            if (ops.totalBytes() > dest.getUsableSpace())
+                throw new java.io.IOException(getString(R.string.indigo_no_space));""")
+    changes[name] = text
+
+    name = "app/src/main/java/com/hatkid/mkxpz/fs/FileOps.java"
+    changes[name] = replace_once(base(name), "    public boolean isCancelled()",
+        "    public long totalBytes() { return bytesTotal; }\n\n    public boolean isCancelled()")
     return changes
 
 
@@ -278,7 +342,12 @@ def apply_patches(runtime: Path, *, check_only=False, allow_unpatched=False):
         original_result = subprocess.run(["git", "show", f"HEAD:{name}"], cwd=runtime,
                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         original = original_result.stdout.decode("utf-8").replace("\r\n", "\n") if original_result.returncode == 0 else None
-        if current != original:
+        # M1 generated this resource in the private checkout. Permit upgrading
+        # that exact version while preserving any user edits.
+        m1_resources = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+                        '    <string name="indigo_diagnostic_name">Indigo Diagnostics</string>\n</resources>\n')
+        known_resource_upgrade = name.endswith("/indigo-diagnostic.xml") and current == m1_resources
+        if current != original and not known_resource_upgrade:
             fail(f"Runtime patch file has unexpected edits: {path}; preserving it.")
         if check_only:
             if not allow_unpatched:

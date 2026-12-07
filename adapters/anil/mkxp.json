@@ -1,0 +1,12 @@
+{
+  "rgssVersion": 1,
+  "defScreenW": 512,
+  "defScreenH": 384,
+  "fixedAspectRatio": true,
+  "pathCache": true,
+  "useScriptNames": true,
+  "enableSettings": true,
+  "enableReset": false,
+  "midiSoundFont": "soundfont.sf2",
+  "preloadScript": ["indigo-android.rb"]
+}
