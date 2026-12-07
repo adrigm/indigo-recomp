@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Read-only native party view. Selection and scrolling never change game state. */
+/** Read-only native party view with six fixed roster slots. */
 public final class PartyPanel extends LinearLayout {
     /** Async loaders must check relativePath.equals(target.getTag()) before applying a result. */
     public interface IconLoader { void load(String relativePath, ImageView target); }
@@ -47,7 +47,7 @@ public final class PartyPanel extends LinearLayout {
     private final TextView subtitle;
     private final Button focusButton;
     private final LinearLayout body;
-    private final ScrollView rosterScroll;
+    private final LinearLayout roster;
     private final ScrollView detailScroll;
     private final LinearLayout detailCard;
     private final TextView emptyState;
@@ -108,20 +108,16 @@ public final class PartyPanel extends LinearLayout {
 
         body = row(context);
         LayoutParams bodyParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-        bodyParams.topMargin = dp(12);
+        bodyParams.topMargin = dp(8);
         addView(body, bodyParams);
-        rosterScroll = new ScrollView(context);
-        rosterScroll.setFillViewport(false);
-        rosterScroll.setVerticalScrollBarEnabled(false);
-        rosterScroll.setFocusable(false);
-        LinearLayout roster = column(context);
-        rosterScroll.addView(roster, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        body.addView(rosterScroll, new LayoutParams(dp(166), LayoutParams.MATCH_PARENT));
+        roster = column(context);
+        roster.setFocusable(false);
+        body.addView(roster, new LayoutParams(dp(166), LayoutParams.MATCH_PARENT));
         for (int index = 0; index < slots.length; index++) {
             final int slotIndex = index;
             slots[index] = new Slot(context, index);
-            LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            if (index > 0) params.topMargin = dp(6);
+            LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+            if (index > 0) params.topMargin = dp(4);
             roster.addView(slots[index], params);
             slots[index].setOnClickListener(v -> select(slotIndex, true));
         }
@@ -286,14 +282,17 @@ public final class PartyPanel extends LinearLayout {
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
-        LayoutParams params = (LayoutParams) rosterScroll.getLayoutParams();
+        LayoutParams params = (LayoutParams) roster.getLayoutParams();
         int wanted = Math.max(dp(112), Math.min(dp(166), Math.round((width - getPaddingLeft() - getPaddingRight()) * 0.34f)));
-        if (params.width != wanted) { params.width = wanted; rosterScroll.setLayoutParams(params); }
+        if (params.width != wanted) {
+            params.width = wanted;
+            roster.setLayoutParams(params);
+        }
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        // The fallback Dialog uses WRAP_CONTENT. Give weighted scroll panes a
-        // bounded viewport instead of measuring their zero-height weights away.
+        // The fallback Dialog uses WRAP_CONTENT. Bound the height available
+        // to the six slots and the detail pane.
         if (embedded && MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
             int height = Math.min(dp(420), Math.max(dp(220), getResources().getDisplayMetrics().heightPixels - dp(48)));
             if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) height = Math.min(height, MeasureSpec.getSize(heightSpec));
@@ -358,8 +357,11 @@ public final class PartyPanel extends LinearLayout {
     }
 
     private void selectAdjacent(int direction) {
-        for (int index = selected + direction; index >= 0 && index < 6; index += direction) {
-            if (member(index) != null) { select(index, false); slots[index].requestRectangleOnScreen(new android.graphics.Rect(0,0,slots[index].getWidth(),slots[index].getHeight()), false); return; }
+        for (int index = selected + direction; index >= 0 && index < slots.length; index += direction) {
+            if (member(index) != null) {
+                select(index, false);
+                return;
+            }
         }
     }
 
@@ -412,7 +414,12 @@ public final class PartyPanel extends LinearLayout {
     private final class Slot extends LinearLayout {
         final Icon icon; final TextView name; final TextView stats; final HealthBar bar;
         Slot(Context context,int index) {
-            super(context); setOrientation(HORIZONTAL); setGravity(Gravity.CENTER_VERTICAL); setMinimumHeight(dp(54)); setPadding(dp(7),dp(7),dp(7),dp(7)); setFocusable(false); noDefaultHighlight(this);
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(dp(7), dp(6), dp(7), dp(6));
+            setFocusable(false);
+            noDefaultHighlight(this);
             StateListDrawable background=new StateListDrawable();
             background.addState(new int[]{android.R.attr.state_activated},shape(Color.rgb(39,61,74),TEXT,2));
             background.addState(new int[]{android.R.attr.state_selected},shape(Color.rgb(34,57,65),ACCENT,1));
@@ -424,6 +431,24 @@ public final class PartyPanel extends LinearLayout {
             stats=text("Vacío",10,MUTED,false); singleLine(stats); labels.addView(stats,top(3));
             bar=new HealthBar(context); LayoutParams healthParams=new LayoutParams(LayoutParams.MATCH_PARENT,dp(3)); healthParams.topMargin=dp(4); labels.addView(bar,healthParams);
         }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) {
+                int height = MeasureSpec.getSize(heightSpec);
+                int inset = Math.min(dp(6), height / 10);
+                int available = Math.max(0, height - 2 * inset);
+                if (getPaddingTop() != inset) setPadding(dp(7), inset, dp(7), inset);
+                int iconSize = Math.min(dp(34), available);
+                LayoutParams iconParams = (LayoutParams) icon.getLayoutParams();
+                iconParams.width = iconSize;
+                iconParams.height = iconSize;
+                int textHeight = name.getLineHeight() + stats.getLineHeight() + dp(3);
+                stats.setVisibility(available >= textHeight ? VISIBLE : GONE);
+                bar.setVisibility(available >= textHeight + dp(7) ? VISIBLE : GONE);
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
         void bind(TeamSnapshot.Member member) {
             setEnabled(member!=null); setAlpha(member==null?0.48f:1f);
             if(member==null) { name.setText("—"); stats.setText(""); bar.bind(0,0); bindIcon(icon,null,"·"); setContentDescription("Hueco libre"); return; }
