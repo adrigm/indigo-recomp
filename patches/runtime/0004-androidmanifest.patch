@@ -1,5 +1,5 @@
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index 9793baf416c2d89f235d13da6f367d24093b564e..b22bee6a1bd9d7868fe07c1e7a4ebf892bfb256f 100644
+index 9793baf416c2d89f235d13da6f367d24093b564e..01b662707e6a1bf76a289f77983c5db357d44526 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
 @@ -8,10 +8,7 @@
@@ -34,16 +34,44 @@ index 9793baf416c2d89f235d13da6f367d24093b564e..b22bee6a1bd9d7868fe07c1e7a4ebf89
          android:icon="@mipmap/ic_launcher"
          android:banner="@mipmap/ic_banner"
          android:theme="@style/AppTheme"
-@@ -61,7 +56,7 @@
-         <!-- Launcher: game library, SAF import, settings -->
+@@ -58,12 +53,12 @@
+         android:enableOnBackInvokedCallback="true"
+         tools:targetApi="37">
+ 
+-        <!-- Launcher: game library, SAF import, settings -->
++        <!-- Indigo: opens Añil directly, or imports the player's copy first -->
          <activity
-             android:name=".launcher.LauncherActivity"
+-            android:name=".launcher.LauncherActivity"
 -            android:label="@string/app_name"
+-            android:theme="@style/LauncherTheme"
+-            android:launchMode="singleTop"
++            android:name="io.github.adrigm.indigo.app.HomeActivity"
 +            android:label="@string/indigo_diagnostic_name"
-             android:theme="@style/LauncherTheme"
-             android:launchMode="singleTop"
++            android:theme="@android:style/Theme.Material.NoActionBar"
++            android:launchMode="singleTask"
              android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
-@@ -76,7 +71,7 @@
+             android:exported="true">
+             <intent-filter>
+@@ -73,10 +68,26 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name="io.github.adrigm.indigo.app.SettingsActivity"
++            android:label="Ajustes"
++            android:theme="@android:style/Theme.Material.NoActionBar"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
++            android:exported="false" />
++
++        <!-- mkxp-z library, kept under Ajustes > Avanzado -->
++        <activity
++            android:name=".launcher.LauncherActivity"
++            android:label="@string/indigo_diagnostic_name"
++            android:theme="@style/LauncherTheme"
++            android:launchMode="singleTop"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
++            android:exported="false" />
++
          <!-- Game (mkxp-z / SDL). Separate process: it exits the process on quit. -->
          <activity
              android:name=".MainActivity"
@@ -52,7 +80,7 @@ index 9793baf416c2d89f235d13da6f367d24093b564e..b22bee6a1bd9d7868fe07c1e7a4ebf89
              android:process=":game"
              android:alwaysRetainTaskState="true"
              android:launchMode="singleTask"
-@@ -94,6 +89,18 @@
+@@ -94,6 +105,18 @@
              <meta-data android:name="com.samsung.android.multidisplay.keep_process_alive" android:value="true" />
          </activity>
  

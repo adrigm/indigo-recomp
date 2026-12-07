@@ -10,7 +10,7 @@ Indigo Android se distribuye bajo GPL-3.0. El archivo `indigo-*-sources.tar.gz` 
 | FreeType, HarfBuzz y dlg | `SDL2_ttf/external/freetype/docs/FTL.TXT`, `external/harfbuzz/COPYING` y `external/freetype/subprojects/dlg/LICENSE`. Este software se basa en parte en el trabajo de The FreeType Team. |
 | OpenAL Soft | `app/jni/openal/COPYING`, `LICENSE-pffft` y encabezados. Se enlaza como biblioteca compartida. |
 | Pixman, uchardet y OpenSSL | `pixman/COPYING`, `uchardet/COPYING`, `openssl/LICENSE.txt` y avisos por archivo, dentro de `app/jni/`. |
-| Ruby y libiconv | `app/jni/ruby/COPYING`, `app/jni/ruby/BSDL` y `third-party/libiconv-1.18/{COPYING,COPYING.LIB}`. |
+| Ruby y libiconv | `app/jni/ruby/COPYING`, `app/jni/ruby/BSDL` y `third-party/libiconv-1.18/{COPYING,COPYING.LIB}`. La APK incluye además `socket.rb` e `ipaddr.rb` de la biblioteca estándar de Ruby en `assets/indigo-setup/`, que el asistente copia al juego preparado. |
 | SDP de Intuit | MIT. Fuente fijada y comparada con los recursos de `com.intuit.sdp:sdp-android:1.1.0` en `third-party/`, con el aviso en `third-party/notices/intuit-sdp.txt`. |
 | NetSurf libnsgif, LUrlParser y TheoraPlay | Encabezados y avisos en `app/jni/mkxp-z/src/display/libnsgif/`, `app/jni/mkxp-z/src/net/LUrlParser.cpp` y `app/jni/mkxp-z/src/theoraplay/LICENSE.txt`. |
 | Liberation Sans 2.00.1 y SDL GameControllerDB | Fuentes de entrada del motor en `app/jni/mkxp-z/assets/`. Liberation Sans se conserva bajo SIL OFL 1.1, © Google Corporation y Red Hat, Inc. Los textos están en `third-party/notices/`. La carpeta de fuentes del motor conserva también WenQuanYi Micro Hei, una fuente alternativa que la build ARM64 distribuida no compila. |

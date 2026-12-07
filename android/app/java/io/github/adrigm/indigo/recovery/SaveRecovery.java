@@ -50,8 +50,10 @@ public final class SaveRecovery {
     private interface Result<T> { void accept(T value); }
 
     public SaveRecovery(Activity activity, Bundle savedInstanceState) {
-        if (!"com.hatkid.mkxpz.launcher.LauncherActivity".equals(activity.getClass().getName())) {
-            throw new IllegalArgumentException("SaveRecovery is only available from LauncherActivity");
+        String host = activity.getClass().getName();
+        if (!"com.hatkid.mkxpz.launcher.LauncherActivity".equals(host)
+                && !"io.github.adrigm.indigo.app.SettingsActivity".equals(host)) {
+            throw new IllegalArgumentException("SaveRecovery is only available from the launcher or settings");
         }
         this.activity = activity;
         if (savedInstanceState != null) {
@@ -266,7 +268,36 @@ public final class SaveRecovery {
         });
     }
 
+    /**
+     * Completes or rolls back an interrupted save import before the game opens,
+     * as the launcher did on start. Runs on the caller's thread; returns false
+     * when the saves need attention from Copias de partidas.
+     */
+    public static boolean recoverBeforeLaunch(Context context) {
+        try {
+            new SaveStore(context.getFilesDir(), () -> requireGameStopped(context), SaveRecovery::syncDirectory).recover();
+            return true;
+        } catch (Exception failure) {
+            android.util.Log.w("IndigoSaves", "Save recovery before launch failed", failure);
+            return false;
+        }
+    }
+
+    /** True while the game process is running. */
+    public static boolean gameRunning(Context context) {
+        try {
+            requireGameStopped(context);
+            return false;
+        } catch (IOException running) {
+            return true;
+        }
+    }
+
     private void requireGameStopped() throws IOException {
+        requireGameStopped(activity);
+    }
+
+    private static void requireGameStopped(Context activity) throws IOException {
         ActivityManager manager = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
         List<ActivityManager.RunningAppProcessInfo> processes = manager == null ? null : manager.getRunningAppProcesses();
         if (processes == null) throw SaveArchive.problem("No se puede comprobar que el juego esté cerrado. Inténtalo de nuevo desde el lanzador.");

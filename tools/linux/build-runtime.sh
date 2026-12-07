@@ -50,10 +50,12 @@ printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
   cd app/jni
   make ABI=arm64-v8a NPROC="$JOBS"
 )
+python3 "$HELPER" --source-root "$SOURCE_ROOT" stage-setup-assets
 bash ./gradlew ":app:$GRADLE_TASK" --no-daemon --stacktrace --max-workers="$JOBS" \
   -PmkxpAbis=arm64-v8a -PindigoJobs="$JOBS" \
   -PindigoAndroidSources="$SOURCE_ROOT/android/companion/java" \
   -PindigoPartyAssets="$SOURCE_ROOT/android/adapter" \
+  -PindigoSetupAssets="$PREFIX/cache/setup-assets" \
   -PindigoLauncherSources="$SOURCE_ROOT/android/app/java" \
   -PindigoReleaseOverlay="$SOURCE_ROOT/android/app/release" \
   "${PROJECT_CONFIG[@]}"
