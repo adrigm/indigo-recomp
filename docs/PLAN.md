@@ -81,6 +81,8 @@ Criterio de aceptación: todas las acciones pasan por las reglas del motor y se 
 
 ## M6 — Combate táctil en la pantalla inferior
 
+Implementa las decisiones de los selectores de Añil en el panel inferior. Durante el combate la pantalla superior muestra la escena y los mensajes, y la vista inferior oculta las pestañas de exploración. [Registro de M6](M6-STATUS.md).
+
 Depende de M4 y de la validación del combate original en M2; puede desarrollarse en paralelo con partes de M5. Integrar selección de comandos, movimientos y objetivos en los puntos de decisión del juego. No reconstruir sus reglas en Kotlin.
 
 Entregables: comandos y PP actualizados, selección de objetivo cuando corresponda, cambio de Pokémon, objetos y huida, con cancelación y confirmación de estado. Incorporar las mecánicas concretas de los plugins de Añil al inventariarlas.
@@ -99,4 +101,4 @@ Criterio de aceptación: completar la matriz del [plan de pruebas](TEST-PLAN.md)
 
 Ruta crítica: **M0 → M1 → M2 + M3 → M4 → M5 + M6 → M7**. M2 permite jugar a la copia importada, M4 añade el equipo nativo en vivo y M5 amplía el panel a exploración.
 
-M6 incorporará la selección de comandos de combate y validará las mecánicas de Añil. M7 ampliará las pruebas prolongadas, guardados y distribución.
+M6 incorpora los comandos de combate al panel. M7 ampliará las pruebas prolongadas, guardados y distribución.

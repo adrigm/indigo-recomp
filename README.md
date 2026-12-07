@@ -2,9 +2,9 @@
 
 Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el juego en la pantalla superior y un panel táctil nativo de equipo, combate, mapa y bolsa en la inferior.
 
-**Estado a 7 de diciembre de 2026. Añil se ejecuta en la pantalla superior de la AYN Thor. El panel nativo inferior reúne el equipo en vivo, el mapa regional y la bolsa. El lanzador permite intercambiar las pantallas o usar solo una.**
+**Estado a 7 de diciembre de 2026. Añil se ejecuta en la pantalla superior de la AYN Thor. El panel inferior reúne equipo, mapa y bolsa durante la exploración y se dedica a las decisiones del combate durante un encuentro. El lanzador permite intercambiar las pantallas o usar solo una.**
 
-El [registro de M5](docs/M5-STATUS.md) documenta el mapa, la bolsa, el control del panel y las acciones de exploración. El [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia. El [registro de M1](docs/M1-STATUS.md) documenta la compilación, firma y diagnóstico del runtime.
+El [registro de M6](docs/M6-STATUS.md) documenta el combate en dos pantallas. El [registro de M5](docs/M5-STATUS.md) recoge la exploración y el [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia.
 
 El runtime ARM64 compila mkxp-z como motor nativo Android y conserva la lógica Ruby del juego. Las funciones de exploración del panel usan los datos y las reglas de Añil. El botón **Mando** y **Select** cambian el control entre el juego y el panel, que admite cruceta, A, B y L/R.
 
@@ -19,7 +19,7 @@ Añil usa una base fija. La preparación de la copia local retira el actualizado
 3. Probar ambas pantallas de la Thor, el tacto, el foco del mando y la suspensión.
 4. Panel nativo de equipo en vivo y de consulta: implementado en M4.
 5. Mapa, bolsa, control por mando y acciones de exploración validadas por el juego.
-6. Llevar las decisiones del combate a la pantalla inferior.
+6. Decisiones de combate por tacto y mando en la pantalla inferior.
 7. Validar sesiones largas, guardados y actualizaciones; publicar una APK sin archivos del juego.
 
 El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios de aceptación. Las siete fases tienen seguimiento en [GitHub Issues](https://github.com/adrigm/indigo-recomp/issues). La [arquitectura](docs/ARCHITECTURE.md) describe la separación entre motor y panel.
@@ -40,6 +40,7 @@ El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios
 | [Estado de M3](docs/M3-STATUS.md) | Panel de diagnóstico, asignación de pantallas y validación en la Thor |
 | [Estado de M4](docs/M4-STATUS.md) | Equipo nativo en vivo, puente de consulta y pruebas en la Thor |
 | [Estado de M5](docs/M5-STATUS.md) | Mapa, bolsa, mando y acciones de exploración |
+| [Estado de M6](docs/M6-STATUS.md) | Combate en dos pantallas y validación en la Thor |
 
 ## Referencias
 

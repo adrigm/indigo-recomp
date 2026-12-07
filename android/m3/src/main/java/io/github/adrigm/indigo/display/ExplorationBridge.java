@@ -23,14 +23,16 @@ final class ExplorationBridge {
     private static final byte[] EMPTY = {};
     private static final byte[] OK = {'o', 'k'};
     private static boolean panelActive;
+    private static boolean secondaryPanel;
     private static String selection = ":team:0:0";
     private static long commandId;
     private static Request request;
 
     private ExplorationBridge() {}
 
-    static synchronized void setPanelActive(boolean active) {
+    static synchronized void setPanelActive(boolean active, boolean secondary) {
         panelActive = active;
+        secondaryPanel = active && secondary;
         if (!active && request != null && !request.started) {
             finish(request, "cancelled");
         }
@@ -39,12 +41,12 @@ final class ExplorationBridge {
 
     static synchronized void selectSection(String tab, int pocket, int page) {
         if (pocket < 0 || pocket > 64 || page < 0 || page > 999) return;
-        if ("team".equals(tab) || "map".equals(tab) || "bag".equals(tab))
+        if ("team".equals(tab) || "map".equals(tab) || "bag".equals(tab) || "battle".equals(tab))
             selection = ":" + tab + ":" + pocket + ":" + page;
     }
 
     static synchronized String selection() {
-        return selection;
+        return selection + (secondaryPanel ? ":1" : ":0");
     }
 
     static synchronized boolean submit(String action, List<String> arguments, TeamSnapshot snapshot,
@@ -52,9 +54,21 @@ final class ExplorationBridge {
         if (request != null && snapshot != null && !snapshot.sessionId.equals(request.session))
             finish(request, "cancelled");
         if (!panelActive || !TeamFeed.enabled() || request != null || snapshot == null
-                || snapshot != TeamFeed.latest() || !snapshot.explorationReady
-                || !validArguments(action, arguments) || !TOKEN.matcher(snapshot.sessionId).matches())
+                || snapshot != TeamFeed.latest() || !validArguments(action, arguments)
+                || !TOKEN.matcher(snapshot.sessionId).matches())
             return false;
+        if (action.startsWith("battle_")) {
+            BattleState battle = snapshot.battle;
+            if (battle == null || battle.decisionId == null) return false;
+            if ("battle_cancel".equals(action)) {
+                if (!battle.canCancel) return false;
+            } else {
+                BattleState.Option option = battle.option(arguments.get(4));
+                if (option == null || !option.enabled) return false;
+            }
+        } else if (!snapshot.explorationReady || !snapshot.capabilities.contains(action)) {
+            return false;
+        }
         long id = ++commandId;
         String header = id + "|" + snapshot.sessionId + "|" + snapshot.revision + "|" + action;
         String wire = arguments.isEmpty() ? header : header + "|" + String.join("|", arguments);
@@ -74,6 +88,12 @@ final class ExplorationBridge {
                 break;
             case "use_item":
                 if (arguments.isEmpty() || arguments.size() > 2) return false;
+                break;
+            case "battle_choose":
+                if (arguments.size() != 5) return false;
+                break;
+            case "battle_cancel":
+                if (arguments.size() != 4) return false;
                 break;
             default:
                 return false;

@@ -1,6 +1,6 @@
 # Protocolo del panel
 
-La versión 1 usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. M4 introdujo la consulta del equipo. M5 amplía el snapshot con exploración y añade los primeros comandos.
+La versión 1 usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. M4 introdujo la consulta del equipo, M5 añadió exploración y M6 incorporó las decisiones de combate.
 
 ## Estado publicado
 
@@ -25,7 +25,7 @@ Cada miembro incluye identidad de sesión, nombre, especie, nivel, PS actuales y
 
 Cuando se abre **Mapa**, el snapshot añade `map` con zona, región, celda y coordenadas del marcador sobre el PNG original. La ruta de la imagen y las capas dependen del progreso real del juego. `positionSource` indica si la posición procede de los metadatos de la zona o del último mapa visitado con coordenadas. **Bolsa** añade `bag` con bolsillos, una página de hasta 40 objetos, cantidades y descripciones. El bolsillo 0 agrupa todos los objetos y las páginas empiezan en 0.
 
-El adaptador se ejecuta en el hilo Ruby y comprueba cambios cada 200 ms. Consulta el mapa o la bolsa cuando la pestaña correspondiente está abierta y deja de consultar el juego al cerrar el panel. El puente admite hasta 64 KiB, seis miembros, cuatro tipos por miembro y ocho movimientos por miembro. JNI recibe un mensaje y conserva como máximo uno pendiente. Android comprueba la versión y las revisiones en un hilo de análisis y entrega el modelo inmutable a la interfaz.
+El adaptador se ejecuta en el hilo Ruby y comprueba cambios cada 200 ms en exploración y 100 ms en combate. Consulta el mapa o la bolsa cuando la pestaña correspondiente está abierta y deja de consultar el juego al cerrar el panel. El puente admite hasta 64 KiB, seis miembros, cuatro tipos por miembro y ocho movimientos por miembro. JNI recibe un mensaje y conserva como máximo uno pendiente. Android comprueba la versión y las revisiones en un hilo de análisis y entrega el modelo inmutable a la interfaz.
 
 ## Comandos de exploración
 
@@ -40,9 +40,11 @@ El estado `explorationReady` y las capacidades del snapshot habilitan los contro
 
 Ruby recibe la petición durante el muestreo y la ejecuta desde la actualización exterior de `Scene_Map`. Revalida sesión, revisión, contexto y estado antes de aceptar. La primera respuesta `id|started` confirma que empieza el flujo y devuelve el mando al juego. La respuesta terminal `id|resultado` informa del éxito, la salida de un menú, la falta de efecto o el rechazo. El siguiente snapshot refleja el nuevo estado. Cerrar el panel invalida las peticiones que seguían en cola.
 
-## Comandos para M6
+## Comandos de combate
 
-Las decisiones de combate necesitarán un identificador de batalla, turno, fase y participante. El motor deberá comprobar estos datos y consumir cada solicitud una sola vez.
+Durante un combate, `battle` describe la decisión que admite el menú original. Incluye `battleId`, `decisionId`, `phase`, `turn`, `actorIndex`, nombre del Pokémon, indicación de cancelación y opciones con identificador opaco, etiqueta, detalle y disponibilidad. `cursorToken` señala la opción seleccionada en el juego. Durante el combate, el panel mantiene la vista de combate y no solicita datos de exploración.
+
+`battle_choose` envía los identificadores de batalla y decisión, el turno, el participante y el identificador de la opción. `battle_cancel` envía el mismo contexto sin opción. Ambas usan la sesión, revisión y confirmación de inicio del puente. Ruby comprueba que la decisión sigue abierta y que la opción sigue disponible antes de entregar una sola pulsación al selector que está ejecutando el juego. La siguiente decisión o una animación invalidan los identificadores anteriores.
 
 ## Primeras capacidades
 

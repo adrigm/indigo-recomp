@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Isolated regression test for the exploration command gate.
+# Isolated regression test for the exploration and battle command gate.
 module System
   def self.puts(*)
     raise "unexpected recoverable warning"
@@ -100,4 +100,36 @@ Android.grant = "ok"
 2.times { adapter.drain_command }
 check(Android.responses, ["9|started", "9|ok"])
 check(executor.executed, [["use_item", {"itemId"=>"POTION","memberId"=>nil}, adapter.fixture_player]])
-puts "9 casos de sesión, revisión, fase, posesión, cancelación y ejecución única correctos"
+battle = {
+  "battleId" => "battle-1", "decisionId" => "decision-2", "turn" => 3, "actorIndex" => 0,
+  "canCancel" => false, "options" => [
+    { "token" => "move-1", "enabled" => true },
+    { "token" => "move-2", "enabled" => false }
+  ]
+}
+adapter.instance_variable_set(:@accepted_state, { "battle" => battle })
+enqueue(adapter, "10|fixture|11|battle_choose|battle-1|decision-2|2|0|move-1")
+check(Android.responses, ["10|stale"])
+enqueue(adapter, "11|fixture|11|battle_choose|battle-1|decision-2|3|1|move-1")
+check(Android.responses, ["11|stale"])
+enqueue(adapter, "12|fixture|11|battle_choose|battle-1|decision-2|3|0|move-2")
+check(Android.responses, ["12|stale"])
+enqueue(adapter, "13|fixture|11|battle_cancel|battle-1|decision-2|3|0")
+check(Android.responses, ["13|stale"])
+enqueue(adapter, "14|fixture|11|battle_choose|battle-1|decision-2|3|0|move-1")
+check(adapter.take_battle_choice(battle.merge("decisionId" => "decision-3")), nil)
+check(Android.responses, ["14|stale"])
+enqueue(adapter, "15|fixture|11|battle_choose|battle-1|decision-2|3|0|move-1")
+check(adapter.take_battle_choice(battle), ["15", "move-1"])
+check(adapter.take_battle_choice(battle), nil)
+check(Android.responses, ["15|started"])
+can_cancel = battle.merge("canCancel" => true)
+adapter.instance_variable_set(:@accepted_state, { "battle" => can_cancel })
+enqueue(adapter, "16|fixture|11|battle_cancel|battle-1|decision-2|3|0")
+check(adapter.take_battle_choice(can_cancel), ["16", "cancel"])
+check(Android.responses, ["16|started"])
+enqueue(adapter, "17|fixture|11|battle_choose|battle-1|decision-2|3|0|move-1")
+Android.grant = ""
+check(adapter.take_battle_choice(can_cancel), nil)
+check(Android.responses, ["17|started"])
+puts "17 casos de sesión, revisión, fase, turno, posesión, cancelación y ejecución única correctos"
