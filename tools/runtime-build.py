@@ -289,6 +289,19 @@ def desired_patches(runtime: Path):
         return super.dispatchKeyEvent(evt);""")
     changes[name] = text
 
+    name = "app/src/main/java/org/libsdl/app/SDLSurface.java"
+    text = replace_once(base(name),
+        "        getHolder().addCallback(this);\n\n        setFocusable(true);",
+        """        getHolder().addCallback(this);
+
+        // The game draws the entire surface. Keep input focus without drawing
+        // Android's focus highlight when SDL returns focus after text entry.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            setDefaultFocusHighlightEnabled(false);
+        }
+        setFocusable(true);""")
+    changes[name] = text
+
     name = "app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java"
     text = replace_once(base(name), "Ui.toolbarTitle(this, getString(R.string.app_name))",
         "Ui.toolbarTitle(this, getString(R.string.indigo_diagnostic_name))")
