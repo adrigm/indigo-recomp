@@ -2,9 +2,9 @@
 
 Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el juego en la pantalla superior y un panel táctil nativo de equipo, combate, mapa y bolsa en la inferior.
 
-**Estado: M1 en preparación (7 de diciembre de 2026). WSL instalado; pendiente reiniciar Windows para arrancar Linux. Aún no hay APK compilada.**
+**Estado: M1 completado (7 de diciembre de 2026). Runtime ARM64 compilado localmente, instalado y probado en AYN Thor. Añil todavía no se ha probado.**
 
-El [registro de M1](docs/M1-STATUS.md) distingue instalaciones, herramientas comprobadas y pruebas pendientes. La compilación ARM64 y la instalación en Thor continúan pendientes del arranque del entorno Linux.
+El [registro de M1](docs/M1-STATUS.md) documenta la compilación, firma, diagnóstico gráfico, mando, audio y suspensión/reanudación. La siguiente etapa es arrancar la copia fija de Añil y adaptar sus integraciones de escritorio.
 
 La propuesta es compilar mkxp-z como motor nativo Android y conservar la lógica Ruby del juego. Una interfaz Android consumirá el estado de Pokémon Essentials mediante un puente controlado. La compatibilidad del juego completo sigue pendiente de pruebas.
 
@@ -39,7 +39,7 @@ El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios
 
 ## Referencias
 
-- [mkxp-z-android-reworked](https://github.com/BookerRues9/mkxp-z-android-reworked): candidato para el motor Android; aún no integrado ni compilado aquí. Commit fijado en [runtime.lock.json](runtime.lock.json).
+- [mkxp-z-android-reworked](https://github.com/BookerRues9/mkxp-z-android-reworked): runtime candidato compilado y probado con contenido propio. La compatibilidad con Añil sigue pendiente. Commit fijado en [runtime.lock.json](runtime.lock.json).
 - [PokeDaisy: pantallas y dispositivos](https://pokedaisy.com/docs/devices/): referencia de experiencia de uso, con juego y panel en pantallas distintas. La integración con Añil se diseñará sobre Essentials.
 
 ## Archivos del juego
@@ -55,9 +55,10 @@ En PowerShell 7, desde la raíz del proyecto:
 ```powershell
 pwsh -File tools/inspect-game.ps1 -GamePath './Pokemon Anil v4.14'
 pwsh -File tools/checkout-runtime.ps1
+pwsh -File tools/build-runtime.ps1 -Jobs 12
 ```
 
-La primera orden inventaría la copia local sin ejecutar el juego ni mostrar sus scripts. La segunda descarga el runtime en `.local/upstream/` y lo sitúa en el commit fijado; no compila ni instala nada.
+La primera orden inventaría la copia local sin ejecutar el juego ni mostrar sus scripts. La segunda prepara el checkout de auditoría. La tercera prepara Ubuntu en WSL2 y compila el runtime ARM64 en su sistema de archivos Linux, dejando APK, hashes e informes en `.local/artifacts/`. La instalación y el diagnóstico en el dispositivo son pasos separados; véase [compilación local](docs/LOCAL-BUILDS.md).
 
 ## Licencia
 

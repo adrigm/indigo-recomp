@@ -34,7 +34,7 @@ No se considera validado el combate hasta cubrir las mecánicas especiales prese
 
 ## Registro de esta primera entrega
 
-Este apartado conserva las comprobaciones iniciales. La preparación posterior de WSL y las herramientas de compilación/diagnóstico se registran en [M1-STATUS.md](M1-STATUS.md); aún no hay una prueba de APK del runtime.
+Este apartado conserva las comprobaciones iniciales. La compilación posterior y la prueba real de APK del runtime se registran en [M1-STATUS.md](M1-STATUS.md).
 
 - Se ha realizado inspección estática del juego y del código candidato del runtime.
 - El estado de herramientas y la inspección ADB se registran en [android-environment.md](android-environment.md).
@@ -42,4 +42,4 @@ Este apartado conserva las comprobaciones iniciales. La preparación posterior d
 - `tools/checkout-runtime.ps1` se ejecutó tanto sobre el checkout de auditoría como desde una carpeta de prueba limpia; ambos terminaron en el SHA fijado en `runtime.lock.json`.
 - Se comprobaron sintaxis PowerShell, enlaces Markdown locales y exclusiones Git del juego, `.local/`, configuración Android local y claves de firma.
 - Se validó `project.json`, con build local y actualizador aún deshabilitado. GitHub Actions se desactivó y su API confirmó `enabled: false`.
-- No se ha compilado ni instalado una APK del proyecto. Las pruebas jugables, de tacto/foco y de guardados permanecen pendientes.
+- En M0 no se compiló ni instaló una APK. M1 posterior sí valida un diagnóstico original en Thor; las pruebas jugables de Añil, el reparto entre pantallas y sus guardados permanecen pendientes.
