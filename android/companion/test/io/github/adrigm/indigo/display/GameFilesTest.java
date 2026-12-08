@@ -22,6 +22,7 @@ public final class GameFilesTest {
         touch(root.resolve("Graphics/Pictures/DP Pause Menu/playercardA.png"));
         touch(root.resolve("Data/Scripts.rxdata"));
         touch(root.resolve("Audio/SE/GUI sel cursor.ogg"));
+        touch(root.resolve("Graphics/Plugins/Enhanced Pokemon UI/shiny_leaf.png"));
         Files.createDirectories(root.resolve("Graphics/Items"));
         Files.createSymbolicLink(root.resolve("Graphics/Items/LINK.png"), outside.resolve("secret.png"));
         Files.createSymbolicLink(root.resolve("Graphics/Windowskins"), outside);
@@ -32,6 +33,9 @@ public final class GameFilesTest {
         check(name(files.find(GameFiles.FONTS, "power green", ".ttf", ".otf")), "Power Green.TTF", "font extension without case");
         check(name(files.find(GameFiles.PAUSE_MENU, "PlayercardA", ".png")), "playercardA.png", "pause menu icons");
         check(name(files.find(GameFiles.SE, "GUI sel cursor", ".ogg", ".wav")), "GUI sel cursor.ogg", "menu sound");
+        check(name(files.find(GameFiles.PLUGINS + "/Enhanced Pokemon UI", "Shiny_Leaf", ".png")), "shiny_leaf.png",
+                "a plugin's own pictures");
+        check(files.find(GameFiles.PLUGINS, "shiny_leaf", ".png"), null, "the plugins folder itself");
         check(files.find("Data", "Scripts", ".rxdata"), null, "folders outside the list");
         check(files.find("Graphics/UI/../../Data", "Scripts", ".rxdata"), null, "climbing out of a folder");
         check(files.find("Graphics/UI/Party/Deeper", "panel_rect", ".png"), null, "two levels below UI");
@@ -41,6 +45,8 @@ public final class GameFilesTest {
         check(new GameFiles(null).find(GameFiles.UI, "types", ".png"), null, "no imported copy");
         check(String.join("|", GameFiles.picture("Graphics/Pokemon/Icons shiny/PIKACHU_1.png")),
                 "Graphics/Pokemon/Icons shiny|PIKACHU_1", "a reported icon path");
+        check(String.join("|", GameFiles.picture("Graphics/Pokemon/Front shiny/PIKACHU_female.png")),
+                "Graphics/Pokemon/Front shiny|PIKACHU_female", "a reported summary sprite");
         check(GameFiles.picture("Graphics/Pokemon/Back/PIKACHU.png"), null, "a picture folder outside the list");
         check(GameFiles.picture("Graphics/Pokemon/Icons/../../Data/x.png"), null, "a reported path that climbs");
         check(GameFiles.picture("Graphics/Pokemon/Icons/PIKACHU.gif"), null, "not a PNG");

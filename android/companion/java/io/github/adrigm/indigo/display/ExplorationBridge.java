@@ -42,7 +42,7 @@ final class ExplorationBridge {
     static synchronized void selectSection(String tab, int pocket, int page) {
         if (pocket < 0 || pocket > 64 || page < 0 || page > 999) return;
         if ("home".equals(tab) || "team".equals(tab) || "map".equals(tab) || "bag".equals(tab)
-                || "battle".equals(tab))
+                || "battle".equals(tab) || "summary".equals(tab))
             selection = ":" + tab + ":" + pocket + ":" + page;
     }
 

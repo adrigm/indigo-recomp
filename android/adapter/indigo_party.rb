@@ -190,6 +190,7 @@ module IndigoAndroid
         state["explorationReady"] = ready
         state["map"] = Exploration.map if section == "map" && scene != "battle"
         state["menu"] = PauseMenu.state(player) if section == "home" && scene != "battle" && defined?(PauseMenu)
+        state["summary"] = Menus.summary(pocket) if section == "summary" && scene != "battle" && defined?(Menus)
         if section == "bag" && scene != "battle"
           state["bag"] = Exploration.bag(pocket, page)
           state["bag"]["items"].each do |item|
@@ -430,7 +431,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(home|team|map|bag|battle):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0

@@ -32,6 +32,10 @@ abstract class PixelView extends View implements GameArt.Listener {
     private int fixedScale;
     private int scale = 1;
     private int offsetX, offsetY;
+    /** How far a finger moves, in game pixels, before it drags instead of tapping. */
+    private static final int DRAG_SLOP = 10;
+    private int downX, downY;
+    private boolean moved, dragging;
     protected GameArt art;
 
     PixelView(Context context) {
@@ -90,6 +94,20 @@ abstract class PixelView extends View implements GameArt.Listener {
         return false;
     }
 
+    /**
+     * A finger that went down at (x, y) has moved away: returns true to drag
+     * from there, and then gets {@link #dragMove} and {@link #dragEnd} instead
+     * of a tap.
+     */
+    protected boolean dragStart(int x, int y) {
+        return false;
+    }
+
+    protected void dragMove(int x, int y) {}
+
+    /** The finger lifted at (x, y), or the drag was cancelled when {@code cancelled}. */
+    protected void dragEnd(int x, int y, boolean cancelled) {}
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (art != null) art.addListener(this);
@@ -136,10 +154,36 @@ abstract class PixelView extends View implements GameArt.Listener {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) return isEnabled();
-        if (event.getActionMasked() != MotionEvent.ACTION_UP || frame == null) return super.onTouchEvent(event);
-        int x = (int) ((event.getX() - offsetX) / scale);
-        int y = (int) ((event.getY() - offsetY) / scale);
+        int action = event.getActionMasked();
+        int x = frame == null ? 0 : (int) ((event.getX() - offsetX) / scale);
+        int y = frame == null ? 0 : (int) ((event.getY() - offsetY) / scale);
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = x;
+            downY = y;
+            dragging = false;
+            moved = false;
+            return isEnabled();
+        }
+        if (frame == null) return super.onTouchEvent(event);
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (!moved && Math.abs(x - downX) + Math.abs(y - downY) >= DRAG_SLOP) {
+                moved = true;
+                dragging = dragStart(downX, downY);
+            }
+            if (dragging) dragMove(x, y);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (dragging) dragEnd(x, y, true);
+            dragging = false;
+            return true;
+        }
+        if (action != MotionEvent.ACTION_UP) return super.onTouchEvent(event);
+        if (dragging) {
+            dragging = false;
+            dragEnd(x, y, false);
+            return true;
+        }
         if (x < 0 || y < 0 || x >= frame.getWidth() || y >= frame.getHeight()) return false;
         boolean handled = tap(x, y);
         if (handled) performClick();
