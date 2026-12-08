@@ -3,12 +3,14 @@ package io.github.adrigm.indigo.display;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.Application;
 import android.app.Dialog;
 import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -60,6 +62,12 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private boolean visible;
     /** Whether the game is Android's top resumed activity, the one the controller's keys go to. */
     private boolean topResumed = true;
+    /**
+     * Whether the game's activity is resumed. SDL pauses the game only when
+     * it stops (multi-window), so the renderer still runs for a moment after
+     * HOME; a paused activity left on purpose and is never brought back.
+     */
+    private boolean resumed = true;
     private long reclaimSince;
     private int reclaims;
     private boolean closedByPlayer;
@@ -86,6 +94,23 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
         mapArtwork = partyRoot == null ? null : new MapArtwork(partyRoot);
         gameArt = partyRoot == null ? null : new GameArt(partyRoot);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            game.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityResumed(Activity activity) {
+                    resumed = true;
+                }
+
+                @Override public void onActivityPaused(Activity activity) {
+                    resumed = false;
+                    handler.removeCallbacks(reclaim);
+                }
+
+                @Override public void onActivityCreated(Activity activity, Bundle state) {}
+                @Override public void onActivityStarted(Activity activity) {}
+                @Override public void onActivityStopped(Activity activity) {}
+                @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+                @Override public void onActivityDestroyed(Activity activity) {}
+            });
     }
 
     public void start() {
@@ -415,12 +440,12 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     public void topResumedChanged(boolean top) {
         topResumed = top;
         handler.removeCallbacks(reclaim);
-        if (!top && visible)
+        if (!top && resumed && visible)
             handler.postDelayed(reclaim, RECLAIM_DELAY);
     }
 
     private void reclaimFocus() {
-        if (topResumed || !visible || !renderer.isRunning() || !(dialog instanceof Presentation)
+        if (topResumed || !resumed || !visible || !renderer.isRunning() || !(dialog instanceof Presentation)
                 || !dialog.isShowing() || targetId == Display.INVALID_DISPLAY)
             return;
         long now = SystemClock.uptimeMillis();
