@@ -130,8 +130,69 @@ module IndigoAndroid
         "metMap" => met, "metMethod" => method, "metLevel" => number(read(copy, :obtain_level, 0)),
         "metDate" => date(read(copy, :timeReceived)),
         "hatchMap" => map_name(read(copy, :hatched_map)), "hatchDate" => date(read(copy, :timeEggHatched)),
-        "nature" => egg || nature.nil? ? nil : text(nature.name, 32)
+        "nature" => egg || nature.nil? ? nil : text(nature.name, 32),
+        "characteristic" => egg ? nil : characteristic(copy)
       }
+    end
+
+    # The order the summary screen walks the IVs in for the characteristic.
+    CHARACTERISTIC_ORDER = %i[HP ATTACK DEFENSE SPEED SPECIAL_ATTACK SPECIAL_DEFENSE].freeze
+
+    # The characteristic line under the nature on the summary's notes: the
+    # statistic with the highest IV, walking from personalID % 6 and keeping
+    # the first on a tie, and its phrase for that IV % 5. The phrases are the
+    # summary plugin's own, read once from the game's plugin scripts and
+    # translated as the game translates them; without them there is no line.
+    def self.characteristic(copy)
+      phrases = characteristic_phrases
+      return nil unless phrases
+      ivs = read(copy, :iv, {}) || {}
+      start = number(read(copy, :personalID, 0)) % 6
+      best = CHARACTERISTIC_ORDER[start]
+      6.times do |step|
+        stat = CHARACTERISTIC_ORDER[(start + step) % 6]
+        best = stat if number(ivs[stat]) > number(ivs[best])
+      end
+      line = phrases[best] && phrases[best][number(ivs[best]) % 5]
+      line ? text(line) : nil
+    rescue StandardError
+      nil
+    end
+
+    def self.characteristic_phrases
+      return @characteristic_phrases unless @characteristic_phrases.nil?
+      @characteristic_phrases = false
+      source = summary_plugin_source
+      start = source ? source.index(/characteristics\s*=\s*\{/) : nil
+      return false unless start
+      block = source[start, 6000]
+      table = {}
+      block.scan(/(?::([A-Z_]+)\s*=>|\b([A-Z_]+):)\s*\[(.*?)\]/m) do |symbol, label, list|
+        texts = list.scan(/_INTL\("((?:[^"\\]|\\.)*)"\)/).flatten.map { |phrase| phrase.gsub(/\\(.)/, "\\1") }
+        next unless texts.length == 5
+        table[(symbol || label).to_sym] = texts.map { |phrase| defined?(_INTL) ? _INTL(phrase) : phrase }
+        break if table.length == 6
+      end
+      @characteristic_phrases = CHARACTERISTIC_ORDER.all? { |stat| table[stat] } ? table : false
+    rescue StandardError
+      @characteristic_phrases = false
+    end
+
+    # The summary plugin's script, from the game's compiled plugins.
+    def self.summary_plugin_source
+      return nil unless defined?(load_data) || respond_to?(:load_data, true)
+      plugins = load_data("Data/PluginScripts.rxdata")
+      return nil unless plugins.is_a?(Array)
+      plugins.each do |plugin|
+        next unless plugin.is_a?(Array) && plugin[0].to_s.include?("Summary")
+        Array(plugin[2]).each do |script|
+          code = Zlib::Inflate.inflate(script[1]).force_encoding(Encoding::UTF_8)
+          return code if code.include?("characteristics") && code.include?("drawPageTwo")
+        end
+      end
+      nil
+    rescue StandardError
+      nil
     end
 
     def self.stats(copy)

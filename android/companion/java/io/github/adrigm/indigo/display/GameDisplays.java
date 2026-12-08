@@ -353,6 +353,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                     @Override public void requestPauseMenu(String entry) {
                         runAction("pause_menu", Collections.singletonList(entry));
                     }
+
+                    @Override public void requestFly(int point) {
+                        runAction("fly", Collections.singletonList(Integer.toString(point)));
+                    }
                 });
         panel.setMapLoader(mapArtwork);
         if (gameArt != null && sounds == null) sounds = new MenuSounds(game, gameArt.files());

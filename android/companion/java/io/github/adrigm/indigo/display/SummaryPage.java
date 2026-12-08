@@ -58,6 +58,10 @@ final class SummaryPage extends PixelView {
     private static final String[] STAT_NAMES = {"PS", "Ataque", "Defensa", "At. Esp.", "Def. Esp.", "Velocidad"};
     private static final int[][] STARS = {{412, 72}, {252, 130}, {252, 190}, {458, 130}, {458, 190}, {388, 248}};
     private static final int MOVE_ROW = 64;
+    /** Notas is formatted text: two pixels higher than positioned text, wrapped at 274. */
+    private static final int MEMO_RISE = 2, MEMO_WIDTH = 274;
+    /** The summary's key buttons: rows of 28 (0 use, 1 back, 2 special), "Detalles" on the back one. */
+    private static final int BUTTON_ROW = 28, BUTTON_WIDTH = 154;
 
     private final Listener listener;
     private final List<int[]> pageBoxes = new ArrayList<>();
@@ -256,7 +260,7 @@ final class SummaryPage extends PixelView {
         else if (page == SKILLS) skills(pixels, font, x0, y0, s, false);
         else if (page == ALLSTATS) skills(pixels, font, x0, y0, s, true);
         else moves(pixels, font, x0, y0, s);
-        if (!s.egg && page != INFO) markings(pixels, x0, y0, s);
+        if (!s.egg && page != INFO && !detail) markings(pixels, x0, y0, s);
         strip(pixels, small, width, height, y0, s);
     }
 
@@ -393,6 +397,7 @@ final class SummaryPage extends PixelView {
         }
         label(pixels, font, "Objeto Equipado", x0 + 222, y0 + 254);
         value(pixels, font, s.item == null ? "Ninguno" : s.item, x0 + 222, y0 + 286, Pixels.LEFT);
+        if (s.item != null) details(pixels, font, x0 + 286, y0 + 314);
         if (s.itemId != null) {
             Bitmap icon = image(GameFiles.ITEMS, s.itemId);
             if (icon != null) pixels.image(icon, x0 + 480 - icon.getWidth() / 2, y0 + 280 - icon.getHeight() / 2);
@@ -409,11 +414,13 @@ final class SummaryPage extends PixelView {
         }
     }
 
+    /** Notas: the game writes this page as formatted text, which sits two pixels higher than the rest. */
     private void memo(Pixels pixels, Pixels.Font font, int x0, int y0, SummaryState s) {
-        label(pixels, font, "Encuentro", x0 + 226, y0 + 44);
-        meeting(pixels, font, x0 + 226, y0 + 80, s);
-        label(pixels, font, "Características", x0 + 226, y0 + 234);
-        int y = y0 + 270;
+        int top = y0 - MEMO_RISE;
+        label(pixels, font, "Encuentro", x0 + 226, top + 44);
+        meeting(pixels, font, x0 + 226, top + 80, s);
+        label(pixels, font, "Características", x0 + 226, top + 234);
+        int y = top + 270;
         if (s.hideNature || s.nature == null) {
             value(pixels, font, "--", x0 + 226, y, Pixels.LEFT);
             return;
@@ -423,9 +430,10 @@ final class SummaryPage extends PixelView {
         int left = x0 + 226 + pixels.measure(font, before);
         pixels.textAt(font, s.nature, left, y, Pixels.LEFT, BLUE, BLUE_SHADOW);
         value(pixels, font, ".", left + pixels.measure(font, s.nature), y, Pixels.LEFT);
+        if (s.characteristic != null) value(pixels, font, s.characteristic, x0 + 226, y + 32, Pixels.LEFT);
     }
 
-    /** Where and how the Pokémon was met, three lines from (x, y), as the notes page writes them. */
+    /** Where, how and when the Pokémon was met, from (x, y), wrapped as the notes page writes it. */
     private void meeting(Pixels pixels, Pixels.Font font, int x, int y, SummaryState s) {
         boolean hatched = s.hatchMap != null || s.hatchDate != null;
         String place = hatched ? s.hatchMap : s.metMap;
@@ -437,17 +445,20 @@ final class SummaryPage extends PixelView {
         else if (s.metMethod == 4) how = "Encuentro fatídico a Nv. " + s.metLevel;
         else how = "Encontrado con Nv. " + s.metLevel;
         if (s.egg) how = "Huevo recibido";
-        value(pixels, font, how, x, y + 32, Pixels.LEFT);
         String when = hatched ? s.hatchDate : s.metDate;
-        if (when != null) value(pixels, font, when, x, y + 64, Pixels.LEFT);
+        if (when != null) how += " el " + when + ".";
+        List<String> lines = pixels.wrap(font, how, MEMO_WIDTH, 2);
+        for (int i = 0; i < lines.size(); i++) value(pixels, font, lines.get(i), x, y + 32 * (i + 1), Pixels.LEFT);
     }
 
     private void egg(Pixels pixels, Pixels.Font font, int x0, int y0, SummaryState s) {
-        label(pixels, font, "Encuentro", x0 + 226, y0 + 44);
-        meeting(pixels, font, x0 + 226, y0 + 80, s);
-        label(pixels, font, "\"El Observador de Huevos\"", x0 + 226, y0 + 234);
-        List<String> lines = pixels.wrap(font, "Faltan " + s.eggSteps + " pasos para que el huevo eclosione.", 274, 3);
-        for (int i = 0; i < lines.size(); i++) value(pixels, font, lines.get(i), x0 + 226, y0 + 270 + 32 * i, Pixels.LEFT);
+        int top = y0 - MEMO_RISE;
+        label(pixels, font, "Encuentro", x0 + 226, top + 44);
+        meeting(pixels, font, x0 + 226, top + 80, s);
+        label(pixels, font, "\"El Observador de Huevos\"", x0 + 226, top + 234);
+        List<String> lines = pixels.wrap(font, "Faltan " + s.eggSteps + " pasos para que el huevo eclosione.",
+                MEMO_WIDTH, 3);
+        for (int i = 0; i < lines.size(); i++) value(pixels, font, lines.get(i), x0 + 226, top + 270 + 32 * i, Pixels.LEFT);
     }
 
     /** Estadísticas (the stats and the IV stars) or, with {@code evIv}, EV/IV, with the two hexagons. */
@@ -462,7 +473,7 @@ final class SummaryPage extends PixelView {
             String number = evIv ? s.ev[i] + "/" + s.iv[i] : i == 0 ? s.hp + "/" + s.stats[0] : Integer.toString(s.stats[i]);
             value(pixels, font, number, x0 + at[0], y0 + at[1] + 26, STAT_ALIGN[i]);
         }
-        label(pixels, font, evIv ? "EV/IV" : "Estad.", x0 + 468, y0 + 44, Pixels.CENTER);
+        value(pixels, font, evIv ? "EV/IV" : "Estad.", x0 + 468, y0 + 44, Pixels.CENTER);
         if (evIv) {
             int total = 0;
             for (int value : s.ev) total += value;
@@ -481,6 +492,15 @@ final class SummaryPage extends PixelView {
             }
         label(pixels, font, "Habilidad", x0 + 222, y0 + 280);
         if (s.ability != null) value(pixels, font, s.ability, x0 + 322, y0 + 280, Pixels.LEFT);
+        if (s.ability != null) details(pixels, font, x0 + 286, y0 + 308);
+    }
+
+    /** The "Detalles" button the game draws where a description can be opened. */
+    private void details(Pixels pixels, Pixels.Font font, int x, int y) {
+        Bitmap buttons = image(SUMMARY, "button_desc");
+        if (buttons == null || buttons.getHeight() < 2 * BUTTON_ROW) return;
+        pixels.image(buttons, 0, BUTTON_ROW, Math.min(BUTTON_WIDTH, buttons.getWidth()), BUTTON_ROW, x, y);
+        value(pixels, font, "Detalles", x + 92, y + 4, Pixels.CENTER);
     }
 
     /**
@@ -533,7 +553,7 @@ final class SummaryPage extends PixelView {
             }
             if (i >= s.moves.size()) {
                 value(pixels, font, "-", x0 + 276 + shift, y, Pixels.LEFT);
-                value(pixels, font, "--", x0 + 474 + shift, y + 32, Pixels.RIGHT);
+                value(pixels, font, "--", x0 + 474 + shift, y, Pixels.RIGHT);
                 continue;
             }
             SummaryState.Move m = s.moves.get(i);

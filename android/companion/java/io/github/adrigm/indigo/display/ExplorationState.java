@@ -38,6 +38,8 @@ public final class ExplorationState {
         /** The Town Map's names for the player's square: the place and its point of interest, or null. */
         public final String place;
         public final String details;
+        /** Where the Pokérider can fly from here, or empty. */
+        public final List<FlyPoint> fly;
 
         private MapPosition(JSONObject data) throws JSONException {
             area = string(data, "area", 120, true);
@@ -60,10 +62,29 @@ public final class ExplorationState {
             playerIcon = data.has("playerIcon") ? nullableString(data, "playerIcon", 512) : null;
             place = data.has("place") ? nullableString(data, "place", 128) : null;
             details = data.has("details") ? nullableString(data, "details", 128) : null;
+            List<FlyPoint> points = new ArrayList<>();
+            if (data.has("fly") && !data.isNull("fly")) {
+                JSONArray values = array(data, "fly", 64);
+                for (int i = 0; i < values.length(); i++) points.add(new FlyPoint(object(values.get(i), "fly")));
+            }
+            fly = Collections.unmodifiableList(points);
         }
 
         static MapPosition parse(JSONObject root) throws JSONException {
             return root.isNull("map") ? null : new MapPosition(object(root.get("map"), "map"));
+        }
+    }
+
+    /** A Town Map point the Pokérider can fly to: its index in the region's points, its square and name. */
+    public static final class FlyPoint {
+        public final int id, x, y;
+        public final String name;
+
+        private FlyPoint(JSONObject data) throws JSONException {
+            id = integer(data, "id", 0, 4095);
+            x = integer(data, "x", 0, 4096);
+            y = integer(data, "y", 0, 4096);
+            name = data.isNull("name") ? null : string(data, "name", 128, true);
         }
     }
 

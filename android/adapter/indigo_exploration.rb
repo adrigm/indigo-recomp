@@ -254,8 +254,62 @@ module IndigoAndroid
         "positionSource" => location ? location[3] : "unavailable",
         "outdoors" => !!read(meta, :outdoor_map, false),
         "mapUnlocked" => allowed,
-        "playerIcon" => path ? player_icon : nil
+        "playerIcon" => path ? player_icon : nil,
+        "fly" => path ? fly_points(location[0]) : []
       }
+    end
+
+    # The places the Pokérider can fly to from here, as its fly screen offers
+    # them: Town Map points with a destination, whose switch is on and whose
+    # map the player has visited. Empty when the Pokérider cannot fly now.
+    def self.fly_points(region_id)
+      return [] unless rider_can_fly?
+      points = town_map_points(region_id)
+      result = []
+      points.each_with_index do |point, index|
+        next unless fly_point?(point)
+        result << { "id" => index, "x" => point[0], "y" => point[1],
+                    "name" => translated(:REGION_LOCATION_NAMES, point[2]) }
+        break if result.length >= 64
+      end
+      result
+    rescue StandardError
+      []
+    end
+
+    # Where point +index+ of the region's Town Map takes the player, if the Pokérider can go there now.
+    def self.fly_destination(region_id, index)
+      return nil unless index.is_a?(Integer) && rider_can_fly?
+      point = town_map_points(region_id)[index]
+      fly_point?(point) ? [point[4], point[5], point[6]] : nil
+    rescue StandardError
+      nil
+    end
+
+    def self.town_map_points(region_id)
+      return [] unless region_id.is_a?(Integer) && defined?(GameData::TownMap)
+      region = GameData::TownMap.try_get(region_id)
+      points = read(region, :point, [])
+      points.is_a?(Array) ? points.first(4096) : []
+    end
+
+    def self.fly_point?(point)
+      return false unless point.is_a?(Array) && point[0].is_a?(Integer) && point[1].is_a?(Integer)
+      return false unless point[4].is_a?(Integer) && point[5].is_a?(Integer) && point[6].is_a?(Integer)
+      switch = point[7]
+      if switch
+        on = switch.to_i > 0 && defined?($game_switches) && $game_switches && $game_switches[switch.to_i]
+        return false unless on
+      end
+      visited?(point[4])
+    end
+
+    # Añil's own check for the Pokérider, without its messages.
+    def self.rider_can_fly?
+      return false unless respond_to?(:pb_can_fly_pokerider?, true)
+      !!pb_can_fly_pokerider?(false)
+    rescue StandardError
+      false
     end
 
     # The Town Map's own names for a square, as its screen writes them under the

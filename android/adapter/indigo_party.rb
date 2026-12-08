@@ -218,6 +218,7 @@ module IndigoAndroid
           state["capabilities"] << "reorder_party" if state["party"].length > 1
           state["capabilities"] << "use_item" if state["bag"]
           state["capabilities"] << "pause_menu" if state["menu"]
+          state["capabilities"] << "fly" if state["map"] && !Array(state["map"]["fly"]).empty?
         end
       end
       state["battle"] = BattleAdapter.snapshot if player && scene == "battle" && defined?(BattleAdapter)
@@ -339,6 +340,12 @@ module IndigoAndroid
         finish_command(id, "unavailable")
         return
       end
+      if action == "fly" && !Array(@accepted_state["map"] && @accepted_state["map"]["fly"]).any? { |point|
+        point["id"] == args["point"]
+      }
+        finish_command(id, "unavailable")
+        return
+      end
       if action == "use_item" && !@accepted_state["bag"]["items"].any? { |item|
         item["id"] == args["itemId"] && item["usable"]
       }
@@ -364,6 +371,9 @@ module IndigoAndroid
         { "itemId" => arguments[0], "memberId" => arguments[1] } if arguments.length.between?(1, 2)
       when "pause_menu"
         { "entry" => arguments[0] } if arguments.length == 1
+      when "fly"
+        # The Town Map point to fly to, as the map section lists it.
+        { "point" => arguments[0].to_i } if arguments.length == 1 && arguments[0].match?(/\A[0-9]{1,4}\z/)
       end
     end
 

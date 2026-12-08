@@ -149,15 +149,58 @@ end
 $player = FakePlayer.new([FakePokemon.new, FakePokemon.new.tap { |pokemon| pokemon.egg = true }], "Rojo", 4567,
                          12_345, [true, true, false], :POKEMONTRAINER_Red, FakePokedex.new, true)
 $player.party[0].item = GameData::Item.try_get(:ORANBERRY)
-$PokemonGlobal = Struct.new(:startTime).new(Time.new(2026, 12, 7, 10, 0, 0))
+$PokemonGlobal = Struct.new(:startTime, :visitedMaps).new(Time.new(2026, 12, 7, 10, 0, 0), { 1 => true, 9 => true })
+$game_switches = Array.new(100, false).tap { |switches| switches[50] = true }
+$rider_ready = true
+def pb_can_fly_pokerider?(show_messages)
+  raise "the panel's check shows no messages" if show_messages
+  $rider_ready
+end
+module GameData
+  class TownMap
+    Region = Struct.new(:point)
+    POINTS = [
+      [1, 1, "Pueblo Paleta", "", 1, 5, 6, nil],   # visited: a destination
+      [2, 1, "Ruta 1", "", nil, nil, nil, nil],     # no destination
+      [3, 1, "Ciudad Verde", "", 2, 4, 4, nil],     # never visited
+      [4, 1, "Isla Secreta", "", 9, 1, 1, 51],      # its switch is off
+      [5, 1, "Meseta", "", 9, 3, 3, 50]             # its switch is on
+    ].freeze
+    def self.try_get(id) = id == 0 ? Region.new(POINTS) : nil
+  end
+end
 $stats = Struct.new(:play_time).new(3 * 3600 + 25 * 60 + 9.5)
 $game_variables = Array.new(300, 0).tap { |values| values[234] = 77 }
 class Integer
   def to_s_formatted = to_s.reverse.scan(/\d{1,3}/).join(".").reverse
 end
 
+require "zlib"
+# The compiled plugins, as Essentials stores them: [name, meta, [[path, deflated code]]].
+FAKE_SUMMARY_SCRIPT = <<~RUBY
+  class PokemonSummary_Scene
+    def drawPageTwo
+      characteristics = {
+        :HP => [_INTL("H0"), _INTL("H1"), _INTL("H2"), _INTL("H3"), _INTL("H4")],
+        :ATTACK => [_INTL("A0"), _INTL("A1"), _INTL("A2"), _INTL("A3"), _INTL("A4")],
+        :DEFENSE => [_INTL("D0"), _INTL("D1"), _INTL("D2"), _INTL("D3"), _INTL("D4")],
+        :SPEED => [_INTL("S0"), _INTL("S1"), _INTL("S2"), _INTL("S3"), _INTL("S4")],
+        :SPECIAL_ATTACK => [_INTL("X0"), _INTL("X1"), _INTL("X2"), _INTL("X3"), _INTL("X4")],
+        :SPECIAL_DEFENSE => [_INTL("Y0"), _INTL("Y1"), _INTL("Y2"), _INTL("Y3"), _INTL("Y4")]
+      }
+    end
+  end
+RUBY
+def load_data(path)
+  raise "unexpected #{path}" unless path == "Data/PluginScripts.rxdata"
+  [["Other", {}, [["a.rb", Zlib::Deflate.deflate("x = 1")]]],
+   ["[SV] Summary Screen", {}, [["b.rb", Zlib::Deflate.deflate(FAKE_SUMMARY_SCRIPT)]]]]
+end
+def _INTL(text) = "es:#{text}"
+
 load File.expand_path("../android/adapter/indigo_party.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_menus.rb", __dir__)
+load File.expand_path("../android/adapter/indigo_exploration.rb", __dir__)
 
 $passed = 0
 def check(actual, expected, what)
@@ -180,7 +223,8 @@ check([summary["exp"], summary["nextExp"], summary["expFraction"]], [1200, 12**3
 check([summary["item"], summary["itemId"], summary["itemText"]], ["Baya Aranja", "ORANBERRY", "Restaura 10 PS."],
       "held item")
 check(summary["memo"], { "metMap" => "Ruta 1", "metMethod" => 0, "metLevel" => 5, "metDate" => "01/01/70",
-                         "hatchMap" => nil, "hatchDate" => nil, "nature" => "Firme" }, "trainer memo")
+                         "hatchMap" => nil, "hatchDate" => nil, "nature" => "Firme",
+                         "characteristic" => "es:H1" }, "trainer memo")
 check([summary["hp"], summary["stats"]], [22, [33, 20, 15, 18, 16, 21]], "HP and stats")
 check(summary["base"], [39, 52, 43, 60, 50, 65], "base stats in the game's order")
 check([summary["iv"], summary["ev"]], [[31, 0, 20, 25, 30, 10], [4, 0, 0, 0, 252, 0]], "IVs and EVs")
@@ -190,6 +234,12 @@ check(summary["moves"], [{ "name" => "Ascuas", "type" => 9, "category" => 1, "po
                            "pp" => 23, "maxPp" => 25, "text" => "Ataca con llamas." }], "moves, empty slots left out")
 check(summary["hideNature"], false, "nature shown")
 check($player.party[0].instance_variable_defined?(:@nature), false, "the party member itself is never written")
+
+# personalID 1234 % 6 = 4: the walk starts at Sp. Atk (25), then Sp. Def (30) is higher, then HP (31).
+check(menus.characteristic(FakePokemon.new), "es:H1", "the highest IV, 31 % 5 = 1")
+tie = FakePokemon.new
+def tie.iv = { HP: 30, ATTACK: 0, DEFENSE: 0, SPECIAL_ATTACK: 0, SPECIAL_DEFENSE: 30, SPEED: 0 }
+check(menus.characteristic(tie), "es:Y0", "on a tie the first from personalID % 6 stays")
 
 egg = menus.summary(1)
 check(egg["egg"], true, "egg")
@@ -244,4 +294,14 @@ check(menus.dex_page(0, 0)["count"], 4, "a new species seen lengthens the list")
 $player.has_pokedex = false
 check([menus.dex_menu, menus.dex_page(0, 0)], [nil, nil], "no Pokédex yet")
 
-puts "#{$passed} comprobaciones del resumen, la tarjeta y la Pokédex correctas"
+exploration = IndigoAndroid::Exploration
+check(exploration.fly_points(0), [{ "id" => 0, "x" => 1, "y" => 1, "name" => "Pueblo Paleta" },
+                                  { "id" => 4, "x" => 5, "y" => 1, "name" => "Meseta" }],
+      "fly destinations: visited, with a destination and their switch on")
+check([exploration.fly_destination(0, 4), exploration.fly_destination(0, 2), exploration.fly_destination(0, 99)],
+      [[9, 3, 3], nil, nil], "where a point takes the player")
+check(exploration.fly_points(7), [], "another region")
+$rider_ready = false
+check([exploration.fly_points(0), exploration.fly_destination(0, 0)], [[], nil], "no flying when the Pokérider cannot")
+
+puts "#{$passed} comprobaciones del resumen, la tarjeta, la Pokédex y el vuelo correctas"

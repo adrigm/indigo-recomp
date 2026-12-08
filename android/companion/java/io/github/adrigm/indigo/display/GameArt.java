@@ -131,14 +131,36 @@ final class GameArt {
         });
     }
 
+    private static Bitmap firstFrame(File file, int side) {
+        try {
+            android.graphics.BitmapRegionDecoder region =
+                    android.graphics.BitmapRegionDecoder.newInstance(file.getPath(), false);
+            try {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                return region.decodeRegion(new android.graphics.Rect(0, 0, side, side), options);
+            } finally {
+                region.recycle();
+            }
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError ignored) {
+            return null;
+        }
+    }
+
     private static Bitmap decode(File file) {
-        if (file == null || file.length() > FILE_LIMIT) return null;
+        // A sprite strip may be larger: only its first frame is decoded.
+        if (file == null || file.length() > 4 * FILE_LIMIT) return null;
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getPath(), options);
-        if (options.outWidth <= 0 || options.outHeight <= 0 || options.outWidth > SIDE_LIMIT
-                || options.outHeight > SIDE_LIMIT || !"image/png".equals(options.outMimeType))
+        if (options.outWidth <= 0 || options.outHeight <= 0 || options.outHeight > SIDE_LIMIT
+                || !"image/png".equals(options.outMimeType))
             return null;
+        if (options.outWidth > SIDE_LIMIT || file.length() > FILE_LIMIT) {
+            // An animated strip (frames side by side, as Pokémon sprites are): only its first frame.
+            if (options.outWidth % options.outHeight != 0 || options.outWidth == options.outHeight) return null;
+            return firstFrame(file, options.outHeight);
+        }
         options.inJustDecodeBounds = false;
         options.inScaled = false;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;

@@ -78,6 +78,8 @@ final class ExplorationBridge {
         } else if ("pause_menu".equals(action)
                 && (snapshot.menu == null || snapshot.menu.find(arguments.get(0)) == null)) {
             return false;
+        } else if ("fly".equals(action) && !offersFlight(snapshot, arguments.get(0))) {
+            return false;
         }
         long id = ++commandId;
         String header = id + "|" + snapshot.sessionId + "|" + snapshot.revision + "|" + action;
@@ -86,6 +88,13 @@ final class ExplorationBridge {
         request = next;
         UI.postDelayed(() -> expire(next), QUEUE_TIMEOUT_MS);
         return true;
+    }
+
+    private static boolean offersFlight(TeamSnapshot snapshot, String point) {
+        if (snapshot.map == null) return false;
+        for (ExplorationState.FlyPoint offered : snapshot.map.fly)
+            if (Integer.toString(offered.id).equals(point)) return true;
+        return false;
     }
 
     private static boolean validArguments(String action, List<String> arguments) {
@@ -105,6 +114,9 @@ final class ExplorationBridge {
             case "pause_menu":
                 if (arguments.size() != 1) return false;
                 break;
+            case "fly":
+                // The Town Map point the map section offered.
+                return arguments.size() == 1 && arguments.get(0) != null && arguments.get(0).matches("[0-9]{1,4}");
             case "battle_choose":
                 if (arguments.size() != 5) return false;
                 break;

@@ -3,7 +3,7 @@
 # Commands enter only after a normal Scene_Map update, on the Ruby game thread.
 module IndigoAndroid
   module ExplorationCommands
-    ACTIONS = %w[open_map open_bag reorder_party use_item pause_menu].freeze
+    ACTIONS = %w[open_map open_bag reorder_party use_item pause_menu fly].freeze
 
     def self.read(object, method, fallback = nil)
       object && object.respond_to?(method) ? object.public_send(method) : fallback
@@ -129,6 +129,28 @@ module IndigoAndroid
       "opened"
     end
 
+    # Flies with the Pokérider to a point the panel's map offered, as the
+    # Pokérider's own fly screen does once a destination is chosen.
+    def self.fly(arguments)
+      return "invalid" unless arguments.keys == ["point"] && arguments["point"].is_a?(Integer)
+      return "unavailable" unless defined?(Exploration) && respond_to?(:pokerider_fly, true)
+      map = Exploration.map
+      destination = map ? Exploration.fly_destination(map["regionId"], arguments["point"]) : nil
+      return "unavailable" unless destination
+      result = "no_effect"
+      flight = lambda do
+        $game_temp.fly_destination = destination
+        result = pokerider_fly ? "ok" : "no_effect"
+        $game_temp.fly_destination = nil unless result == "ok"
+      end
+      if defined?(PauseMenu) && PauseMenu.respond_to?(:in_pause_menu)
+        PauseMenu.in_pause_menu(&flight)
+      else
+        with_menu(&flight)
+      end
+      result
+    end
+
     def self.reorder_party(arguments, player)
       return "invalid" unless arguments.keys == ["memberIds"]
       desired = arguments["memberIds"]
@@ -201,6 +223,7 @@ module IndigoAndroid
       when "open_bag" then open_bag(arguments)
       when "reorder_party" then reorder_party(arguments, player)
       when "use_item" then use_item(arguments, player)
+      when "fly" then fly(arguments)
       when "pause_menu"
         return "invalid" unless arguments.keys == ["entry"] && defined?(PauseMenu)
         PauseMenu.run(arguments["entry"], player)

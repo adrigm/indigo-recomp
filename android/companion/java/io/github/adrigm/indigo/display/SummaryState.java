@@ -31,6 +31,8 @@ public final class SummaryState {
     /** The big front sprite's path in the copy, or null. */
     public final String sprite;
     public final String metMap, metDate, hatchMap, hatchDate, nature;
+    /** The line under the nature on Notas, from the IVs, in the game's words; or null. */
+    public final String characteristic;
     public final int metMethod, metLevel;
     public final int eggSteps;
 
@@ -85,6 +87,7 @@ public final class SummaryState {
         hatchMap = nullableString(memo, "hatchMap", 96);
         hatchDate = nullableString(memo, "hatchDate", 32);
         nature = nullableString(memo, "nature", 32);
+        characteristic = memo.has("characteristic") ? nullableString(memo, "characteristic", 96) : null;
         metMethod = integer(memo, "metMethod", 0, 99);
         metLevel = integer(memo, "metLevel", 0, 999);
         eggSteps = egg ? integer(data, "eggSteps", 0, Integer.MAX_VALUE) : 0;

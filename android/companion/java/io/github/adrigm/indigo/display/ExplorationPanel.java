@@ -27,6 +27,8 @@ public final class ExplorationPanel extends LinearLayout {
         void requestBattleChoice(String token);
         void requestBattleCancel();
         void requestPauseMenu(String entry);
+        /** Fly with the Pokérider to the Town Map point the map section offered. */
+        void requestFly(int point);
     }
 
     public interface MapLoader {
@@ -134,7 +136,13 @@ public final class ExplorationPanel extends LinearLayout {
             }
         });
 
-        mapPage = new MapPage(context, () -> openOriginalMenu("map"));
+        mapPage = new MapPage(context, new MapPage.Listener() {
+            @Override public void openMap() { openOriginalMenu("map"); }
+            @Override public void fly(int point) {
+                if (point >= 0 && canAct("fly")) sendAction(() -> ExplorationPanel.this.actions.requestFly(point));
+                else showActionResult("Podrás volar cuando vuelvas a moverte por el mapa.");
+            }
+        });
         pages[MAP] = mapPage;
 
         bagPage = new BagPage(context, new BagPage.Listener() {
@@ -293,6 +301,7 @@ public final class ExplorationPanel extends LinearLayout {
         if (overlay == dex) return dex.back();
         if (tab == TEAM && team.back()) return true;
         if (tab == BAG && bagPage.cancel()) return true;
+        if (tab == MAP && mapPage.cancel()) return true;
         return handleBattleCancel();
     }
 
@@ -336,15 +345,18 @@ public final class ExplorationPanel extends LinearLayout {
         if (overlay == card) return card.handlePanelKey(event) || panelKey(key);
         if (overlay == dex) return dex.handlePanelKey(event) || panelKey(key);
         if (tab == TEAM) return team.handlePanelKey(event) || panelKey(key);
-        if (key == KeyEvent.KEYCODE_BUTTON_X) {
-            if (event.getRepeatCount() == 0) openOriginalMenu(tab == MAP ? "map" : "bag");
-            return true;
-        }
         if (tab == MAP) {
+            // The map takes the cross while it offers destinations; otherwise left and right change tabs.
+            if (mapPage.handlePanelKey(event)) return true;
             if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(TEAM, true);
             else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) selectTab(BAG, true);
-            else mapPage.handlePanelKey(event);
-        } else bagPage.handlePanelKey(event);
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_X) {
+            if (event.getRepeatCount() == 0) openOriginalMenu("bag");
+            return true;
+        }
+        bagPage.handlePanelKey(event);
         return true;
     }
 
@@ -525,6 +537,7 @@ public final class ExplorationPanel extends LinearLayout {
     private boolean canAct(String capability) { return ready()&&!actionPending&&actions!=null&&snapshot.capabilities.contains(capability); }
     private void updateActions() {
         mapPage.setCanOpen(canAct("open_map"));
+        mapPage.setCanFly(canAct("fly"));
         bagPage.setCanUse(canAct("use_item"));
         team.setCanReorder(canAct("reorder_party") && snapshot.party.size() > 1);
     }
