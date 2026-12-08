@@ -481,6 +481,33 @@ public final class ExplorationPanel extends LinearLayout {
         if (actions != null) actions.selectSection("card", 0, 0);
     }
 
+    /**
+     * For the screenshot bench: shows a page ("home", "team", "map", "bag")
+     * or a screen over one ("summary:N", "card", "dex", "rules") as the
+     * player would open it. Nothing here changes the game.
+     */
+    void bench(String name) {
+        if (battleMode || name == null) return;
+        String[] parts = name.split(":", 2);
+        switch (parts[0]) {
+            case "home": selectTab(HOME, true); break;
+            case "team": selectTab(TEAM, true); break;
+            case "map": selectTab(MAP, true); break;
+            case "bag": selectTab(BAG, true); break;
+            case "summary": {
+                int slot = 0;
+                try { if (parts.length > 1) slot = Integer.parseInt(parts[1]); } catch (NumberFormatException ignored) {}
+                selectTab(TEAM, true);
+                if (snapshot != null && slot >= 0 && slot < snapshot.party.size()) openSummary(slot);
+                break;
+            }
+            case "card": selectTab(HOME, true); openCard(); break;
+            case "dex": selectTab(HOME, true); openDex(); break;
+            case "rules": selectTab(HOME, true); openRules(); break;
+            default: break;
+        }
+    }
+
     /** Y on Inicio, or a tap on its status line: the challenge's rules over Inicio. */
     private void openRules() {
         if (tab != HOME || battleMode) return;
