@@ -53,7 +53,7 @@ El adaptador antepone `call_menu` a `Scene_Map`. Si el panel está abierto en ot
 
 ## Comandos de combate
 
-Durante un combate, `battle` describe la decisión que admite el menú original. Incluye `battleId`, `decisionId`, `phase`, `turn`, `actorIndex`, nombre del Pokémon, indicación de cancelación y opciones con identificador opaco, etiqueta, detalle y disponibilidad. `cursorToken` señala la opción seleccionada en el juego. Durante el combate, el panel mantiene la vista de combate y no solicita datos de exploración.
+Durante un combate, `battle` describe la decisión que admite el menú original. Incluye `battleId`, `decisionId`, `phase`, `turn`, `actorIndex`, nombre del Pokémon, `actorParty` (su posición en el equipo del jugador, o `null` si no es suyo, para mostrar su icono), indicación de cancelación y opciones con identificador opaco, etiqueta, detalle y disponibilidad. `cursorToken` señala la opción seleccionada en el juego. Durante el combate, el panel mantiene la vista de combate y no solicita datos de exploración.
 
 Para dibujar **Combate** con los botones del juego, el menú de comandos añade `mode` (el modo de `CommandMenu`: normal, con Cancelar, con Llamar, Zona Safari o concurso), que elige la fila de cada botón en `Graphics/UI/Battle/cursor_command.png`. Cada movimiento del menú de lucha añade `typeIcon` (la fila de su tipo, que también es la de su botón en `cursor_fight.png`), `pp` y `maxPp`.
 

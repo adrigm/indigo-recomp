@@ -26,6 +26,8 @@ public final class BattleState {
     public final int turn;
     public final int actorIndex;
     public final String actorName;
+    /** Where the Pokémon whose turn it is stands in the player's party, or -1 when it is not the player's. */
+    public final int actorParty;
     public final String prompt;
     public final String cursorToken;
     public final boolean canCancel;
@@ -40,6 +42,7 @@ public final class BattleState {
         turn = integer(data, "turn", 0, Integer.MAX_VALUE);
         actorIndex = integer(data, "actorIndex", -1, 31);
         actorName = nullableString(data, "actorName", 128);
+        actorParty = data.has("actorParty") && !data.isNull("actorParty") ? integer(data, "actorParty", 0, 5) : -1;
         prompt = nullableString(data, "prompt", 200);
         cursorToken = data.has("cursorToken") ? nullableString(data, "cursorToken", 96) : null;
         canCancel = flag(data, "canCancel");

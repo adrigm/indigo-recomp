@@ -2,13 +2,16 @@
 package io.github.adrigm.indigo.display;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Dialog;
 import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
@@ -43,6 +46,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final Renderer renderer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::refresh;
+    private final Runnable reclaim = this::reclaimFocus;
+    /** How long a lost focus may stay lost before the game takes it back, and how often it may. */
+    private static final long RECLAIM_DELAY = 400, RECLAIM_WINDOW = 10_000;
+    private static final int RECLAIMS = 3;
     private final boolean dualEnabled;
     private final String preferredPanel;
     private final MapArtwork mapArtwork;
@@ -51,6 +58,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private final Set<Long> panelKeys = new HashSet<>();
     private boolean visible;
+    /** Whether the game is Android's top resumed activity, the one the controller's keys go to. */
+    private boolean topResumed = true;
+    private long reclaimSince;
+    private int reclaims;
     private boolean closedByPlayer;
     private boolean panelFocus;
     private boolean focusOnAttach;
@@ -390,6 +401,49 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         // A focusable panel let a tap move that focus to the bottom screen, and
         // the game got no keys after the controller went back to it.
         ((ExplorationPanel) view).setPanelFocus(focused);
+    }
+
+    /**
+     * The game's activity gained or lost Android's top resumed place. While
+     * the panel is a presentation it covers the whole bottom screen, so
+     * losing that place there means a tap reached another window on that
+     * screen (the launcher behind the panel, as the panel opened): Android
+     * then sends the controller to that screen, and neither the game nor the
+     * panel gets it. The game takes its screen back, at most a few times in a
+     * row so as never to fight the system.
+     */
+    public void topResumedChanged(boolean top) {
+        topResumed = top;
+        handler.removeCallbacks(reclaim);
+        if (!top && visible)
+            handler.postDelayed(reclaim, RECLAIM_DELAY);
+    }
+
+    private void reclaimFocus() {
+        if (topResumed || !visible || !renderer.isRunning() || !(dialog instanceof Presentation)
+                || !dialog.isShowing() || targetId == Display.INVALID_DISPLAY)
+            return;
+        long now = SystemClock.uptimeMillis();
+        if (now - reclaimSince > RECLAIM_WINDOW) {
+            reclaimSince = now;
+            reclaims = 0;
+        }
+        if (++reclaims > RECLAIMS)
+            return;
+        try {
+            ActivityManager activities = game.getSystemService(ActivityManager.class);
+            for (ActivityManager.AppTask task : activities.getAppTasks()) {
+                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                int id = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? info.taskId : info.id;
+                if (id != game.getTaskId())
+                    continue;
+                task.moveToFront();
+                Log.i(DisplayRouting.TAG, "focus-reclaimed display=" + DisplayRouting.currentId(game));
+                return;
+            }
+        } catch (RuntimeException error) {
+            Log.w(DisplayRouting.TAG, "focus-reclaim-failed reason=" + error.getClass().getSimpleName());
+        }
     }
 
     public boolean dispatchPanelKey(KeyEvent event) {

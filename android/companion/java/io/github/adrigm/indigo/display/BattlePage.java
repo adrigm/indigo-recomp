@@ -13,12 +13,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Combate: the choice the battle is waiting for, drawn with the game's own
- * battle buttons. The command menu shows the game's four command buttons and
- * the fight menu its move buttons, coloured by type, each composed at the
- * game's size exactly as Essentials 21 draws it and shown twice as large, as
- * a touch screen's buttons. Other choices (targets, party, bag, questions)
- * are listed in the player's menu frame.
+ * Combate: the choice the battle is waiting for, as a touch screen in the
+ * manner of the fourth generation. The command menu is a large Luchar button
+ * over a row of three, and the fight menu the moves two by two, coloured by
+ * type; the buttons are drawn here, not taken from any game. Other choices
+ * (targets, party, bag, questions) are listed in the player's menu frame.
  */
 final class BattlePage extends PixelView {
     interface Actions {
@@ -39,8 +38,12 @@ final class BattlePage extends PixelView {
             Color.rgb(216, 60, 52), Color.rgb(228, 150, 36), Color.rgb(68, 168, 76), Color.rgb(52, 116, 212)};
     private static final int EXTRA_COLOR = Color.rgb(132, 108, 196), CANCEL_COLOR = Color.rgb(104, 112, 140);
     private static final int CHOSEN_RING = Color.rgb(248, 208, 56);
-    /** The lightest a button may be and still carry white text. */
-    private static final float MAX_LIGHT = 0.58f;
+    /** The least contrast a button's colour keeps with its white label (WCAG's ratio). */
+    private static final double WHITE_CONTRAST = 3.0;
+    /** The rings behind the buttons: how far apart, how large and how thick. */
+    private static final int PATTERN_STEP = 72, PATTERN_RADIUS = 26, PATTERN_THICKNESS = 4;
+    /** The steps of light on a button's upper half, from its top edge down. */
+    private static final float[] SHINE = {0.30f, 0.22f, 0.14f, 0.07f};
     // FightMenu::PP_COLORS: none left, a quarter or less, half or less.
     private static final int[] PP_BASE = {Color.rgb(248, 72, 72), Color.rgb(248, 136, 32), Color.rgb(248, 192, 0)};
     private static final int[] PP_SHADOW = {Color.rgb(136, 48, 48), Color.rgb(144, 72, 24), Color.rgb(144, 104, 0)};
@@ -51,6 +54,8 @@ final class BattlePage extends PixelView {
     private int[] cancelBox;
     private MenuSounds sounds;
     private BattleState state;
+    /** The player's party, for the icon of the Pokémon whose turn it is. */
+    private List<TeamSnapshot.Member> party = new ArrayList<>();
     private boolean connected = true;
     private boolean focused;
     private boolean pending;
@@ -71,7 +76,8 @@ final class BattlePage extends PixelView {
         sounds = value;
     }
 
-    void render(BattleState next, boolean connected) {
+    void render(BattleState next, List<TeamSnapshot.Member> members, boolean connected) {
+        party = members == null ? new ArrayList<>() : members;
         String oldDecision = state == null ? null : state.decisionId;
         String oldBattle = state == null ? null : state.battleId;
         String oldToken = state != null && selected >= 0 && selected < state.options.size()
@@ -203,6 +209,7 @@ final class BattlePage extends PixelView {
         int width = pixelWidth();
         int height = pixelHeight();
         pixels.clear(PanelStyle.BACKGROUND);
+        pattern(pixels, width, height);
         boxes.clear();
         cancelBox = null;
         Pixels.Font font = PanelStyle.font(art);
@@ -269,12 +276,48 @@ final class BattlePage extends PixelView {
             int[] place = places[i];
             boxes.add(place);
             boolean enabled = option.enabled && !pending;
-            int color = COMMAND_COLORS[i];
+            int color = readable(COMMAND_COLORS[i]);
             button(pixels, place[0], place[1], place[2], place[3], i == 0 ? 24 : 16, color, i == selected && focused,
                     enabled);
-            label(pixels, font, option.label, place[0], place[1], place[2], place[3], i == 0 ? 2 : 1, color, enabled);
+            Bitmap icon = i == 0 ? actorIcon() : null;
+            if (icon == null) {
+                label(pixels, font, option.label, place[0], place[1], place[2], place[3], i == 0 ? 2 : 1, color, enabled);
+                continue;
+            }
+            // Luchar with the icon of the Pokémon whose turn it is, the two centred together.
+            int size = icon.getHeight();
+            int textWidth = pixels.measure(font, option.label) * 2 + 8;
+            int group = Math.min(place[2] - 24, size + 8 + textWidth);
+            int left = place[0] + (place[2] - group) / 2;
+            pixels.image(icon, 0, 0, size, size, left, place[1] + (place[3] - size) / 2);
+            int textLeft = left + size + 8;
+            label(pixels, font, option.label, textLeft - 10, place[1], Math.min(textWidth + 20,
+                    place[0] + place[2] - textLeft), place[3], 2, color, enabled);
         }
         return true;
+    }
+
+    /** The first frame of the icon of the player's Pokémon whose turn it is, or null. */
+    private Bitmap actorIcon() {
+        int slot = state == null ? -1 : state.actorParty;
+        if (slot < 0 || slot >= party.size()) return null;
+        String[] where = GameFiles.picture(party.get(slot).iconPath);
+        Bitmap sheet = where == null ? null : image(where[0], where[1]);
+        return sheet == null || sheet.getHeight() <= 0 || sheet.getWidth() < sheet.getHeight() ? null : sheet;
+    }
+
+    /**
+     * Rings in a lighter tone of the page behind the buttons, row after row,
+     * every other row shifted by half a step, as on the fourth generation's
+     * battle screens.
+     */
+    private static void pattern(Pixels pixels, int width, int height) {
+        int color = blend(PanelStyle.BACKGROUND, Color.WHITE, 0.07f);
+        for (int row = 0; row * PATTERN_STEP - PATTERN_STEP / 2 < height + PATTERN_RADIUS; row++) {
+            int y = row * PATTERN_STEP;
+            for (int x = (row % 2) * PATTERN_STEP / 2; x < width + PATTERN_RADIUS; x += PATTERN_STEP)
+                pixels.ring(x, y, PATTERN_RADIUS, PATTERN_THICKNESS, color);
+        }
     }
 
     /** Whether the commands are the usual four (or fewer), drawn in the fourth-generation layout. */
@@ -347,7 +390,7 @@ final class BattlePage extends PixelView {
             int y = y0 + (index / 2) * (cellHeight + GAP);
             boxes.set(index, new int[]{x, y, cellWidth, cellHeight});
             boolean enabled = option.enabled && !pending;
-            int color = typeColor(sheet, option.typeIcon);
+            int color = readable(typeColor(sheet, option.typeIcon));
             button(pixels, x, y, cellWidth, cellHeight, 16, color, index == selected && focused, enabled);
             label(pixels, font, option.label, x, y + 4, cellWidth, cellHeight / 2, 1, color, enabled);
             int lineY = y + cellHeight - 12 - TYPE_HEIGHT;
@@ -377,9 +420,9 @@ final class BattlePage extends PixelView {
 
     /**
      * A button in the manner of the fourth generation, drawn here and not
-     * taken from any game: a rounded box in its colour, lighter on its top
-     * half, with a light rim inside a dark outline; a gold ring round the one
-     * the controller is on.
+     * taken from any game: a rounded box in its colour, its upper half
+     * lighter in steps towards the top, with a light rim inside a dark
+     * outline; a gold ring round the one the controller is on.
      */
     private static void button(Pixels pixels, int x, int y, int width, int height, int radius, int color,
             boolean chosen, boolean enabled) {
@@ -389,20 +432,27 @@ final class BattlePage extends PixelView {
         pixels.roundRect(x + 2, y + 2, width - 4, height - 4, radius - 2, blend(color, Color.WHITE, 0.55f));
         pixels.roundRect(x + 5, y + 5, width - 10, height - 10, radius - 5, color);
         Canvas canvas = pixels.canvas();
-        canvas.save();
-        canvas.clipRect(x, y, x + width, y + height / 2);
-        pixels.roundRect(x + 5, y + 5, width - 10, height - 10, radius - 5, blend(color, Color.WHITE, 0.22f));
-        canvas.restore();
-        pixels.rect(x + radius, y + 8, width - 2 * radius, 2, blend(color, Color.WHITE, 0.5f));
+        int band = Math.max(2, (height - 10) / 2 / SHINE.length);
+        for (int i = 0; i < SHINE.length; i++) {
+            canvas.save();
+            canvas.clipRect(x, i == 0 ? y : y + 5 + i * band, x + width, y + 5 + (i + 1) * band);
+            pixels.roundRect(x + 5, y + 5, width - 10, height - 10, radius - 5, blend(color, Color.WHITE, SHINE[i]));
+            canvas.restore();
+        }
+        pixels.rect(x + radius, y + 8, width - 2 * radius, 2, blend(color, Color.WHITE, 0.55f));
     }
 
-    /** A button's label, white with a shadow in its colour; at {@code scale} 2 it is enlarged by whole pixels. */
+    /**
+     * A button's label, white with a dark outline in its colour, which reads
+     * on any part of the button; at {@code scale} 2 it is enlarged by whole
+     * pixels.
+     */
     private void label(Pixels pixels, Pixels.Font font, String text, int x, int y, int width, int height, int scale,
             int color, boolean enabled) {
         int base = enabled ? TEXT : Color.rgb(224, 224, 228);
-        int shadow = darker(color, 0.45f);
+        int shadow = darker(color, 0.6f);
         if (scale <= 1) {
-            pixels.text(font, text, x + 10, y, width - 20, height, Pixels.CENTER, base, shadow);
+            pixels.outlined(font, text, x + 10, y, width - 20, height, Pixels.CENTER, base, shadow);
             return;
         }
         int faceWidth = (width - 20) / scale, faceHeight = Math.min(height / scale, 48);
@@ -411,22 +461,37 @@ final class BattlePage extends PixelView {
             labelCanvas = new Canvas(labelFace);
         }
         labelFace.eraseColor(0);
-        new Pixels(labelCanvas).text(font, text, 0, 0, faceWidth, faceHeight, Pixels.CENTER, base, shadow);
+        new Pixels(labelCanvas).outlined(font, text, 0, 0, faceWidth, faceHeight, Pixels.CENTER, base, shadow);
         pixels.imageScaled(labelFace, 0, 0, faceWidth, faceHeight, x + (width - faceWidth * scale) / 2,
                 y + (height - faceHeight * scale) / 2, scale);
     }
 
-    /**
-     * A move type's colour, as the game's own move button has it (the pixel its
-     * text colour comes from), toned down when it is too light for white text
-     * (Añil's Normal is a pale grey).
-     */
+    /** A move type's colour, as the game's own move button has it (the pixel its text colour comes from). */
     private static int typeColor(Bitmap sheet, int typeIcon) {
         if (sheet == null || typeIcon < 0 || sheet.getHeight() < (typeIcon + 1) * BUTTON_HEIGHT || sheet.getWidth() <= 10)
             return Color.rgb(150, 150, 110);
-        int color = sheet.getPixel(10, typeIcon * BUTTON_HEIGHT + 34) | 0xff000000;
-        float light = (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f;
-        return light > MAX_LIGHT ? darker(color, 1 - MAX_LIGHT / light) : color;
+        return sheet.getPixel(10, typeIcon * BUTTON_HEIGHT + 34) | 0xff000000;
+    }
+
+    /**
+     * The colour, darkened step by step until white text on it keeps at least
+     * {@link #WHITE_CONTRAST} (Añil's Normal is a pale grey, and the bag's
+     * orange too light).
+     */
+    static int readable(int color) {
+        for (int i = 0; i < 16 && contrastWithWhite(color) < WHITE_CONTRAST; i++) color = darker(color, 0.06f);
+        return color;
+    }
+
+    static double contrastWithWhite(int color) {
+        double luminance = 0.2126 * linear(Color.red(color)) + 0.7152 * linear(Color.green(color))
+                + 0.0722 * linear(Color.blue(color));
+        return 1.05 / (luminance + 0.05);
+    }
+
+    private static double linear(int channel) {
+        double value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
     }
 
     private static int blend(int from, int to, float amount) {

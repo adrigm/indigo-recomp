@@ -80,6 +80,16 @@ final class Pixels {
         canvas.drawRoundRect(round, r, r, fill);
     }
 
+    /** A ring of the given thickness whose outer edge is {@code radius} from (cx, cy), stepped (no smoothing). */
+    void ring(int cx, int cy, int radius, int thickness, int color) {
+        if (radius <= 0 || thickness <= 0) return;
+        fill.setColor(color);
+        fill.setStyle(Paint.Style.STROKE);
+        fill.setStrokeWidth(thickness);
+        canvas.drawCircle(cx, cy, radius - thickness / 2f, fill);
+        fill.setStyle(Paint.Style.FILL);
+    }
+
     /** A one-pixel outline inside the given box. */
     void outline(int x, int y, int width, int height, int color) {
         rect(x, y, width, 1, color);
@@ -206,12 +216,32 @@ final class Pixels {
         int drawn = advance(value, 0, value.length());
         int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
         int baseline = y - font.yOffset - text.getFontMetricsInt().ascent;
+        drawOutlined(value, left, baseline, base, outline);
+    }
+
+    /**
+     * Like {@link #text}, one line centred in a box's height, with the
+     * outline of {@link #outlinedAt} in place of the shadow.
+     */
+    void outlined(Font font, String value, int x, int y, int width, int height, int align, int base, int outline) {
+        if (value == null || value.isEmpty()) return;
+        apply(font);
+        // The outline reaches two pixels past the letters on each side.
+        String line = fit(value, width - 4);
+        int drawn = advance(line, 0, line.length());
+        int left = align == CENTER ? x + (width - drawn) / 2 : align == RIGHT ? x + width - 2 - drawn : x + 2;
+        text.getTextBounds("H", 0, 1, bounds);
+        int capital = Math.max(1, -bounds.top);
+        drawOutlined(line, left, y + (height + capital) / 2, base, outline);
+    }
+
+    private void drawOutlined(String line, int left, int baseline, int base, int outline) {
         text.setColor(outline);
         for (int dy = -2; dy <= 2; dy += 2)
             for (int dx = -2; dx <= 2; dx += 2)
-                if (dx != 0 || dy != 0) glyphs(value, left + dx, baseline + dy);
+                if (dx != 0 || dy != 0) glyphs(line, left + dx, baseline + dy);
         text.setColor(base);
-        glyphs(value, left, baseline);
+        glyphs(line, left, baseline);
     }
 
     private void draw(String line, int left, int baseline, int base, int shadow) {

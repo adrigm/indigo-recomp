@@ -324,12 +324,24 @@ module IndigoAndroid
       nil
     end
 
+    # Where the battler stands in the player's party, for the panel to show its icon; nil when it is not the player's.
+    def self.party_slot(battler)
+      pokemon = battler ? read(battler, :pokemon) : nil
+      party = defined?($player) && $player ? read($player, :party, []) : []
+      return nil unless pokemon && party.is_a?(Array)
+      slot = party.index { |member| member.equal?(pokemon) }
+      slot && slot < 6 ? slot : nil
+    rescue StandardError
+      nil
+    end
+
     def self.busy_snapshot(entry = context)
       actor = entry ? entry[:actor].to_i : -1
       battler = actor >= 0 ? read(@battle, :battlers, [])[actor] : nil
       { "battleId" => @battle_id, "decisionId" => nil, "phase" => "busy",
         "turn" => [read(@battle, :turnCount, 0).to_i, 0].max,
         "actorIndex" => actor, "actorName" => battler ? text(read(battler, :name), 128) : nil,
+        "actorParty" => party_slot(battler),
         "prompt" => "Continúa en la pantalla del juego.", "canCancel" => false,
         "cursorToken" => nil, "options" => [] }
     end

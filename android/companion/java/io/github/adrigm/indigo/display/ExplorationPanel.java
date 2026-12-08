@@ -199,7 +199,7 @@ public final class ExplorationPanel extends LinearLayout {
             if (sounds != null && next.seVolume >= 0) sounds.setGameVolume(next.seVolume);
         }
         team.render(next, connected);
-        battle.render(next == null ? null : next.battle, connected);
+        battle.render(next == null ? null : next.battle, next == null ? null : next.party, connected);
         home.render(next == null ? null : next.menu,
                 connected && next != null && next.explorationReady && next.capabilities.contains("pause_menu"), connected,
                 next != null && next.capabilities.contains("view_party"));

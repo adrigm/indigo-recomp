@@ -72,7 +72,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..06fd1a9b17a0067db47fba9326111bc6
              if (preload.length() > 0)
                  conf.put("preloadScript", preload);
  
-@@ -403,8 +432,54 @@ public class MainActivity extends SDLActivity
+@@ -403,8 +432,67 @@ public class MainActivity extends SDLActivity
      public void onWindowFocusChanged(boolean hasFocus)
      {
          super.onWindowFocusChanged(hasFocus);
@@ -82,6 +82,19 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..06fd1a9b17a0067db47fba9326111bc6
              preferSixtyHertz();
 +        if (hasFocus && mFullscreenModeActive)
 +            restoreImmersive();
++    }
++
++    /**
++     * A tap on another window of the panel's screen can make that screen
++     * Android's focused one, and the controller then reaches nothing: the
++     * panel takes the game's screen back.
++     */
++    @Override
++    public void onTopResumedActivityChanged(boolean isTopResumedActivity)
++    {
++        super.onTopResumedActivityChanged(isTopResumedActivity);
++        if (mIndigoDisplays != null)
++            mIndigoDisplays.topResumedChanged(isTopResumedActivity);
 +    }
 +
 +    /**
