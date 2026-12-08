@@ -496,8 +496,13 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (ExplorationBridge.submit(action, arguments, renderedSnapshot, code -> {
             if ("started".equals(code)) {
                 if (handOff && view == panel) {
-                    if (targetId == Display.INVALID_DISPLAY) closeFromPanel();
-                    else releasePanelFocus();
+                    if (targetId == Display.INVALID_DISPLAY) {
+                        closeFromPanel();
+                    } else {
+                        // The game screen is now on top; "Aplicando…" would sit there until it closes.
+                        panel.showActionResult(null);
+                        releasePanelFocus();
+                    }
                 }
                 return;
             }

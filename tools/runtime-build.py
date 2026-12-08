@@ -271,24 +271,39 @@ def expected_files(runtime: Path, patch: Path) -> dict:
         return {name: (root / name).read_bytes() for name in patched_files(patch)}
 
 
+def applied_record(runtime: Path) -> Path:
+    """Where apply_patches notes what it wrote, inside the checkout's git directory."""
+    return runtime / run(["git", "rev-parse", "--git-path", "indigo-applied-patches.json"], cwd=runtime)
+
+
 def apply_patches(runtime: Path, source_root: Path, *, check_only=False, allow_unpatched=False):
     """Brings each file named by patches/runtime/*.patch to its patched content.
 
-    A file is rewritten only when it still matches the pinned commit; any other
-    content is preserved and reported. The checkout is never reset.
+    A file is rewritten only when it still matches the pinned commit or holds
+    exactly what an earlier run wrote there (another branch's patches); any
+    other content is preserved and reported. The checkout is never reset.
     """
     owned = set(runtime_patch_files(source_root))
     modified = set(run(["git", "diff", "--name-only", "HEAD"], cwd=runtime).splitlines())
     if modified - owned:
         fail("Unexpected runtime edits; preserving them: " + ", ".join(sorted(modified - owned)))
+    record = applied_record(runtime)
+    try:
+        applied = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        applied = {}
+    if not isinstance(applied, dict):
+        applied = {}
     for patch in runtime_patches(source_root):
         for name, desired in expected_files(runtime, patch).items():
             path = runtime / name
             current = path.read_bytes() if path.is_file() else None
             if current == desired:
+                applied[name] = hashlib.sha256(desired).hexdigest()
                 continue
             original = original_file(runtime, name)
-            if current != original:
+            earlier = current is not None and applied.get(name) == hashlib.sha256(current).hexdigest()
+            if current != original and not earlier:
                 fail(f"Runtime file differs from both the pinned commit and {patch.name}: {path}; "
                      "preserving it.")
             if check_only:
@@ -297,6 +312,9 @@ def apply_patches(runtime: Path, source_root: Path, *, check_only=False, allow_u
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(desired)
+            applied[name] = hashlib.sha256(desired).hexdigest()
+    if not check_only:
+        record.write_text(json.dumps(applied, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def export_patches(runtime: Path, source_root: Path):

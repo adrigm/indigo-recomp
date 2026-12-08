@@ -99,6 +99,8 @@ final class PauseMenuPage extends LinearLayout {
         if (!key.equals(layoutKey)) rebuild(next, key);
         if (next == null) {
             status.setText("");
+            daytime.setTag(null);
+            daytime.setImageDrawable(null);
             note.setText(!connected ? "En pausa" : playing ? "" : "Carga una partida para ver el menú.");
         } else {
             StringBuilder line = new StringBuilder();

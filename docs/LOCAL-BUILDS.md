@@ -28,7 +28,7 @@ La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstre
 | `android/adapter/` | Adaptadores Ruby que se cargan con el juego importado |
 | `patches/runtime/` | Cambios propios sobre el runtime fijado, uno por archivo y en orden numérico |
 
-`tools/runtime-build.py patch` aplica `patches/runtime/*.patch` a `/opt/indigo/runtime`. Solo reescribe un archivo que coincide con el commit fijado o ya tiene el contenido parcheado; cualquier otra edición se conserva y detiene el build. Estos parches producen los mismos archivos que la beta 0.1.0-beta.1.
+`tools/runtime-build.py patch` aplica `patches/runtime/*.patch` a `/opt/indigo/runtime`. Solo reescribe un archivo que coincide con el commit fijado, ya tiene el contenido parcheado o conserva exactamente lo que escribió una ejecución anterior (por ejemplo, los parches de otra rama); cualquier otra edición se conserva y detiene el build. Lo escrito se anota en `indigo-applied-patches.json`, dentro del directorio git del runtime. Estos parches producen los mismos archivos que la beta 0.1.0-beta.1.
 
 Para cambiar el runtime, edita los archivos en `/opt/indigo/runtime` dentro de WSL y ejecuta `python3 tools/runtime-build.py --source-root <proyecto> export-patches`. El comando reescribe cada parche a partir de ese checkout. Un archivo nuevo del runtime necesita antes un parche numerado propio. Un checkout preparado con un hito anterior a M7 debe restaurar esos archivos desde el commit fijado antes de parchear.
 

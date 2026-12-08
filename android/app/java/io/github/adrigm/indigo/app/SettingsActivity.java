@@ -52,9 +52,10 @@ public final class SettingsActivity extends Activity {
         section(column, "Juego");
         row(column, "Pantallas", "Qué pantalla usa el juego y cuál el panel, desde el próximo arranque.",
                 v -> DisplayRouting.showSettings(this));
-        row(column, "Botones del mando", "Intercambia A y B si tu mando los tiene al revés.", v -> controller());
-        row(column, "Botón B en el mapa", "Abre el menú de pausa en la pantalla de abajo o el original arriba.",
-                v -> pauseMenu());
+        switchRow(column, "Botones del mando", new String[]{"A confirma · B vuelve", "B confirma · A vuelve"},
+                GameSettings.SWAP_AB, false, false);
+        switchRow(column, "Botón B en el mapa", new String[]{"Menú en la pantalla de abajo", "Menú original arriba"},
+                GameSettings.B_OPENS_PANEL, true, true);
         section(column, "Datos");
         row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas.",
                 v -> whenGameClosed("Copias de partidas", SAVES));
@@ -136,26 +137,35 @@ public final class SettingsActivity extends Activity {
         }, 200);
     }
 
-    private void controller() {
-        choose("Botones del mando", new String[]{"A confirma · B vuelve", "B confirma · A vuelve"},
-                GameSettings.SWAP_AB, false, true);
+    /**
+     * A row for one on/off setting with two named choices; the first one means
+     * {@code firstValue}. The row shows the current choice.
+     */
+    private void switchRow(LinearLayout column, String title, String[] choices, String key, boolean fallback,
+            boolean firstValue) {
+        TextView[] summary = new TextView[1];
+        summary[0] = row(column, title, "", v -> choose(title, choices, key, fallback, firstValue, summary[0]));
+        show(summary[0], choices, key, fallback, firstValue);
     }
 
-    private void pauseMenu() {
-        choose("Botón B en el mapa", new String[]{"Menú en la pantalla de abajo", "Menú original arriba"},
-                GameSettings.B_OPENS_PANEL, true, false);
-    }
-
-    /** Two choices for one switch; the first one shown means {@code firstValue}. */
-    private void choose(String title, String[] choices, String key, boolean fallback, boolean firstValue) {
-        boolean value = GameSettings.read(this).getBoolean(key, fallback);
+    private void choose(String title, String[] choices, String key, boolean fallback, boolean firstValue,
+            TextView summary) {
         new AlertDialog.Builder(this).setTitle(title)
-                .setSingleChoiceItems(choices, value == firstValue ? 0 : 1, (dialog, choice) -> {
+                .setSingleChoiceItems(choices, chosen(key, fallback, firstValue), (dialog, choice) -> {
                     // commit, not apply: the game reads the file from its own process.
                     GameSettings.read(this).edit().putBoolean(key, (choice == 0) == firstValue).commit();
+                    show(summary, choices, key, fallback, firstValue);
                     dialog.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private int chosen(String key, boolean fallback, boolean firstValue) {
+        return GameSettings.read(this).getBoolean(key, fallback) == firstValue ? 0 : 1;
+    }
+
+    private void show(TextView summary, String[] choices, String key, boolean fallback, boolean firstValue) {
+        summary.setText(choices[chosen(key, fallback, firstValue)]);
     }
 
     private String version() {
@@ -171,7 +181,8 @@ public final class SettingsActivity extends Activity {
                 params(24));
     }
 
-    private void row(LinearLayout column, String title, String description, View.OnClickListener listener) {
+    /** Returns the description, so a row can show a value that changes. */
+    private TextView row(LinearLayout column, String title, String description, View.OnClickListener listener) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         int pad = IndigoTheme.dp(this, 14);
@@ -184,6 +195,7 @@ public final class SettingsActivity extends Activity {
         TextView text = IndigoTheme.text(this, description, 13, IndigoTheme.MUTED, false);
         row.addView(text, params(4));
         column.addView(row, params(8));
+        return text;
     }
 
     private LinearLayout.LayoutParams params(int topDp) {
