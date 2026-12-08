@@ -77,6 +77,14 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private boolean focusOnAttach;
     private int hatX;
     private int hatY;
+    /** The game still holds a direction of the hat that it got before the panel took the controller. */
+    private boolean gameHat;
+    /** Battle in which the panel holds the controller, to give it back when the battle ends. */
+    private String battleFocusId;
+    /** Battle in which the player sent the controller back to the game's screen. */
+    private String battleReleasedId;
+    /** The last snapshot left the battle's keys to the game (see battleIdle). */
+    private boolean battleWasIdle;
     private int reportedGameId = Display.INVALID_DISPLAY;
     private int reportedAvailableId = Display.INVALID_DISPLAY;
     private int targetId = Display.INVALID_DISPLAY;
@@ -438,7 +446,52 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     boolean canForwardInput(CompanionActivity activity) {
-        return visible && companion == activity && renderer.isRunning() && !panelFocus;
+        return visible && companion == activity && renderer.isRunning() && (!panelFocus || battleIdle());
+    }
+
+    /**
+     * The panel holds the controller in battle, but the game is showing text
+     * or animating: its keys go to the game, as if the panel did not have them.
+     */
+    private boolean battleIdle() {
+        return panelFocus && view instanceof ExplorationPanel && ((ExplorationPanel) view).battleIdle();
+    }
+
+    /**
+     * In battle the bottom screen takes the controller as soon as it offers a
+     * choice, starting on LUCHAR, and keeps it until the battle ends: the game's
+     * screen has nothing to choose. While the game shows text or animates its
+     * keys still reach the game (see battleIdle). SELECT gives the controller
+     * back to the game's screen for the rest of that battle.
+     */
+    private void followBattle(TeamSnapshot snapshot) {
+        if (snapshot == null || !(view instanceof ExplorationPanel)) return;
+        ExplorationPanel panel = (ExplorationPanel) view;
+        if (!panel.inBattle()) {
+            battleReleasedId = null;
+            if (battleFocusId != null) {
+                battleFocusId = null;
+                setPanelFocus(false);
+            }
+            return;
+        }
+        // Keys the companion's own window forwarded to the game while it had them
+        // would never see their release once a choice takes them back.
+        boolean idle = battleIdle();
+        if (battleWasIdle && !idle && companion != null) companion.releaseForwardedInput();
+        battleWasIdle = idle;
+        BattleState battle = snapshot.battle;
+        if (battle == null || battle.battleId == null) return;
+        if (panelFocus) {
+            battleFocusId = battle.battleId;
+            return;
+        }
+        if (battle.battleId.equals(battleReleasedId) || battle.decisionId == null || battle.options.isEmpty()
+                || targetId == Display.INVALID_DISPLAY || !renderer.isRunning() || !GameSettings.battleOnPanel(game))
+            return;
+        battleFocusId = battle.battleId;
+        setPanelFocus(true);
+        panel.selectBattlePreferred();
     }
 
     void releasePanelFocus() {
@@ -468,8 +521,14 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     private void togglePanelFocus() {
-        if (panelFocus && targetId == Display.INVALID_DISPLAY) closeFromPanel();
-        else setPanelFocus(!panelFocus);
+        if (panelFocus && targetId == Display.INVALID_DISPLAY) {
+            closeFromPanel();
+            return;
+        }
+        BattleState battle = renderedSnapshot == null ? null : renderedSnapshot.battle;
+        if (battle != null && view instanceof ExplorationPanel && ((ExplorationPanel) view).inBattle())
+            battleReleasedId = panelFocus ? battle.battleId : null;
+        setPanelFocus(!panelFocus);
     }
 
     private void setPanelFocus(boolean focused) {
@@ -479,6 +538,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             companion.releaseForwardedInput();
         panelFocus = focused;
         hatX = hatY = 0;
+        gameHat = false;
         // The presentation stays unfocusable even while it has the controller:
         // keys reach it through the game's window, and a touch on a window that
         // cannot take focus leaves the game's screen as Android's focused display.
@@ -554,7 +614,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             }
             return true;
         }
-        if (!panelFocus || !(view instanceof ExplorationPanel))
+        if (!panelFocus || !(view instanceof ExplorationPanel) || battleIdle())
             return panelKeys.contains(identity);
         if (dispatchFocusedKey(toPanelKey(event))) {
             panelKeys.add(identity);
@@ -579,6 +639,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) {
             if (event.getRepeatCount() == 0 && !panel.back()) {
+                // In battle B has nothing to undo and the controller stays here;
+                // Back still reaches the game, which opens its side menu with it.
+                if (panel.inBattle()) return key == KeyEvent.KEYCODE_BUTTON_B;
                 if (sounds != null) sounds.play(MenuSounds.CANCEL);
                 togglePanelFocus();
             }
@@ -594,6 +657,19 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             return false;
         int x = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_X));
         int y = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_Y));
+        if (battleIdle()) {
+            hatX = x;
+            hatY = y;
+            gameHat = x != 0 || y != 0;
+            return false;
+        }
+        if (gameHat) {
+            // The game got this direction before the panel took the controller: it gets its release too.
+            if (x != 0 || y != 0) return true;
+            gameHat = false;
+            hatX = hatY = 0;
+            return false;
+        }
         if (x != hatX && x != 0)
             dispatchFocusedKey(new KeyEvent(KeyEvent.ACTION_DOWN,
                     x < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT));
@@ -716,6 +792,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
 
     private void forgetView() {
         setPanelFocus(false);
+        battleFocusId = null;
+        battleWasIdle = false;
         if (view instanceof PanelView)
             touchCount = ((PanelView) view).getTouchCount();
         if (view instanceof ExplorationPanel) {
@@ -745,6 +823,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (view instanceof ExplorationPanel) {
             ((ExplorationPanel) view).render(snapshot, renderer.isRunning());
             renderedSnapshot = snapshot;
+            followBattle(snapshot);
         }
     }
 

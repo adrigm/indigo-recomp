@@ -318,6 +318,25 @@ public final class ExplorationPanel extends LinearLayout {
         return tab == BATTLE && battle.handleBattleCancel();
     }
 
+    /** A battle is on: the panel shows only its battle page. */
+    public boolean inBattle() {
+        return battleMode;
+    }
+
+    /**
+     * In battle with nothing to choose and nothing on its way to the game:
+     * the game is showing text or animating, so its keys belong to the game.
+     */
+    public boolean battleIdle() {
+        return battleMode && !actionPending && battle.idle();
+    }
+
+    /** The panel took the controller by itself: the battle page starts on its preferred choice. */
+    public void selectBattlePreferred() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { post(this::selectBattlePreferred); return; }
+        if (tab == BATTLE) battle.selectPreferred();
+    }
+
     public boolean handlePanelKey(KeyEvent event) {
         if (event == null) return false;
         int key = event.getKeyCode();
@@ -334,7 +353,8 @@ public final class ExplorationPanel extends LinearLayout {
         if (!panelFocus || !panelKey(key)) return false;
         heldKeys.add(key);
         if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_ESCAPE) {
-            if (event.getRepeatCount() == 0 && !back() && toggleFocus != null) toggleFocus.run();
+            // In battle the controller stays here: the game has nothing to choose up there.
+            if (event.getRepeatCount() == 0 && !back() && !battleMode && toggleFocus != null) toggleFocus.run();
             return true;
         }
         if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {

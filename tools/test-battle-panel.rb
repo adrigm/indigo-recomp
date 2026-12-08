@@ -4,8 +4,8 @@
 # pocket) and how a pocket asked for by the panel is reached with LEFT and
 # RIGHT, one press a frame, as the player would. The commands: with the
 # companion showing them, the d-pad on the game moves the game's cursor the
-# way the panel lays them out. The Bag and the command menu here are
-# stand-ins that move the way Añil's do.
+# way the panel lays them out, and every command menu starts on Fight. The
+# Bag and the command menu here are stand-ins that move the way Añil's do.
 
 module Input
   USE = 13
@@ -67,8 +67,9 @@ module IndigoAndroid
         finished << [id, code]
       end
 
+      attr_writer :visible
       def battle_companion_visible?
-        true
+        @visible != false
       end
     end
   end
@@ -256,6 +257,37 @@ adapter.with_context(battle, :fight, "fight", 0) do
   battle.window.index = 0
   check(battle.press(Input::DOWN), 2, "other menus keep the game's own moves")
 end
+
+# Every command menu starts on Fight while the companion shows it: Essentials
+# opens the menu on @lastCmd, the command chosen last time.
+class FakeCommandScene < FakeBattleScene
+  attr_reader :opened_on
+  def initialize
+    super
+    @lastCmd = [1, 2]
+  end
+
+  def pbCommandMenuEx(actor, labels, mode = 0)
+    window.index = @lastCmd[actor]
+    @opened_on = window.index
+    @lastCmd[actor] = 3
+  end
+  prepend IndigoAndroid::BattleAdapter::SceneHook
+end
+
+menu = FakeCommandScene.new
+adapter.instance_variable_set(:@battle_scene, menu)
+menu.pbCommandMenuEx(0, ["¿Qué hará?", "Luchar", "Mochila", "Pokémon", "Huir"])
+check(menu.opened_on, 0, "the command menu opens on Fight")
+menu.pbCommandMenuEx(1, ["¿Qué hará?", "Luchar", "Mochila", "Pokémon", "Huir"])
+check(menu.opened_on, 0, "also for the second Pokémon of a double battle")
+IndigoAndroid::PartyAdapter.visible = false
+menu.pbCommandMenuEx(0, ["¿Qué hará?", "Luchar", "Mochila", "Pokémon", "Huir"])
+check(menu.opened_on, 3, "without the companion the game remembers the last command")
+IndigoAndroid::PartyAdapter.visible = true
+other = FakeCommandScene.new
+other.pbCommandMenuEx(0, ["¿Qué hará?", "Luchar", "Mochila", "Pokémon", "Huir"])
+check(other.opened_on, 1, "a scene that is not this battle's is left alone")
 
 if $failures.zero?
   puts "#{$checks} comprobaciones de la Bolsa y los comandos del combate correctas"

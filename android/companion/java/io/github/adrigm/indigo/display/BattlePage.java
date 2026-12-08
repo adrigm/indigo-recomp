@@ -97,8 +97,7 @@ final class BattlePage extends PixelView {
             int nativeCursor = cursorIndex(next.cursorToken);
             boolean newDecision = !Objects.equals(oldBattle, next.battleId) || !Objects.equals(oldDecision, next.decisionId);
             if (!focused && nativeCursor >= 0) selected = nativeCursor;
-            else if (newDecision)
-                selected = nativeCursor >= 0 && next.options.get(nativeCursor).enabled ? nativeCursor : firstEnabled();
+            else if (newDecision) selected = preferredIndex();
             else if (oldToken != null) {
                 for (int i = 0; i < next.options.size(); i++) if (oldToken.equals(next.options.get(i).token)) selected = i;
             }
@@ -117,6 +116,31 @@ final class BattlePage extends PixelView {
                 || !state.options.get(selected).enabled))
             selected = nativeCursor >= 0 && state.options.get(nativeCursor).enabled ? nativeCursor : firstEnabled();
         redraw();
+    }
+
+    /**
+     * Where the cursor starts when the panel holds the controller: LUCHAR on
+     * the command menu, as on the bottom screen of the 4th-generation games,
+     * and the game's own cursor everywhere else.
+     */
+    private int preferredIndex() {
+        if (state == null || state.options.isEmpty()) return 0;
+        if (commandLayout() && state.options.get(0).enabled) return 0;
+        int nativeCursor = cursorIndex(state.cursorToken);
+        return nativeCursor >= 0 && state.options.get(nativeCursor).enabled ? nativeCursor : firstEnabled();
+    }
+
+    /** The panel took the controller by itself: start from the preferred choice. */
+    void selectPreferred() {
+        if (!connected || state == null || state.decisionId == null || state.options.isEmpty()) return;
+        selected = preferredIndex();
+        describe();
+        redraw();
+    }
+
+    /** Nothing to choose here: the game is showing text or animating. */
+    boolean idle() {
+        return !connected || state == null || state.decisionId == null || state.options.isEmpty();
     }
 
     /** Pending is owned by the core only after it accepts a command. */

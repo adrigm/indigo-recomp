@@ -580,6 +580,18 @@ module IndigoAndroid
       true
     end
 
+    # With the companion on a screen of its own, every command menu starts on
+    # Fight, as on the bottom screen of the 4th-generation games: the panel
+    # takes the controller there, and both screens then show the same cursor.
+    # Essentials reads the cursor from @lastCmd as the menu opens.
+    def self.start_on_fight(scene, actor)
+      return unless active? && scene.equal?(@battle_scene) && companion_visible?
+      last = scene.instance_variable_get(:@lastCmd)
+      last[actor] = 0 if last.is_a?(Array) && actor.is_a?(Integer) && actor >= 0 && actor < last.length
+    rescue StandardError => error
+      warn_error(error)
+    end
+
     def self.edge_active?
       @edge && @thread.equal?(Thread.current) && context.equal?(@edge[:context]) && (@suspended || 0) == 0
     end
@@ -679,6 +691,7 @@ module IndigoAndroid
       end
 
       def pbCommandMenuEx(actor, labels, mode = 0, &block)
+        IndigoAndroid::BattleAdapter.start_on_fight(self, actor)
         IndigoAndroid::BattleAdapter.with_context(self, :command, "command", actor,
           labels: labels.drop(1).first(4), prompt: labels[0], can_cancel: mode > 0, mode: mode) { super }
       end

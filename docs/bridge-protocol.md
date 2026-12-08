@@ -70,6 +70,8 @@ En la Bolsa del combate, cada objeto añade `item` (el nombre de su dibujo en `G
 
 Con el panel en otra pantalla y el mando en el juego, la cruceta del menú de comandos mueve el cursor del juego según la disposición del panel (Luchar arriba; Mochila, Huir y Pokémon debajo) y no por la rejilla de 2×2 del juego, para que el marco de selección se mueva como se ve.
 
+Con el panel en otra pantalla, cada menú de comandos empieza en Luchar: Ruby pone a 0 el último comando recordado (`@lastCmd`) del Pokémon antes de que el juego abra el menú. Con el ajuste **Mando en combate** en «En la pantalla de abajo» (valor por defecto), Android da el mando al panel en cuanto llega una decisión de un combate y lo devuelve al juego cuando el combate termina. Mientras no hay decisión abierta ni petición en curso (texto, animaciones, escenas del juego como el resumen), las pulsaciones siguen llegando al juego. B sin nada que cancelar no suelta el mando; Select sí, hasta el final de ese combate.
+
 `battle_choose` envía los identificadores de batalla y decisión, el turno, el participante y el identificador de la opción. `battle_cancel` envía el mismo contexto sin opción. Ambas usan la sesión, revisión y confirmación de inicio del puente. Ruby comprueba que la decisión sigue abierta y que la opción sigue disponible antes de entregar una sola pulsación al selector que está ejecutando el juego. La siguiente decisión o una animación invalidan los identificadores anteriores.
 
 ## Primeras capacidades
