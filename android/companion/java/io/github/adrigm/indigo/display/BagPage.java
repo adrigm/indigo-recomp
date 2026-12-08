@@ -1,0 +1,613 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.adrigm.indigo.display;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Bolsa: the Bag as Añil's own Bag screen draws it (its "Bag with
+ * interactuable party" plugin): the pocket's colours, name and icons, the
+ * party down the left, the item list with the game's cursor and slider, and
+ * the chosen item's picture and description at the foot, all at the game's
+ * positions on its 512x384 screen. Left and right change pocket, as in the
+ * game; A on an item offers to use it.
+ */
+final class BagPage extends PixelView {
+    interface Listener {
+        /** Asks the game for another pocket, or another page of this one. */
+        void showPocket(int pocket, int page);
+
+        /** Uses an item as the Bag's "Usar" does. */
+        void useItem(String itemId);
+
+        /** Something was asked that cannot happen now; {@code reason} says why. */
+        void refused(String reason);
+    }
+
+    static final String BAG = GameFiles.UI + "/Bag Screen with Party";
+    private static final int SCREEN_WIDTH = 512, SCREEN_HEIGHT = 384;
+    private static final int TOP = 2, MARGIN = 6, GAP = 4;
+
+    // The pocket's background, gradient and dots colours, pockets 1 to 8.
+    private static final int[][] POCKET_COLORS = {
+            {Color.rgb(233, 152, 189), Color.rgb(255, 37, 187), Color.rgb(213, 89, 141)},
+            {Color.rgb(233, 161, 152), Color.rgb(255, 134, 37), Color.rgb(224, 112, 56)},
+            {Color.rgb(233, 197, 152), Color.rgb(255, 177, 37), Color.rgb(200, 136, 32)},
+            {Color.rgb(216, 233, 152), Color.rgb(194, 255, 37), Color.rgb(128, 168, 32)},
+            {Color.rgb(175, 233, 152), Color.rgb(78, 255, 37), Color.rgb(32, 160, 72)},
+            {Color.rgb(152, 220, 233), Color.rgb(37, 212, 255), Color.rgb(24, 144, 176)},
+            {Color.rgb(152, 187, 233), Color.rgb(37, 125, 255), Color.rgb(48, 112, 224)},
+            {Color.rgb(178, 152, 233), Color.rgb(145, 37, 255), Color.rgb(144, 72, 216)}};
+
+    // The pocket's name and icons.
+    private static final int POCKET_NAME_X = 297, POCKET_NAME_Y = 23;
+    private static final int POCKET_NAME = Color.rgb(255, 255, 255), POCKET_NAME_OUTLINE = Color.rgb(78, 83, 100);
+    private static final int[] POCKET_ICON_X = {372, 386, 402, 416, 432, 446, 462, 476};
+    private static final int POCKET_ICON = 28;
+
+    // The item list: a window at (204, 40) whose rows are 32 pixels from y 56.
+    private static final int LIST_LEFT = 230, LIST_TOP = 54, LIST_RIGHT = 491, LIST_BOTTOM = 289;
+    private static final int ROW_TOP = 56, ROW = 32, ROWS = 7;
+    private static final int CURSOR_X = 220, NAME_X = 236, NAME_DY = 18, QUANTITY_RIGHT = 486;
+    private static final int ROW_BASE = Color.rgb(240, 240, 250), ROW_SHADOW = Color.rgb(107, 107, 117);
+    private static final int CHOSEN_BASE = Color.rgb(78, 86, 100), CHOSEN_SHADOW = Color.rgb(157, 171, 178);
+
+    // The slider beside the list.
+    private static final int SLIDER_X = 484, SLIDER_TOP = 80, SLIDER_HEIGHT = 174, SLIDER_MIN = 38;
+    private static final int SLIDER_FILL = Color.rgb(255, 255, 255), SLIDER_BORDER = Color.rgb(0x4e, 0x53, 0x64);
+
+    // The chosen item's picture and description at the foot.
+    private static final int ICON_X = 48, ICON_Y = 338;
+    private static final int TEXT_X = 88, TEXT_Y = 290, TEXT_WIDTH = 384, TEXT_LINES = 3;
+    private static final int TEXT = Color.rgb(239, 239, 239), TEXT_SHADOW = Color.rgb(107, 107, 117);
+
+    // The party down the left: two columns of 110x100 panels.
+    private static final int SLOT_WIDTH = 110, SLOT_HEIGHT = 100;
+    private static final int HP_WIDTH = 94;
+    private static final int HP_TEXT = Color.rgb(255, 255, 255), HP_OUTLINE = Color.rgb(40, 40, 40);
+    private static final int MALE = Color.rgb(116, 162, 237), FEMALE = Color.rgb(237, 116, 140);
+    private static final int GENDER_OUTLINE = Color.rgb(0, 0, 0);
+    private static final int STATUS_WIDTH = 44, STATUS_HEIGHT = 16;
+
+    private static final int KEEP = 0, FIRST = 1, LAST = 2;
+    /** How long a pocket or page asked for holds the cursor before it may be asked again. */
+    private static final long PATIENCE = 1500;
+
+    private final Listener listener;
+    private final List<ExplorationState.Item> items = new ArrayList<>();
+    private final List<ExplorationState.Pocket> pockets = new ArrayList<>();
+    private final List<TeamSnapshot.Member> party = new ArrayList<>();
+    private final List<int[]> rowBoxes = new ArrayList<>();
+    private final List<int[]> pocketBoxes = new ArrayList<>();
+    private final List<int[]> commandBoxes = new ArrayList<>();
+    private MenuSounds sounds;
+    private String message = "Cargando…";
+    private int pocket = 1, page, pageCount = 1, count;
+    private int selected;
+    private String selectedId;
+    private int top;
+    /** The pocket and page asked for and not yet shown, and where the cursor lands on it. */
+    private int wantedPocket = 1, wantedPage, landing = KEEP;
+    private boolean waiting;
+    private long askedAt;
+    private boolean canUse;
+    private boolean focused;
+    /** The "Usar / Cancelar" choice for {@link #commandItem}, while it is open. */
+    private boolean commands;
+    private int command;
+    private String commandItem;
+
+    BagPage(Context context, Listener listener) {
+        super(context);
+        this.listener = listener;
+        setContentDescription("Bolsa");
+    }
+
+    void setSounds(MenuSounds value) {
+        sounds = value;
+    }
+
+    /** The pocket shown when the Bag opens, or the one asked for last. */
+    int pocket() {
+        return waiting ? wantedPocket : pocket;
+    }
+
+    int page() {
+        return waiting ? wantedPage : page;
+    }
+
+    void setPanelFocus(boolean value) {
+        if (focused == value) return;
+        focused = value;
+        redraw();
+    }
+
+    /** Whether the game can use an item now. */
+    void setCanUse(boolean value) {
+        if (canUse == value) return;
+        canUse = value;
+        if (!value) commands = false;
+        redraw();
+    }
+
+    void render(ExplorationState.Bag bag, List<TeamSnapshot.Member> members, boolean connected) {
+        party.clear();
+        if (members != null) for (int i = 0; i < members.size() && i < 6; i++) party.add(members.get(i));
+        if (!connected || bag == null) {
+            message = connected ? "Cargando…" : "En pausa";
+            commands = false;
+            describe();
+            redraw();
+            return;
+        }
+        pockets.clear();
+        pockets.addAll(bag.pockets);
+        if (bag.pocket == 0) {
+            // The whole Bag at once: the game shows it a pocket at a time.
+            message = "Cargando…";
+            if (!waiting()) ask(Math.max(1, wantedPocket), 0, FIRST, false);
+            redraw();
+            return;
+        }
+        message = null;
+        pocket = bag.pocket;
+        page = bag.page;
+        pageCount = bag.pageCount;
+        count = Math.max(bag.count, bag.items.size());
+        items.clear();
+        items.addAll(bag.items);
+        if (waiting && pocket == wantedPocket && page == wantedPage) {
+            waiting = false;
+            if (landing != KEEP) selected = landing == LAST ? items.size() - 1 : 0;
+            landing = KEEP;
+        } else {
+            int restored = indexOf(selectedId);
+            if (restored >= 0) selected = restored;
+        }
+        selected = items.isEmpty() ? 0 : Math.max(0, Math.min(selected, items.size() - 1));
+        selectedId = items.isEmpty() ? null : items.get(selected).id;
+        if (commands && (selectedId == null || !selectedId.equals(commandItem))) commands = false;
+        scroll();
+        describe();
+        redraw();
+    }
+
+    /** B: closes the item's choice. Returns false when it was not open. */
+    boolean cancel() {
+        if (!commands) return false;
+        commands = false;
+        play(MenuSounds.CANCEL);
+        redraw();
+        return true;
+    }
+
+    boolean handlePanelKey(KeyEvent event) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        int key = event.getKeyCode();
+        boolean accept = key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER
+                || key == KeyEvent.KEYCODE_ENTER;
+        boolean up = key == KeyEvent.KEYCODE_DPAD_UP, down = key == KeyEvent.KEYCODE_DPAD_DOWN;
+        boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (!accept && !up && !down && !left && !right) return false;
+        boolean first = event.getRepeatCount() == 0;
+        if (commands) {
+            if ((up || down) && first || (up && command > 0) || (down && command < 1)) {
+                command = up ? Math.max(0, command - 1) : Math.min(1, command + 1);
+                if (first && (up && command == 0 || down && command == 1)) play(MenuSounds.CURSOR);
+                redraw();
+            } else if (accept && first) {
+                runCommand();
+            }
+            return true;
+        }
+        if (message != null) return true;
+        if (accept) {
+            if (first) choose();
+        } else if (left || right) {
+            if (first || !waiting()) changePocket(left ? -1 : 1);
+        } else {
+            move(up ? -1 : 1, first);
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- choices
+
+    private void move(int step, boolean wrap) {
+        if (waiting() || items.isEmpty()) return;
+        int next = selected + step;
+        if (next < 0) {
+            if (page > 0) ask(pocket, page - 1, LAST, true);
+            else if (!wrap) return;
+            else if (pageCount > 1) ask(pocket, pageCount - 1, LAST, true);
+            else select(items.size() - 1);
+        } else if (next >= items.size()) {
+            if (page + 1 < pageCount) ask(pocket, page + 1, FIRST, true);
+            else if (!wrap) return;
+            else if (pageCount > 1) ask(pocket, 0, FIRST, true);
+            else select(0);
+        } else {
+            select(next);
+        }
+    }
+
+    private void select(int index) {
+        if (index < 0 || index >= items.size()) return;
+        if (index != selected) play(MenuSounds.CURSOR);
+        selected = index;
+        selectedId = items.get(index).id;
+        scroll();
+        describe();
+        redraw();
+    }
+
+    private void changePocket(int step) {
+        int total = pockets.isEmpty() ? 8 : pockets.size();
+        int next = ((pocket() - 1 + step) % total + total) % total + 1;
+        ask(next, 0, FIRST, true);
+    }
+
+    private void showPocket(int number) {
+        if (number == pocket() && !waiting) return;
+        ask(number, 0, FIRST, true);
+    }
+
+    private void ask(int number, int wanted, int land, boolean sound) {
+        wantedPocket = number;
+        wantedPage = wanted;
+        landing = land;
+        waiting = true;
+        askedAt = SystemClock.uptimeMillis();
+        commands = false;
+        if (sound) play(MenuSounds.CURSOR);
+        listener.showPocket(number, wanted);
+        redraw();
+    }
+
+    /** Whether a pocket or page was asked for, has not come, and was asked for only just now. */
+    private boolean waiting() {
+        return waiting && SystemClock.uptimeMillis() - askedAt < PATIENCE;
+    }
+
+    private void choose() {
+        if (items.isEmpty()) {
+            play(MenuSounds.BUZZER);
+            return;
+        }
+        ExplorationState.Item item = items.get(selected);
+        if (!item.usable) {
+            play(MenuSounds.BUZZER);
+            listener.refused("Este objeto no se usa desde aquí. X: abre la Bolsa del juego.");
+            return;
+        }
+        if (!canUse) {
+            play(MenuSounds.BUZZER);
+            listener.refused("Podrás usar objetos cuando vuelvas a moverte por el mapa.");
+            return;
+        }
+        commands = true;
+        command = 0;
+        commandItem = item.id;
+        play(MenuSounds.DECISION);
+        redraw();
+    }
+
+    private void runCommand() {
+        if (command != 0) {
+            cancel();
+            return;
+        }
+        String id = commandItem;
+        commands = false;
+        play(MenuSounds.DECISION);
+        redraw();
+        if (id != null && canUse) listener.useItem(id);
+    }
+
+    @Override protected boolean tap(int x, int y) {
+        if (commands) {
+            for (int i = 0; i < commandBoxes.size(); i++) {
+                if (!inside(commandBoxes.get(i), x, y)) continue;
+                command = i;
+                runCommand();
+                return true;
+            }
+            cancel();
+            return true;
+        }
+        for (int i = 0; i < pocketBoxes.size(); i++) {
+            if (!inside(pocketBoxes.get(i), x, y)) continue;
+            showPocket(i + 1);
+            return true;
+        }
+        for (int[] box : rowBoxes) {
+            if (!inside(box, x, y)) continue;
+            int index = box[4];
+            if (index == selected) choose();
+            else select(index);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean inside(int[] box, int x, int y) {
+        return box != null && x >= box[0] && y >= box[1] && x < box[0] + box[2] && y < box[1] + box[3];
+    }
+
+    /** Keeps the chosen row in view, as Window_DrawableCommand moves its top row. */
+    private void scroll() {
+        if (selected < top) top = selected;
+        else if (selected >= top + ROWS) top = selected - ROWS + 1;
+        top = Math.max(0, Math.min(top, Math.max(0, items.size() - ROWS)));
+    }
+
+    private int indexOf(String id) {
+        if (id == null) return -1;
+        for (int i = 0; i < items.size(); i++) if (id.equals(items.get(i).id)) return i;
+        return -1;
+    }
+
+    private void play(int sound) {
+        if (sounds != null) sounds.play(sound);
+    }
+
+    private void describe() {
+        if (message != null) {
+            setContentDescription("Bolsa. " + message);
+            return;
+        }
+        StringBuilder text = new StringBuilder("Bolsa. ").append(pocketName(pocket));
+        if (items.isEmpty()) text.append(". Vacío");
+        else {
+            ExplorationState.Item item = items.get(selected);
+            text.append(". ").append(item.name).append(", ").append(item.quantity);
+        }
+        setContentDescription(text);
+    }
+
+    private String pocketName(int number) {
+        for (ExplorationState.Pocket entry : pockets) if (entry.id == number) return entry.name;
+        return "Bolsillo " + number;
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    @Override protected void paint(Pixels pixels) {
+        int width = pixelWidth();
+        int height = pixelHeight();
+        int x0 = Math.max(0, (width - SCREEN_WIDTH) / 2), y0 = TOP;
+        rowBoxes.clear();
+        pocketBoxes.clear();
+        commandBoxes.clear();
+        int shown = message == null ? pocket : Math.max(1, wantedPocket);
+        background(pixels, x0, y0, width, height, POCKET_COLORS[(shown - 1) % POCKET_COLORS.length]);
+        Pixels.Font font = PanelStyle.font(art);
+        Pixels.Font small = PanelStyle.smallFont(art);
+        if (message != null) {
+            int boxWidth = Math.min(width - 2 * MARGIN, 400);
+            int boxX = (width - boxWidth) / 2;
+            boolean dark = PanelStyle.window(pixels, art, boxX, y0 + 150, boxWidth, 64);
+            pixels.text(font, message, boxX + 12, y0 + 150, boxWidth - 24, 64, Pixels.CENTER,
+                    PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+            info(pixels, small, width, height, y0);
+            return;
+        }
+        pixels.image(image(BAG, "ui1"), x0, y0);
+        pixels.image(image(BAG, "ui2"), x0, y0);
+        for (int i = 0; i < 6; i++) slot(pixels, small, i, x0 + (i % 2) * 112 + 4, y0 + 96 * (i / 2) + 2);
+        pockets(pixels, font, x0, y0);
+        list(pixels, font, x0, y0);
+        slider(pixels, x0, y0);
+        foot(pixels, font, x0, y0);
+        if (commands) commands(pixels, font, x0, y0);
+        info(pixels, small, width, height, y0);
+    }
+
+    /**
+     * The pocket's colours behind everything: its background, the gradient
+     * and the band of dots, each Añil picture coloured as the game colours it.
+     */
+    private void background(Pixels pixels, int x0, int y0, int width, int height, int[] colors) {
+        pixels.clear(colors[0]);
+        layer(pixels, image(BAG, "bg"), colors[0], x0, y0);
+        layer(pixels, image(BAG, "grad"), colors[1], x0, y0 + SCREEN_HEIGHT - 292);
+        Bitmap dots = image(BAG, "panorama");
+        if (dots != null) {
+            pixels.canvas().save();
+            pixels.canvas().clipRect(0, 0, width, height);
+            pixels.tint(colors[2]);
+            for (int x = x0 - dots.getWidth(); x < width; x += dots.getWidth())
+                pixels.image(dots, x, y0 + SCREEN_HEIGHT - 292);
+            pixels.tint(0);
+            pixels.canvas().restore();
+        }
+    }
+
+    private void layer(Pixels pixels, Bitmap picture, int color, int x, int y) {
+        if (picture == null) return;
+        pixels.tint(color);
+        pixels.image(picture, x, y);
+        pixels.tint(0);
+    }
+
+    /** The pocket's name and the eight pocket icons, zigzagging as in the game. */
+    private void pockets(Pixels pixels, Pixels.Font font, int x0, int y0) {
+        pixels.outlinedAt(font, pocketName(pocket), x0 + POCKET_NAME_X, y0 + POCKET_NAME_Y, Pixels.CENTER,
+                POCKET_NAME, POCKET_NAME_OUTLINE);
+        Bitmap icons = image(BAG, "icon_pocket");
+        int total = Math.min(POCKET_ICON_X.length, pockets.isEmpty() ? 8 : pockets.size());
+        for (int i = 0; i < total; i++) {
+            int number = i + 1;
+            int x = x0 + POCKET_ICON_X[i], y = y0 + (number % 2 == 1 ? 26 : 0);
+            pocketBoxes.add(new int[]{x, y, POCKET_ICON, POCKET_ICON});
+            if (icons == null) continue;
+            int row = number == pocket ? 1 : 0;
+            if (icons.getWidth() >= (i + 1) * POCKET_ICON && icons.getHeight() >= (row + 1) * POCKET_ICON)
+                pixels.image(icons, i * POCKET_ICON, row * POCKET_ICON, POCKET_ICON, POCKET_ICON, x, y);
+        }
+    }
+
+    private void list(Pixels pixels, Pixels.Font font, int x0, int y0) {
+        pixels.canvas().save();
+        pixels.canvas().clipRect(x0 + LIST_LEFT - 10, y0 + LIST_TOP, x0 + LIST_RIGHT + 11, y0 + LIST_BOTTOM + 1);
+        if (items.isEmpty()) {
+            pixels.textAt(font, waiting ? "Cargando…" : "No hay nada.", x0 + NAME_X, y0 + ROW_TOP + NAME_DY,
+                    Pixels.LEFT, ROW_BASE, ROW_SHADOW);
+        }
+        Bitmap cursor = image(BAG, "cursor");
+        for (int row = 0; row < ROWS + 1 && top + row < items.size(); row++) {
+            int index = top + row;
+            ExplorationState.Item item = items.get(index);
+            int rowY = y0 + ROW_TOP + row * ROW;
+            boolean chosen = index == selected;
+            if (row < ROWS) rowBoxes.add(new int[]{x0 + LIST_LEFT, rowY + NAME_DY - 8, LIST_RIGHT - LIST_LEFT, ROW, index});
+            if (chosen) {
+                if (cursor != null) pixels.image(cursor, x0 + CURSOR_X, rowY);
+                else pixels.rect(x0 + LIST_LEFT, rowY + 18, LIST_RIGHT - LIST_LEFT, 32, ROW_BASE);
+            }
+            int base = chosen ? CHOSEN_BASE : ROW_BASE, shadow = chosen ? CHOSEN_SHADOW : ROW_SHADOW;
+            String quantity = String.format(Locale.ROOT, "x%3d", item.quantity);
+            int quantityWidth = pixels.measure(font, quantity);
+            String name = item.name;
+            int room = QUANTITY_RIGHT - quantityWidth - 8 - NAME_X;
+            while (name.length() > 1 && pixels.measure(font, name) > room) name = name.substring(0, name.length() - 1);
+            if (!name.equals(item.name)) name = name.substring(0, Math.max(1, name.length() - 1)) + "…";
+            pixels.textAt(font, name, x0 + NAME_X, rowY + NAME_DY, Pixels.LEFT, base, shadow);
+            pixels.textAt(font, quantity, x0 + QUANTITY_RIGHT, rowY + NAME_DY - 2, Pixels.RIGHT, base, shadow);
+        }
+        pixels.canvas().restore();
+        if (focused && !commands && !items.isEmpty() && selected >= top && selected < top + ROWS)
+            PanelStyle.cursor(pixels, x0 + LIST_LEFT - 4, y0 + ROW_TOP + (selected - top) * ROW + 16,
+                    LIST_RIGHT - LIST_LEFT + 8, 40);
+    }
+
+    /**
+     * The slider: its box as long as the share of the pocket in view (at
+     * least 38 pixels), placed by the first row shown, over the whole pocket
+     * and not only this page.
+     */
+    private void slider(Pixels pixels, int x0, int y0) {
+        int total = Math.max(count, items.size());
+        if (total <= ROWS) return;
+        int first = page * ExplorationState.Bag.PAGE_SIZE + top;
+        int box = SLIDER_HEIGHT * ROWS / total;
+        box += Math.min((SLIDER_HEIGHT - box) / 2, SLIDER_HEIGHT / 6);
+        box = Math.max(box, SLIDER_MIN);
+        int y = y0 + SLIDER_TOP + (SLIDER_HEIGHT - box) * Math.min(first, total - ROWS) / (total - ROWS);
+        Bitmap slider = image(BAG, "icon_slider");
+        if (slider != null && slider.getWidth() >= 72 && slider.getHeight() >= 38) {
+            int x = x0 + SLIDER_X;
+            pixels.image(slider, 36, 0, 36, 4, x, y);
+            for (int i = 0; i * 16 < box - 4 - 18; i++)
+                pixels.image(slider, 36, 4, 36, Math.min(box - 4 - 18 - i * 16, 16), x, y + 4 + i * 16);
+            pixels.image(slider, 36, 20, 36, 18, x, y + box - 18);
+        } else {
+            pixels.rect(x0 + SLIDER_X, y, 8, box, SLIDER_BORDER);
+            pixels.rect(x0 + SLIDER_X + 1, y + 1, 6, box - 2, SLIDER_FILL);
+        }
+    }
+
+    /** The chosen item's picture in its slot and its description beside it. */
+    private void foot(Pixels pixels, Pixels.Font font, int x0, int y0) {
+        if (items.isEmpty()) return;
+        ExplorationState.Item item = items.get(selected);
+        Bitmap icon = image(GameFiles.ITEMS, item.id);
+        if (icon != null) pixels.image(icon, x0 + ICON_X - icon.getWidth() / 2, y0 + ICON_Y - icon.getHeight() / 2);
+        String text = commands ? "¿Qué quieres hacer con " + item.name + "?" : item.description;
+        List<String> lines = pixels.wrap(font, text, TEXT_WIDTH, TEXT_LINES);
+        for (int i = 0; i < lines.size(); i++)
+            pixels.textAt(font, lines.get(i), x0 + TEXT_X, y0 + TEXT_Y + i * ROW + 2, Pixels.LEFT, TEXT, TEXT_SHADOW);
+    }
+
+    /** "Usar / Cancelar", in the player's menu frame at the bottom right, as the game's Bag asks. */
+    private void commands(Pixels pixels, Pixels.Font font, int x0, int y0) {
+        String[] labels = {"Usar", "Cancelar"};
+        int boxWidth = 168, boxHeight = 32 + labels.length * ROW;
+        int x = x0 + SCREEN_WIDTH - boxWidth - 4, y = y0 + 270 - boxHeight;
+        boolean dark = PanelStyle.window(pixels, art, x, y, boxWidth, boxHeight);
+        Bitmap arrow = image(GameFiles.UI, "sel_arrow");
+        int textX = x + 16 + (arrow != null ? arrow.getWidth() + 2 : 18);
+        for (int i = 0; i < labels.length; i++) {
+            int rowY = y + 16 + i * ROW;
+            commandBoxes.add(new int[]{x, rowY, boxWidth, ROW});
+            if (i == command) {
+                if (arrow != null) pixels.image(arrow, x + 16, rowY + (ROW - arrow.getHeight()) / 2);
+                else pixels.text(font, "▶", x + 14, rowY, 18, ROW, Pixels.LEFT,
+                        PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+            }
+            pixels.text(font, labels[i], textX, rowY, x + boxWidth - 12 - textX, ROW, Pixels.LEFT,
+                    PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+        }
+    }
+
+    /** One party member's panel, as the Bag's party lane draws it. */
+    private void slot(Pixels pixels, Pixels.Font small, int index, int x, int y) {
+        if (index >= party.size()) {
+            pixels.image(image(BAG, "ptpanel_blank"), x, y);
+            return;
+        }
+        TeamSnapshot.Member member = party.get(index);
+        boolean fainted = !member.egg && member.hp <= 0;
+        String shape = index == 0 ? "ptpanel_round_" : "ptpanel_rect_";
+        Bitmap panel = image(BAG, shape + (fainted ? "faint" : "desel"));
+        if (panel == null) panel = image(BAG, shape + "desel");
+        if (panel != null) pixels.image(panel, x, y);
+        else {
+            pixels.rect(x + 2, y + 2, SLOT_WIDTH - 4, SLOT_HEIGHT - 4, PanelStyle.SURFACE);
+            pixels.outline(x + 2, y + 2, SLOT_WIDTH - 4, SLOT_HEIGHT - 4, PanelStyle.SURFACE_BORDER);
+        }
+        String[] where = GameFiles.picture(member.iconPath);
+        Bitmap sheet = where == null ? null : image(where[0], where[1]);
+        if (sheet != null) {
+            int size = sheet.getHeight();
+            pixels.image(sheet, 0, 0, Math.min(size, sheet.getWidth()), size, x + 32 - size / 2, y + 36 - size / 2);
+        }
+        if (member.itemId != null) pixels.image(image(TeamPage.PARTY, "icon_item"), x + 76, y + 40);
+        if (member.egg) return;
+        Bitmap level = image(BAG, "overlay_lv");
+        if (level != null) pixels.image(level, x + 34, y + 10);
+        pixels.outlinedAt(small, Integer.toString(member.level), x + 58, y + 8, Pixels.LEFT, HP_TEXT, HP_OUTLINE);
+        if (member.gender == 0) pixels.outlinedAt(small, "♂", x + 92, y + 8, Pixels.LEFT, MALE, GENDER_OUTLINE);
+        else if (member.gender == 1) pixels.outlinedAt(small, "♀", x + 92, y + 8, Pixels.LEFT, FEMALE, GENDER_OUTLINE);
+        pixels.image(image(BAG, "overlay_hp_back"), x + 6, y + 60);
+        if (member.hp > 0 && member.maxHp > 0) {
+            Bitmap bar = image(BAG, "overlay_hp");
+            int width = Math.max(1, member.hp * HP_WIDTH / member.maxHp);
+            width = Math.max(2, width / 2 * 2);
+            int zone = member.hp <= member.maxHp / 4 ? 2 : member.hp <= member.maxHp / 2 ? 1 : 0;
+            if (bar != null) {
+                int band = bar.getHeight() / 3;
+                pixels.image(bar, 0, zone * band, Math.min(width, bar.getWidth()), band, x + 8, y + 62);
+            }
+        }
+        pixels.outlinedAt(small, String.format(Locale.ROOT, "% 3d /% 3d", member.hp, member.maxHp), x + 52, y + 76,
+                Pixels.CENTER, HP_TEXT, HP_OUTLINE);
+        Bitmap statuses = member.statusIcon >= 0 ? image(GameFiles.UI, "statuses") : null;
+        if (statuses != null && statuses.getHeight() >= (member.statusIcon + 1) * STATUS_HEIGHT)
+            pixels.image(statuses, 0, member.statusIcon * STATUS_HEIGHT, Math.min(STATUS_WIDTH, statuses.getWidth()),
+                    STATUS_HEIGHT, x + 48, y + 26);
+        if (member.shiny) pixels.image(image(BAG, "shiny"), x + 84, y + 44);
+    }
+
+    /** Below the game's screen: what the keys do here. */
+    private void info(Pixels pixels, Pixels.Font small, int width, int height, int y0) {
+        int infoY = y0 + SCREEN_HEIGHT + GAP;
+        int infoHeight = height - infoY - GAP;
+        if (infoHeight < 30) return;
+        boolean dark = PanelStyle.window(pixels, art, MARGIN, infoY, width - 2 * MARGIN, infoHeight);
+        String hint = commands ? "A: elegir · B: volver" : "A: usar · ◀ ▶: bolsillo · X: Bolsa del juego";
+        pixels.text(small, hint, MARGIN + 14, infoY, width - 2 * MARGIN - 28, Math.min(infoHeight, 40), Pixels.CENTER,
+                PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));
+    }
+
+    private Bitmap image(String folder, String name) {
+        return art == null ? null : art.image(folder, name);
+    }
+}

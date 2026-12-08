@@ -75,16 +75,21 @@ public final class ExplorationState {
     }
 
     public static final class Bag {
+        /** Items in one page of a pocket, as the game sends them (Exploration::PAGE_SIZE). */
+        public static final int PAGE_SIZE = 40;
         public final List<Pocket> pockets;
         public final int pocket;
         public final int page;
         public final int pageCount;
+        /** Items in the whole pocket, over all its pages. */
+        public final int count;
         public final List<Item> items;
 
         private Bag(JSONObject data) throws JSONException {
             pocket = integer(data, "pocket", 0, 64);
             pageCount = integer(data, "pageCount", 1, 1000);
             page = integer(data, "page", 0, pageCount - 1);
+            count = data.has("count") ? integer(data, "count", 0, 1000 * PAGE_SIZE) : -1;
             JSONArray sections = array(data, "pockets", 64);
             List<Pocket> parsedPockets = new ArrayList<>(sections.length());
             for (int i = 0; i < sections.length(); i++) {

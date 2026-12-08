@@ -4,6 +4,8 @@ package io.github.adrigm.indigo.display;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 
@@ -121,6 +123,15 @@ final class Pixels {
         image(picture, x, y);
     }
 
+    /**
+     * Pictures drawn after this take {@code color} as RGSS's Sprite#color
+     * does: blended over each pixel by the colour's alpha, the picture's own
+     * alpha kept. 0 draws them as they are again.
+     */
+    void tint(int color) {
+        image.setColorFilter(color == 0 ? null : new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
+    }
+
     void alpha(int alpha) {
         image.setAlpha(alpha);
     }
@@ -161,6 +172,24 @@ final class Pixels {
         int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
         Paint.FontMetricsInt metrics = text.getFontMetricsInt();
         draw(value, left, y - font.yOffset - metrics.ascent, base, shadow);
+    }
+
+    /**
+     * Like {@link #textAt}, with Essentials' outline (pbDrawOutlineText): the
+     * outline colour two pixels away in all eight directions.
+     */
+    void outlinedAt(Font font, String value, int x, int y, int align, int base, int outline) {
+        if (value == null || value.isEmpty()) return;
+        apply(font);
+        int drawn = advance(value, 0, value.length());
+        int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
+        int baseline = y - font.yOffset - text.getFontMetricsInt().ascent;
+        text.setColor(outline);
+        for (int dy = -2; dy <= 2; dy += 2)
+            for (int dx = -2; dx <= 2; dx += 2)
+                if (dx != 0 || dy != 0) glyphs(value, left + dx, baseline + dy);
+        text.setColor(base);
+        glyphs(value, left, baseline);
     }
 
     private void draw(String line, int left, int baseline, int base, int shadow) {

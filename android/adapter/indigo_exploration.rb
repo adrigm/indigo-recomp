@@ -91,7 +91,7 @@ module IndigoAndroid
           "description" => text(read(data, :description), 384) }
       end
       { "pockets" => pockets, "pocket" => requested, "page" => selected_page,
-        "pageCount" => page_count, "items" => items, "truncated" => truncated }
+        "pageCount" => page_count, "count" => counts.length, "items" => items, "truncated" => truncated }
     end
 
     def self.metadata(id)

@@ -440,7 +440,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         ExplorationPanel panel = (ExplorationPanel) view;
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) {
-            if (event.getRepeatCount() == 0 && !panel.dismissPrompt() && !panel.handleBattleCancel()) {
+            if (event.getRepeatCount() == 0 && !panel.back()) {
                 if (sounds != null) sounds.play(MenuSounds.CANCEL);
                 togglePanelFocus();
             }
