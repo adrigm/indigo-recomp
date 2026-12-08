@@ -501,7 +501,7 @@ module IndigoAndroid
     # leaves out the whiteout rule and shows the lives rule's text only when
     # resurrections are on.
     def self.challenge
-      return nil unless challenge_active?
+      return { "active" => false, "rules" => [] } unless challenge_active?
       table = ChallengeModes.const_defined?(:RULES) ? ChallengeModes::RULES : {}
       revives = number(read($PokemonGlobal, :sacred_ash_count, 0))
       lives = read($PokemonGlobal, :challenge_lives)
@@ -515,7 +515,7 @@ module IndigoAndroid
         { "id" => text(rule.to_s, 32), "text" => description.is_a?(String) ? text(description, 400) : nil }
       end
       {
-        "rules" => rows,
+        "active" => true, "rules" => rows,
         "lives" => rules.include?(:MODOVIDAS) && lives.is_a?(Integer) && lives >= 0 ? lives : nil,
         "revives" => rules.include?(:MODOASISTIDO) ? [revives, 0].max : 0,
         "maxParty" => number(read($PokemonGlobal, :max_party_size, 6)).clamp(0, 6),

@@ -508,6 +508,18 @@ public final class ExplorationPanel extends LinearLayout {
         }
     }
 
+    /**
+     * For the screenshot bench: a key pressed and released, only inside the
+     * read-only screens (summary, card, Pokédex, rules). Inicio, Equipo, Mapa
+     * and Bolsa take no bench keys, so the bench can never choose an action.
+     */
+    void benchKey(int code) {
+        if (overlay == null || !panelFocus) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        handlePanelKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+        handlePanelKey(new KeyEvent(now, now + 80, KeyEvent.ACTION_UP, code, 0));
+    }
+
     /** Y on Inicio, or a tap on its status line: the challenge's rules over Inicio. */
     private void openRules() {
         if (tab != HOME || battleMode) return;

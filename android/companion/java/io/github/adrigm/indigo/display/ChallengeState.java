@@ -29,6 +29,8 @@ public final class ChallengeState {
         }
     }
 
+    /** False when no challenge is running or chosen: there are no rules to show. */
+    public final boolean active;
     public final List<Rule> rules;
     /** Lives left, or null without the lives rule. */
     public final Integer lives;
@@ -39,6 +41,7 @@ public final class ChallengeState {
     public final boolean started;
 
     private ChallengeState(JSONObject data) throws JSONException {
+        active = !data.has("active") || flag(data, "active");
         JSONArray values = array(data, "rules", 32);
         List<Rule> list = new ArrayList<>(values.length());
         for (int i = 0; i < values.length(); i++) list.add(new Rule(object(values.get(i), "rule")));

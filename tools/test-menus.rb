@@ -343,7 +343,7 @@ $rider_ready = false
 check([exploration.fly_points(0), exploration.fly_destination(0, 0)], [[], nil], "no flying when the Pokérider cannot")
 
 # The Nuzlocke challenge, as the rulebook lists it.
-check(menus.challenge, nil, "no challenge without the plugin")
+check(menus.challenge, { "active" => false, "rules" => [] }, "no challenge without the plugin")
 module ChallengeModes
   RULES = {
     PERMAFAINT: { desc: "Regla A" }, MODOVIDAS: { desc: "Regla vidas" },
@@ -359,9 +359,9 @@ end
 $PokemonGlobal.define_singleton_method(:sacred_ash_count) { 0 }
 $PokemonGlobal.define_singleton_method(:challenge_lives) { 7 }
 $PokemonGlobal.define_singleton_method(:max_party_size) { 5 }
-check(menus.challenge, nil, "no challenge until it is chosen")
+check(menus.challenge, { "active" => false, "rules" => [] }, "no challenge until it is chosen")
 ChallengeModes.chosen = true
-check(menus.challenge, { "rules" => [{ "id" => "PERMAFAINT", "text" => "es:Regla A" },
+check(menus.challenge, { "active" => true, "rules" => [{ "id" => "PERMAFAINT", "text" => "es:Regla A" },
                                      { "id" => "MODOVIDAS", "text" => nil },
                                      { "id" => "MODOASISTIDO", "text" => "es:Regla asistida" }],
                          "lives" => 7, "revives" => 0, "maxParty" => 5, "started" => false },

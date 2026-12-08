@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+﻿# SPDX-License-Identifier: GPL-3.0-only
 <#
 .SYNOPSIS
 Banco de capturas: abre cada vista del panel de la build de diagnóstico y captura las dos pantallas.
@@ -8,7 +8,8 @@ el panel abierto y la build de diagnóstico (io.github.adrigm.indigo.diagnostic)
 atiende al banco. Las órdenes llegan con «am broadcast» y solo las acepta un emisor con el permiso
 DUMP (la shell de adb), nunca otra app.
 
-El banco solo cambia de vista y pulsa teclas de navegación dentro de ellas: no usa objetos, no cambia
+El banco solo cambia de vista y pulsa teclas de navegación dentro del resumen, la tarjeta, la Pokédex y
+las reglas; el panel no le deja pulsar nada en Inicio, Equipo, Mapa ni Bolsa. No usa objetos, no cambia
 el orden del equipo, no vuela y no guarda. Aun así, haz una copia de tus partidas antes de usarlo.
 
 Las capturas se guardan en .local/bench/<fecha>/ (excluido de Git). La pantalla de abajo puede mostrar
@@ -41,19 +42,20 @@ if (-not $OutputDirectory) {
 }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
+# The arguments travel as one array: written loose, PowerShell would take "-d" or "-s" as its own.
 function Invoke-Adb {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+    param([string[]]$Arguments)
     $output = & $AdbPath @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw ('adb ' + ($Arguments -join ' ') + ' falló: ' + ($output | Out-String)) }
     return $output
 }
 
 # The game has to be running: the bench only drives a panel that is already open.
-$processes = Invoke-Adb shell pidof $ApplicationId
+$processes = Invoke-Adb @('shell', 'pidof', $ApplicationId)
 if (-not ($processes | Out-String).Trim()) { throw "$ApplicationId no está en marcha. Abre el juego y el panel." }
 
 if (-not $Displays -or $Displays.Count -lt 2) {
-    $listing = Invoke-Adb shell dumpsys SurfaceFlinger --display-id
+    $listing = Invoke-Adb @('shell', 'dumpsys', 'SurfaceFlinger', '--display-id')
     $found = @()
     foreach ($line in $listing) {
         if ("$line" -match '^Display (\d+) \(HWC display (\d+)\)') {
@@ -72,7 +74,7 @@ function Send-Bench {
     if ($Focus) { $arguments += @('--es', 'focus', $Focus) }
     if ($View) { $arguments += @('--es', 'view', $View) }
     if ($Key) { $arguments += @('--es', 'key', $Key) }
-    Invoke-Adb @arguments | Out-Null
+    Invoke-Adb $arguments | Out-Null
     Start-Sleep -Milliseconds $SettleMilliseconds
 }
 
@@ -119,6 +121,6 @@ foreach ($entry in $plan) {
 }
 Send-Bench -Focus 'game'
 
-$log = Invoke-Adb logcat -d -s IndigoDisplays:I
+$log = Invoke-Adb @('logcat', '-d', '-s', 'IndigoDisplays:I')
 $log | Select-String -Pattern 'bench |rejected|error' | Out-File -Encoding utf8 (Join-Path $OutputDirectory 'logcat.txt')
 Write-Host "Capturas en $OutputDirectory"

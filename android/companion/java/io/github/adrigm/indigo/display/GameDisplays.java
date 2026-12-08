@@ -175,11 +175,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         String key = intent.getStringExtra("key");
         int code = key == null ? KeyEvent.KEYCODE_UNKNOWN
                 : KeyEvent.keyCodeFromString(key.startsWith("KEYCODE_") ? key : "KEYCODE_" + key);
-        if (code != KeyEvent.KEYCODE_UNKNOWN && panelFocus) {
-            long now = SystemClock.uptimeMillis();
-            panel.handlePanelKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
-            panel.handlePanelKey(new KeyEvent(now, now + 80, KeyEvent.ACTION_UP, code, 0));
-        }
+        if (code != KeyEvent.KEYCODE_UNKNOWN && panelFocus) panel.benchKey(code);
         Log.i(DisplayRouting.TAG, "bench view=" + shown + " key=" + key + " focus=" + panelFocus);
     }
 

@@ -110,6 +110,7 @@ final class RulesPage extends PixelView {
      */
     private List<String> paragraphs(ChallengeState s) {
         List<String> result = new ArrayList<>();
+        if (!s.active) return result;
         if (!s.started) result.add("El desafío empieza al conseguir las primeras Poké Balls.");
         for (ChallengeState.Rule rule : s.rules) {
             if (rule.text != null) result.add("- " + rule.text);
@@ -143,7 +144,8 @@ final class RulesPage extends PixelView {
         } else {
             List<String> lines = new ArrayList<>();
             for (String paragraph : paragraphs(s)) lines.addAll(pixels.wrap(small, paragraph, inner, 12));
-            if (lines.isEmpty()) lines.add("No hay reglas activas.");
+            if (!s.active) lines.add("No hay ningún desafío Nuzlocke en marcha.");
+            else if (lines.isEmpty()) lines.add("No hay reglas activas.");
             lineCount = lines.size();
             first = Math.max(0, Math.min(first, lineCount - visible));
             for (int i = 0; i < visible && first + i < lineCount; i++)

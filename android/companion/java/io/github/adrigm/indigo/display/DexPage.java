@@ -454,11 +454,11 @@ final class DexPage extends PixelView {
             if (tab != null && tab.getHeight() >= 56)
                 pixels.image(tab, 0, i == 0 ? 28 : 0, Math.min(86, tab.getWidth()), 28, x0 + 78 + 90 * i, y0 + 9);
         }
-        // Both arrows are grey on the first and the last page.
+        // On the first page the left arrow is grey and the right one white.
         Bitmap arrows = image(DEX, "page_arrows");
-        if (arrows != null && arrows.getWidth() >= 38 && arrows.getHeight() >= 24) {
+        if (arrows != null && arrows.getWidth() >= 38 && arrows.getHeight() >= 48) {
             pixels.image(arrows, 0, 0, 18, 24, x0 + 56, y0 + 11);
-            pixels.image(arrows, 20, 0, 18, 24, x0 + 438, y0 + 11);
+            pixels.image(arrows, 20, 24, 18, 24, x0 + 438, y0 + 11);
         }
     }
 
