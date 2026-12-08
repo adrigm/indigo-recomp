@@ -83,6 +83,11 @@ public final class BattleState {
         /** A move's PP, or -1 when the choice is not a move. */
         public final int pp;
         public final int maxPp;
+        /** An item's id, for its picture in Graphics/Items, or null. */
+        public final String item;
+        /** The Bag's pocket this choice opens (from 1), or -1; and whether it is the one shown. */
+        public final int pocket;
+        public final boolean current;
 
         private Option(JSONObject data) throws JSONException {
             token = string(data, "token", 96, false);
@@ -93,6 +98,9 @@ public final class BattleState {
             typeIcon = data.has("typeIcon") && !data.isNull("typeIcon") ? integer(data, "typeIcon", 0, 63) : -1;
             maxPp = data.has("maxPp") ? integer(data, "maxPp", 0, 999) : -1;
             pp = data.has("pp") && maxPp >= 0 ? integer(data, "pp", 0, maxPp) : -1;
+            item = data.has("item") ? nullableString(data, "item", 64) : null;
+            pocket = data.has("pocket") && !data.isNull("pocket") ? integer(data, "pocket", 1, 32) : -1;
+            current = data.has("current") && flag(data, "current");
         }
     }
 }

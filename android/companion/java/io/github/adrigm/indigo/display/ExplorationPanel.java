@@ -96,7 +96,8 @@ public final class ExplorationPanel extends LinearLayout {
         setFocusable(false);
         noDefaultHighlight(this);
 
-        tabStrip = new TabStrip(context, embedded ? "Volver" : "Cerrar", toggleFocus != null, close != null,
+        // On its own screen the panel stays open: only over the game does it need a way back.
+        tabStrip = new TabStrip(context, "Volver", toggleFocus != null, embedded && close != null,
                 new TabStrip.Listener() {
                     @Override public void selectTab(int section) { ExplorationPanel.this.selectTab(section, true); }
                     @Override public void toggleFocus() { if (ExplorationPanel.this.toggleFocus != null) ExplorationPanel.this.toggleFocus.run(); }

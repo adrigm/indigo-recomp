@@ -5,7 +5,8 @@ import android.content.Context;
 
 /**
  * The panel's top row in game pixels: its sections, who has the controller
- * (game or panel) and the close button. Taps choose a section.
+ * (game or panel) and, over the game on one screen, the button back to it.
+ * Taps choose a section.
  */
 final class TabStrip extends PixelView {
     interface Listener {
@@ -65,9 +66,9 @@ final class TabStrip extends PixelView {
         pixels.clear(PanelStyle.BACKGROUND_DARK);
         String focusLabel = panelFocus ? "Mando: panel" : "Mando: juego";
         focusWidth = Math.max(pixels.measure(small, "Mando: panel"), pixels.measure(small, "Mando: juego")) + 20;
-        closeWidth = pixels.measure(small, closeLabel) + 20;
+        closeWidth = canClose ? pixels.measure(small, closeLabel) + 20 : 0;
         closeLeft = width - 2 - closeWidth;
-        focusLeft = closeLeft - 4 - focusWidth;
+        focusLeft = closeLeft - (canClose ? 4 : 0) - focusWidth;
         int count = Math.max(1, sections.length);
         tabWidth = Math.max(40, (focusLeft - 6 - 2 - 4 * (count - 1)) / count);
         for (int index = 0; index < sections.length; index++) {
@@ -87,7 +88,7 @@ final class TabStrip extends PixelView {
             }
         }
         button(pixels, small, focusLeft, focusWidth, focusLabel, panelFocus);
-        button(pixels, small, closeLeft, closeWidth, closeLabel, false);
+        if (canClose) button(pixels, small, closeLeft, closeWidth, closeLabel, false);
     }
 
     /** A small flat button; lit in the cursor colour while the panel has the controller. */

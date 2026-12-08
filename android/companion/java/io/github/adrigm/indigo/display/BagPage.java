@@ -113,6 +113,11 @@ final class BagPage extends PixelView {
     private int command;
     private String commandItem;
 
+    /** A pocket's own colour, as the Bag tints its moving dots; pockets count from 1. */
+    static int pocketColor(int pocket) {
+        return POCKET_COLORS[(Math.max(1, pocket) - 1) % POCKET_COLORS.length][2];
+    }
+
     BagPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;

@@ -29,6 +29,10 @@ final class BattlePage extends PixelView {
     /** The game's move buttons (cursor_fight) are 46 pixels a type: the type colours come from them. */
     private static final int BUTTON_HEIGHT = 46, TYPE_HEIGHT = 28;
     private static final int TOP = 2, MARGIN = 6, GAP = 6, HEADER = 56, ROW = 40, CANCEL = 40;
+    /** Room between buttons for the selection frame, and how far the frame stands out from its button. */
+    private static final int SPACE = 14, FRAME_OUT = 6;
+    /** The Bag in battle: an item's button and a pocket's, in one row or two. */
+    private static final int ITEM_ROW = 56, POCKET_ROW = 56, POCKET_ROW_SMALL = 44;
     /** The fourth-generation command layout: space above the row of small buttons, and how much lower the centre one sits. */
     private static final int ROW_GAP = 16, RUN_DROP = 10;
     // Añil's battle text colours.
@@ -37,7 +41,8 @@ final class BattlePage extends PixelView {
     private static final int[] COMMAND_COLORS = {
             Color.rgb(216, 60, 52), Color.rgb(228, 150, 36), Color.rgb(68, 168, 76), Color.rgb(52, 116, 212)};
     private static final int EXTRA_COLOR = Color.rgb(132, 108, 196), CANCEL_COLOR = Color.rgb(104, 112, 140);
-    private static final int CHOSEN_RING = Color.rgb(248, 208, 56);
+    /** The selection frame: gold, edged in dark so it reads on any colour. */
+    private static final int CHOSEN_RING = Color.rgb(248, 208, 56), CHOSEN_EDGE = Color.rgb(48, 40, 24);
     /** The least contrast a button's colour keeps with its white label (WCAG's ratio). */
     private static final double WHITE_CONTRAST = 3.0;
     /** The rings behind the buttons: how far apart, how large and how thick. */
@@ -62,6 +67,10 @@ final class BattlePage extends PixelView {
     private int selected;
     /** Columns the current choices are laid out in, for the d-pad. */
     private int columns = 1;
+    /** The Bag's items in the order of its grid, how many a page holds and the page shown. */
+    private final List<Integer> gridItems = new ArrayList<>();
+    private int gridPerPage = 8, gridPage;
+    private int[] previousPageBox, nextPageBox;
     /** A small canvas for a label drawn twice the font's size, reused. */
     private Bitmap labelFace;
     private Canvas labelCanvas;
@@ -141,6 +150,16 @@ final class BattlePage extends PixelView {
                 choose(state.options.get(selected).token, state.decisionId, state.battleId);
             return true;
         }
+        if (bagLayout()) {
+            int next = bagStep(key);
+            if (next >= 0 && next != selected) {
+                selected = next;
+                if (sounds != null) sounds.play(MenuSounds.CURSOR);
+                describe();
+                redraw();
+            }
+            return true;
+        }
         if (commandLayout()) {
             int next = commandStep(key);
             if (next >= 0 && next != selected) {
@@ -182,6 +201,8 @@ final class BattlePage extends PixelView {
     @Override protected boolean tap(int x, int y) {
         if (cancelBox != null && inside(cancelBox, x, y)) return handleBattleCancel();
         if (state == null || state.decisionId == null) return false;
+        if (previousPageBox != null && inside(previousPageBox, x, y)) return turnPage(-1);
+        if (nextPageBox != null && inside(nextPageBox, x, y)) return turnPage(1);
         for (int i = 0; i < boxes.size() && i < state.options.size(); i++) {
             int[] box = boxes.get(i);
             if (box == null || !inside(box, x, y)) continue;
@@ -225,8 +246,13 @@ final class BattlePage extends PixelView {
         int top = TOP + HEADER + GAP;
         int bottom = height - (state.canCancel ? CANCEL + GAP : 0) - GAP;
         boolean drawn = false;
+        previousPageBox = nextPageBox = null;
         if ("command".equals(state.phase)) drawn = commands(pixels, font, top, width, bottom);
         else if ("fight".equals(state.phase)) drawn = moves(pixels, font, top, width, bottom);
+        else if (bagLayout()) {
+            bag(pixels, font, top, width, bottom, height);
+            drawn = true;
+        }
         if (!drawn) list(pixels, font, top, width, bottom);
         if (state.canCancel) cancel(pixels, width, height);
     }
@@ -277,8 +303,7 @@ final class BattlePage extends PixelView {
             boxes.add(place);
             boolean enabled = option.enabled && !pending;
             int color = readable(COMMAND_COLORS[i]);
-            button(pixels, place[0], place[1], place[2], place[3], i == 0 ? 24 : 16, color, i == selected && focused,
-                    enabled);
+            button(pixels, place[0], place[1], place[2], place[3], i == 0 ? 24 : 16, color, marked(i), enabled);
             Bitmap icon = i == 0 ? actorIcon() : null;
             if (icon == null) {
                 label(pixels, font, option.label, place[0], place[1], place[2], place[3], i == 0 ? 2 : 1, color, enabled);
@@ -372,26 +397,27 @@ final class BattlePage extends PixelView {
             boxes.clear();
             return false;
         }
-        int gridBottom = bottom - (extras.isEmpty() ? 0 : ROW + GAP);
+        int gridTop = top + FRAME_OUT;
+        int gridBottom = bottom - (extras.isEmpty() ? 0 : ROW + SPACE);
         int rows = (moveIndexes.size() + 1) / 2;
-        int cellWidth = (width - 2 * MARGIN - GAP) / 2;
-        int cellHeight = Math.min(112, (gridBottom - top - (rows - 1) * GAP) / rows);
+        int cellWidth = (width - 2 * MARGIN - SPACE) / 2;
+        int cellHeight = Math.min(112, (gridBottom - gridTop - (rows - 1) * SPACE) / rows);
         if (cellHeight < 56) {
             boxes.clear();
             return false;
         }
-        int y0 = top + Math.max(0, (gridBottom - top - rows * cellHeight - (rows - 1) * GAP) / 2);
+        int y0 = gridTop + Math.max(0, (gridBottom - gridTop - rows * cellHeight - (rows - 1) * SPACE) / 2);
         Pixels.Font small = PanelStyle.smallFont(art);
         Bitmap types = image(GameFiles.UI, "types");
         columns = 2;
         for (int index : moveIndexes) {
             BattleState.Option option = state.options.get(index);
-            int x = MARGIN + (index % 2) * (cellWidth + GAP);
-            int y = y0 + (index / 2) * (cellHeight + GAP);
+            int x = MARGIN + (index % 2) * (cellWidth + SPACE);
+            int y = y0 + (index / 2) * (cellHeight + SPACE);
             boxes.set(index, new int[]{x, y, cellWidth, cellHeight});
             boolean enabled = option.enabled && !pending;
             int color = readable(typeColor(sheet, option.typeIcon));
-            button(pixels, x, y, cellWidth, cellHeight, 16, color, index == selected && focused, enabled);
+            button(pixels, x, y, cellWidth, cellHeight, 16, color, marked(index), enabled);
             label(pixels, font, option.label, x, y + 4, cellWidth, cellHeight / 2, 1, color, enabled);
             int lineY = y + cellHeight - 12 - TYPE_HEIGHT;
             if (types != null && types.getHeight() >= (option.typeIcon + 1) * TYPE_HEIGHT)
@@ -405,14 +431,14 @@ final class BattlePage extends PixelView {
                         Pixels.RIGHT, ppBase, ppShadow);
             }
         }
-        int extraWidth = extras.isEmpty() ? 0 : (width - 2 * MARGIN - (extras.size() - 1) * GAP) / extras.size();
+        int extraWidth = extras.isEmpty() ? 0 : (width - 2 * MARGIN - (extras.size() - 1) * SPACE) / extras.size();
         for (int i = 0; i < extras.size(); i++) {
             int index = extras.get(i);
             BattleState.Option option = state.options.get(index);
-            int x = MARGIN + i * (extraWidth + GAP), y = bottom - ROW;
+            int x = MARGIN + i * (extraWidth + SPACE), y = bottom - ROW;
             boxes.set(index, new int[]{x, y, extraWidth, ROW});
             boolean enabled = option.enabled && !pending;
-            button(pixels, x, y, extraWidth, ROW, 12, EXTRA_COLOR, index == selected && focused, enabled);
+            button(pixels, x, y, extraWidth, ROW, 12, EXTRA_COLOR, marked(index), enabled);
             label(pixels, small, option.label, x, y, extraWidth, ROW, 1, EXTRA_COLOR, enabled);
         }
         return true;
@@ -422,12 +448,13 @@ final class BattlePage extends PixelView {
      * A button in the manner of the fourth generation, drawn here and not
      * taken from any game: a rounded box in its colour, its upper half
      * lighter in steps towards the top, with a light rim inside a dark
-     * outline; a gold ring round the one the controller is on.
+     * outline; the selection frame round the one the cursor is on.
      */
     private static void button(Pixels pixels, int x, int y, int width, int height, int radius, int color,
             boolean chosen, boolean enabled) {
         if (!enabled) color = blend(color, Color.rgb(128, 128, 136), 0.65f);
-        if (chosen) pixels.roundRect(x - 4, y - 4, width + 8, height + 8, radius + 4, CHOSEN_RING);
+        if (chosen) frame(pixels, x - FRAME_OUT, y - FRAME_OUT, width + 2 * FRAME_OUT, height + 2 * FRAME_OUT,
+                radius + FRAME_OUT);
         pixels.roundRect(x, y, width, height, radius, darker(color, 0.5f));
         pixels.roundRect(x + 2, y + 2, width - 4, height - 4, radius - 2, blend(color, Color.WHITE, 0.55f));
         pixels.roundRect(x + 5, y + 5, width - 10, height - 10, radius - 5, color);
@@ -440,6 +467,21 @@ final class BattlePage extends PixelView {
             canvas.restore();
         }
         pixels.rect(x + radius, y + 8, width - 2 * radius, 2, blend(color, Color.WHITE, 0.55f));
+    }
+
+    /** The selection frame: a gold band with a dark edge on both sides, five pixels in all, inside the box. */
+    private static void frame(Pixels pixels, int x, int y, int width, int height, int radius) {
+        pixels.roundOutline(x, y, width, height, radius, 5, CHOSEN_EDGE);
+        pixels.roundOutline(x + 1, y + 1, width - 2, height - 2, radius - 1, 3, CHOSEN_RING);
+    }
+
+    /**
+     * Whether the option carries the selection frame: the panel's cursor while
+     * it has the controller, otherwise the game's own cursor, which the
+     * player moves with the controller on the game.
+     */
+    private boolean marked(int index) {
+        return index == selected && (focused || state != null && index == cursorIndex(state.cursorToken));
     }
 
     /**
@@ -504,6 +546,168 @@ final class BattlePage extends PixelView {
         return blend(color, Color.BLACK, amount);
     }
 
+    /** Whether this is the Bag's choice of an item: its pockets come as choices too. */
+    private boolean bagLayout() {
+        if (state == null || !"item".equals(state.phase)) return false;
+        for (BattleState.Option option : state.options) if (option.pocket > 0) return true;
+        return false;
+    }
+
+    /**
+     * The Bag in battle: a large button for each pocket with something to
+     * use, the one shown lit and underlined, and its items beneath as large
+     * buttons two by two, with their pictures and how many are left, a page
+     * at a time. The arrows at the foot turn the pages.
+     */
+    private void bag(Pixels pixels, Pixels.Font font, int top, int width, int bottom, int height) {
+        Pixels.Font small = PanelStyle.smallFont(art);
+        List<Integer> pockets = new ArrayList<>();
+        gridItems.clear();
+        int shown = 0;
+        for (int i = 0; i < state.options.size(); i++) {
+            BattleState.Option option = state.options.get(i);
+            boxes.add(null);
+            if (option.pocket > 0) {
+                pockets.add(i);
+                if (option.current) shown = option.pocket;
+            } else {
+                gridItems.add(i);
+            }
+        }
+        columns = 2;
+        int inner = width - 2 * MARGIN;
+        int pocketRows = pockets.size() <= 4 ? 1 : 2;
+        int pocketColumns = Math.max(1, (pockets.size() + pocketRows - 1) / pocketRows);
+        int pocketHeight = pocketRows == 1 ? POCKET_ROW : POCKET_ROW_SMALL;
+        int pocketWidth = (inner - (pocketColumns - 1) * SPACE) / pocketColumns;
+        int y0 = top + FRAME_OUT;
+        for (int k = 0; k < pockets.size(); k++) {
+            int index = pockets.get(k);
+            BattleState.Option option = state.options.get(index);
+            int x = MARGIN + (k % pocketColumns) * (pocketWidth + SPACE);
+            int y = y0 + (k / pocketColumns) * (pocketHeight + SPACE);
+            boxes.set(index, new int[]{x, y, pocketWidth, pocketHeight});
+            boolean enabled = option.enabled && !pending;
+            int color = readable(BagPage.pocketColor(option.pocket));
+            // The pockets not shown are greyed, like tabs behind the open one.
+            if (!option.current) color = blend(color, Color.rgb(112, 116, 132), 0.6f);
+            button(pixels, x, y, pocketWidth, pocketHeight, 14, color, marked(index), enabled);
+            label(pixels, font, option.label, x, y, pocketWidth, pocketHeight - (option.current ? 6 : 0), 1, color,
+                    enabled);
+            if (option.current) pixels.rect(x + 20, y + pocketHeight - 13, pocketWidth - 40, 3, TEXT);
+        }
+
+        int gridTop = y0 + (pockets.isEmpty() ? 0 : pocketRows * pocketHeight + pocketRows * SPACE + 4);
+        int cellWidth = (inner - SPACE) / 2;
+        int rows = Math.max(1, (bottom - gridTop + SPACE) / (ITEM_ROW + SPACE));
+        gridPerPage = rows * 2;
+        int pages = Math.max(1, (gridItems.size() + gridPerPage - 1) / gridPerPage);
+        int position = gridItems.indexOf(selected);
+        if (position >= 0) gridPage = position / gridPerPage;
+        gridPage = Math.max(0, Math.min(gridPage, pages - 1));
+        int color = readable(BagPage.pocketColor(shown > 0 ? shown : 2));
+        int first = gridPage * gridPerPage;
+        for (int k = first; k < gridItems.size() && k < first + gridPerPage; k++) {
+            int index = gridItems.get(k);
+            BattleState.Option option = state.options.get(index);
+            int x = MARGIN + ((k - first) % 2) * (cellWidth + SPACE);
+            int y = gridTop + ((k - first) / 2) * (ITEM_ROW + SPACE);
+            boxes.set(index, new int[]{x, y, cellWidth, ITEM_ROW});
+            boolean enabled = option.enabled && !pending;
+            button(pixels, x, y, cellWidth, ITEM_ROW, 14, color, marked(index), enabled);
+            int textLeft = x + 14;
+            Bitmap icon = option.item == null ? null : image(GameFiles.ITEMS, option.item);
+            if (icon != null) {
+                int size = Math.min(48, Math.min(icon.getWidth(), icon.getHeight()));
+                pixels.image(icon, 0, 0, size, size, x + 8 + (48 - size) / 2, y + (ITEM_ROW - size) / 2);
+                textLeft = x + 60;
+            }
+            int base = enabled ? TEXT : Color.rgb(224, 224, 228), outline = darker(color, 0.6f);
+            int detailWidth = option.detail == null || option.detail.isEmpty() ? 0
+                    : pixels.measure(small, option.detail) + 8;
+            pixels.outlined(font, option.label, textLeft - 2, y, x + cellWidth - 10 - detailWidth - textLeft, ITEM_ROW,
+                    Pixels.LEFT, base, outline);
+            if (detailWidth > 0)
+                pixels.outlined(small, option.detail, x + cellWidth - 14 - detailWidth, y, detailWidth + 4, ITEM_ROW,
+                        Pixels.RIGHT, base, outline);
+        }
+        if (gridItems.isEmpty())
+            pixels.text(font, "Nada que usar en este bolsillo.", MARGIN, gridTop, inner, ITEM_ROW, Pixels.CENTER,
+                    PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
+        if (pages <= 1) return;
+        // The pages: arrows at the foot, beside Volver, and which page this is.
+        int y = height - GAP - CANCEL;
+        String where = "Página " + (gridPage + 1) + " de " + pages;
+        int whereWidth = pixels.measure(small, where) + 16;
+        previousPageBox = new int[]{MARGIN, y, 64, CANCEL};
+        nextPageBox = new int[]{MARGIN + 64 + whereWidth, y, 64, CANCEL};
+        pageButton(pixels, previousPageBox, false, gridPage > 0);
+        pixels.text(small, where, MARGIN + 64, y, whereWidth, CANCEL, Pixels.CENTER, PanelStyle.LIGHT_BASE,
+                PanelStyle.LIGHT_SHADOW);
+        pageButton(pixels, nextPageBox, true, gridPage + 1 < pages);
+    }
+
+    private static void pageButton(Pixels pixels, int[] box, boolean next, boolean enabled) {
+        button(pixels, box[0], box[1], box[2], box[3], 12, CANCEL_COLOR, false, enabled);
+        int color = enabled ? TEXT : Color.rgb(200, 200, 208);
+        pixels.arrow(box[0] + box[2] / 2 - 7, box[1] + box[3] / 2 - 9, 14, 18, next, color);
+    }
+
+    /**
+     * Where the d-pad goes in the Bag: to the nearest button that way, and
+     * past the grid's edge to the next or previous page.
+     */
+    private int bagStep(int key) {
+        int[] from = selected >= 0 && selected < boxes.size() ? boxes.get(selected) : null;
+        if (from == null) return gridItems.isEmpty() ? firstEnabled() : gridItems.get(0);
+        float fx = from[0] + from[2] / 2f, fy = from[1] + from[3] / 2f;
+        int best = -1;
+        float bestScore = Float.MAX_VALUE;
+        for (int i = 0; i < boxes.size() && i < state.options.size(); i++) {
+            int[] box = boxes.get(i);
+            if (box == null || i == selected || !state.options.get(i).enabled) continue;
+            float dx = box[0] + box[2] / 2f - fx, dy = box[1] + box[3] / 2f - fy;
+            float along = key == KeyEvent.KEYCODE_DPAD_RIGHT ? dx : key == KeyEvent.KEYCODE_DPAD_LEFT ? -dx
+                    : key == KeyEvent.KEYCODE_DPAD_DOWN ? dy : -dy;
+            float across = key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_DPAD_LEFT ? dy : dx;
+            if (along < 4) continue;
+            float score = along + 2 * Math.abs(across);
+            if (score < bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        if (best >= 0) return best;
+        int position = gridItems.indexOf(selected);
+        if (position < 0 || gridPerPage <= 0) return -1;
+        int page = position / gridPerPage, within = position % gridPerPage, row = within / 2, column = within % 2;
+        int target;
+        if (key == KeyEvent.KEYCODE_DPAD_RIGHT) target = (page + 1) * gridPerPage + row * 2;
+        else if (key == KeyEvent.KEYCODE_DPAD_LEFT) target = page > 0 ? (page - 1) * gridPerPage + row * 2 + 1 : -1;
+        else if (key == KeyEvent.KEYCODE_DPAD_DOWN) target = (page + 1) * gridPerPage + column;
+        else target = -1;
+        if (target < 0 || target / gridPerPage == page) return -1;
+        // A shorter last page: the nearest item on it.
+        target = Math.min(target, gridItems.size() - 1);
+        if (target < 0 || target / gridPerPage == page) return -1;
+        int index = gridItems.get(target);
+        return state.options.get(index).enabled ? index : -1;
+    }
+
+    /** Turns the Bag's page from the arrows, the cursor going to the page's first item. */
+    private boolean turnPage(int step) {
+        int pages = Math.max(1, (gridItems.size() + gridPerPage - 1) / Math.max(1, gridPerPage));
+        int page = gridPage + step;
+        if (page < 0 || page >= pages) return false;
+        gridPage = page;
+        int index = gridItems.get(page * gridPerPage);
+        if (state.options.get(index).enabled) selected = index;
+        if (sounds != null) sounds.play(MenuSounds.CURSOR);
+        describe();
+        redraw();
+        return true;
+    }
+
     /** Any other choice: one row each in the player's menu frame, scrolled to keep the chosen one in view. */
     private void list(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
         int count = state.options.size();
@@ -524,7 +728,7 @@ final class BattlePage extends PixelView {
 
     private void cell(Pixels pixels, Pixels.Font font, BattleState.Option option, int index, int x, int y, int width,
             int height) {
-        boolean chosen = index == selected && focused;
+        boolean chosen = marked(index);
         boolean enabled = option.enabled && !pending;
         boxes.set(index, new int[]{x, y, width, height});
         boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
@@ -537,7 +741,7 @@ final class BattlePage extends PixelView {
         if (detailWidth > 0)
             pixels.text(small, option.detail, x + width - 12 - detailWidth, y, detailWidth, height, Pixels.RIGHT,
                     PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
-        if (chosen) PanelStyle.cursor(pixels, x, y, width, height);
+        if (chosen) frame(pixels, x, y, width, height, 6);
     }
 
     private void cancel(Pixels pixels, int width, int height) {
