@@ -208,8 +208,8 @@ final class BattlePage extends PixelView {
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth();
         int height = pixelHeight();
-        pixels.clear(PanelStyle.BACKGROUND);
-        pattern(pixels, width, height);
+        PanelStyle.paintBackground(pixels, width, height);
+        if (!flat()) pattern(pixels, width, height);
         boxes.clear();
         cancelBox = null;
         Pixels.Font font = PanelStyle.font(art);
@@ -312,7 +312,7 @@ final class BattlePage extends PixelView {
      * battle screens.
      */
     private static void pattern(Pixels pixels, int width, int height) {
-        int color = blend(PanelStyle.BACKGROUND, Color.WHITE, 0.07f);
+        int color = blend(PanelStyle.background(), Color.WHITE, 0.07f);
         for (int row = 0; row * PATTERN_STEP - PATTERN_STEP / 2 < height + PATTERN_RADIUS; row++) {
             int y = row * PATTERN_STEP;
             for (int x = (row % 2) * PATTERN_STEP / 2; x < width + PATTERN_RADIUS; x += PATTERN_STEP)
@@ -427,6 +427,13 @@ final class BattlePage extends PixelView {
     private static void button(Pixels pixels, int x, int y, int width, int height, int radius, int color,
             boolean chosen, boolean enabled) {
         if (!enabled) color = blend(color, Color.rgb(128, 128, 136), 0.65f);
+        if (flat()) {
+            // The modern theme: a flat card in the colour, a soft shadow under it, the cursor's ring round it.
+            if (chosen) pixels.roundOutline(x - 6, y - 6, width + 12, height + 12, radius + 6, 3, PanelStyle.cursorColor());
+            pixels.roundRect(x, y + 3, width, height, radius, 0x29000000);
+            pixels.roundRect(x, y, width, height, radius, color);
+            return;
+        }
         if (chosen) pixels.roundRect(x - 4, y - 4, width + 8, height + 8, radius + 4, CHOSEN_RING);
         pixels.roundRect(x, y, width, height, radius, darker(color, 0.5f));
         pixels.roundRect(x + 2, y + 2, width - 4, height - 4, radius - 2, blend(color, Color.WHITE, 0.55f));
@@ -451,6 +458,14 @@ final class BattlePage extends PixelView {
             int color, boolean enabled) {
         int base = enabled ? TEXT : Color.rgb(224, 224, 228);
         int shadow = darker(color, 0.6f);
+        if (flat()) {
+            pixels.text(scale > 1 ? font.times(scale) : font, text, x + 10, y, width - 20, height, Pixels.CENTER, base, 0);
+            return;
+        }
+        if (font.smooth() && scale > 1) {
+            pixels.outlined(font.times(scale), text, x + 10, y, width - 20, height, Pixels.CENTER, base, shadow);
+            return;
+        }
         if (scale <= 1) {
             pixels.outlined(font, text, x + 10, y, width - 20, height, Pixels.CENTER, base, shadow);
             return;
@@ -464,6 +479,11 @@ final class BattlePage extends PixelView {
         new Pixels(labelCanvas).outlined(font, text, 0, 0, faceWidth, faceHeight, Pixels.CENTER, base, shadow);
         pixels.imageScaled(labelFace, 0, 0, faceWidth, faceHeight, x + (width - faceWidth * scale) / 2,
                 y + (height - faceHeight * scale) / 2, scale);
+    }
+
+    /** Whether buttons are drawn flat, for the modern theme. */
+    private static boolean flat() {
+        return PanelStyle.theme().frame == PanelTheme.Frame.FLAT;
     }
 
     /** A move type's colour, as the game's own move button has it (the pixel its text colour comes from). */
@@ -517,9 +537,10 @@ final class BattlePage extends PixelView {
         }
         Pixels.Font small = PanelStyle.smallFont(art);
         if (first > 0)
-            pixels.text(small, "▲", width - MARGIN - 24, top - GAP - 14, 20, 14, Pixels.CENTER, PanelStyle.LIGHT_BASE, 0);
+            pixels.text(small, "▲", width - MARGIN - 24, top - GAP - 14, 20, 14, Pixels.CENTER,
+                    PanelStyle.onBackground(true), 0);
         if (first + visible < count)
-            pixels.text(small, "▼", width - MARGIN - 24, bottom, 20, 14, Pixels.CENTER, PanelStyle.LIGHT_BASE, 0);
+            pixels.text(small, "▼", width - MARGIN - 24, bottom, 20, 14, Pixels.CENTER, PanelStyle.onBackground(true), 0);
     }
 
     private void cell(Pixels pixels, Pixels.Font font, BattleState.Option option, int index, int x, int y, int width,
@@ -528,15 +549,18 @@ final class BattlePage extends PixelView {
         boolean enabled = option.enabled && !pending;
         boxes.set(index, new int[]{x, y, width, height});
         boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
-        if (chosen) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
+        if (chosen) {
+            PanelStyle.selection(pixels, x + 4, y + 4, width - 8, height - 8);
+            dark = PanelStyle.selectionDark();
+        }
         Pixels.Font small = PanelStyle.smallFont(art);
         int detailWidth = option.detail == null || option.detail.isEmpty() ? 0
                 : Math.min(width / 2, pixels.measure(small, option.detail) + 8);
         pixels.text(font, option.label, x + 12, y, width - 24 - detailWidth, height, Pixels.LEFT,
-                PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
+                PanelStyle.base(dark, enabled), PanelStyle.shadow(dark, enabled));
         if (detailWidth > 0)
             pixels.text(small, option.detail, x + width - 12 - detailWidth, y, detailWidth, height, Pixels.RIGHT,
-                    PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
+                    PanelStyle.base(dark, enabled), PanelStyle.shadow(dark, enabled));
         if (chosen) PanelStyle.cursor(pixels, x, y, width, height);
     }
 

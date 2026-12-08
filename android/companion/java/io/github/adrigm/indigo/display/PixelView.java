@@ -16,6 +16,11 @@ import android.view.View;
  * <p>Subclasses lay out in {@link #pixelWidth()} by {@link #pixelHeight()}
  * pixels and draw in {@link #paint}; {@link #redraw} asks for a new frame.
  * A tap arrives in the same pixels through {@link #tap}.
+ *
+ * <p>The page is drawn in the panel's theme ({@link PanelStyle#chosen}), or in
+ * Añil's when it copies one of the game's screens ({@link #keepsGameLook}). A
+ * smooth theme draws the page at the screen's resolution, still laid out in
+ * game pixels, so that its clean font is sharp.
  */
 abstract class PixelView extends View implements GameArt.Listener {
     /**
@@ -31,6 +36,9 @@ abstract class PixelView extends View implements GameArt.Listener {
     private boolean dirty = true;
     private int fixedScale;
     private int scale = 1;
+    /** Screen pixels per game pixel in {@link #frame}: 1, or {@link #scale} for a smooth theme. */
+    private int frameScale = 1;
+    private int pixelsWide, pixelsHigh;
     private int offsetX, offsetY;
     /** How far a finger moves, in game pixels, before it drags instead of tapping. */
     private static final int DRAG_SLOP = 10;
@@ -143,11 +151,46 @@ abstract class PixelView extends View implements GameArt.Listener {
     }
 
     int pixelWidth() {
-        return frame == null ? 0 : frame.getWidth();
+        return frame == null ? 0 : pixelsWide;
     }
 
     int pixelHeight() {
-        return frame == null ? 0 : frame.getHeight();
+        return frame == null ? 0 : pixelsHigh;
+    }
+
+    /** Whether this page copies one of the game's screens and keeps its look whatever the theme. */
+    protected boolean keepsGameLook() {
+        return false;
+    }
+
+    /** The look this page is drawn in. */
+    PanelTheme theme() {
+        return keepsGameLook() ? PanelTheme.GAME : PanelStyle.chosen();
+    }
+
+    /** The player chose another theme: draw the page again in it. */
+    void themeChanged() {
+        resize(getWidth(), getHeight());
+        redraw();
+    }
+
+    /**
+     * A bitmap for a layer of the page, as large as the page's frame; {@code old}
+     * is kept when it already fits. Draw on it with {@link #pixelsOn} and put it
+     * on the page with {@link Pixels#layer}.
+     */
+    Bitmap layer(Bitmap old) {
+        int w = Math.max(1, pixelsWide * frameScale), h = Math.max(1, pixelsHigh * frameScale);
+        if (old != null && old.getWidth() == w && old.getHeight() == h) return old;
+        if (old != null) old.recycle();
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+    }
+
+    /** Draws on a layer from {@link #layer} in game pixels. */
+    Pixels pixelsOn(Bitmap layer) {
+        Canvas canvas = new Canvas(layer);
+        canvas.scale(layer.getWidth() / (float) Math.max(1, pixelsWide), layer.getHeight() / (float) Math.max(1, pixelsHigh));
+        return new Pixels(canvas, layer.getWidth() > pixelsWide);
     }
 
     int pixelScale() {
@@ -199,13 +242,15 @@ abstract class PixelView extends View implements GameArt.Listener {
     private void resize(int width, int height) {
         if (width <= 0 || height <= 0) return;
         scale = fixedScale > 0 ? fixedScale : scaleFor(width, height);
-        int pixelsWide = Math.max(1, width / scale);
-        int pixelsHigh = Math.max(1, height / scale);
+        frameScale = theme().smooth ? scale : 1;
+        pixelsWide = Math.max(1, width / scale);
+        pixelsHigh = Math.max(1, height / scale);
         offsetX = (width - pixelsWide * scale) / 2;
         offsetY = (height - pixelsHigh * scale) / 2;
-        if (frame == null || frame.getWidth() != pixelsWide || frame.getHeight() != pixelsHigh) {
+        int frameWidth = pixelsWide * frameScale, frameHeight = pixelsHigh * frameScale;
+        if (frame == null || frame.getWidth() != frameWidth || frame.getHeight() != frameHeight) {
             if (frame != null) frame.recycle();
-            frame = Bitmap.createBitmap(pixelsWide, pixelsHigh, Bitmap.Config.ARGB_8888);
+            frame = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888);
             frameCanvas = new Canvas(frame);
         }
         redraw();
@@ -214,14 +259,24 @@ abstract class PixelView extends View implements GameArt.Listener {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (frame == null) return;
+        PanelTheme theme = theme();
+        if ((theme.smooth ? scale : 1) != frameScale) resize(getWidth(), getHeight());
         if (dirty) {
             dirty = false;
             frame.eraseColor(0);
-            paint(new Pixels(frameCanvas));
+            PanelTheme previous = PanelStyle.begin(theme);
+            frameCanvas.save();
+            frameCanvas.scale(frameScale, frameScale);
+            try {
+                paint(new Pixels(frameCanvas, frameScale > 1));
+            } finally {
+                frameCanvas.restore();
+                PanelStyle.end(previous);
+            }
         }
         canvas.save();
         canvas.translate(offsetX, offsetY);
-        canvas.scale(scale, scale);
+        canvas.scale(scale / frameScale, scale / frameScale);
         canvas.drawBitmap(frame, 0, 0, blit);
         canvas.restore();
     }
@@ -257,7 +312,7 @@ abstract class PixelView extends View implements GameArt.Listener {
             dragEnd(x, y, false);
             return true;
         }
-        if (x < 0 || y < 0 || x >= frame.getWidth() || y >= frame.getHeight()) return false;
+        if (x < 0 || y < 0 || x >= pixelsWide || y >= pixelsHigh) return false;
         boolean handled = tap(x, y);
         if (handled) performClick();
         return handled;

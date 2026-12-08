@@ -92,7 +92,7 @@ public final class ExplorationPanel extends LinearLayout {
         this.toggleFocus = toggleFocus;
         this.actions = actions;
         setOrientation(VERTICAL);
-        setBackgroundColor(PanelStyle.BACKGROUND_DARK);
+        setBackgroundColor(PanelStyle.chosen().backgroundDark);
         setFocusable(false);
         noDefaultHighlight(this);
 
@@ -197,6 +197,15 @@ public final class ExplorationPanel extends LinearLayout {
         content.addView(note, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46), Gravity.BOTTOM));
         selectTab(HOME, false);
         updateActions();
+    }
+
+    /** Draws the panel in the theme with this id from now on (Ajustes › Tema del panel). */
+    public void applyTheme(String id) {
+        if (!PanelStyle.choose(PanelTheme.byId(id))) return;
+        setBackgroundColor(PanelStyle.chosen().backgroundDark);
+        for (PixelView view : new PixelView[]{tabStrip, note, home, team, summary, card, rules, dex, mapPage, bagPage,
+                battle})
+            view.themeChanged();
     }
 
     /** The game's look for the pixel-drawn parts: fonts, frames, icons and menu sounds. */

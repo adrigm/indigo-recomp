@@ -16,6 +16,11 @@ Las capturas se guardan en .local/bench/<fecha>/ (excluido de Git). La pantalla 
 datos de la cuenta si el panel está cerrado: revisa las capturas antes de compartirlas.
 
 Funciona con Windows PowerShell 5.1 y con PowerShell 7.
+.PARAMETER Themes
+Temas del panel que se recorren, en orden (anil, nitido, moderno, retro). Cada tema se aplica solo
+mientras dura el banco, sin guardarse: al volver al juego se usa el elegido en Ajustes. Los datos,
+la tarjeta y la Pokédex conservan el aspecto de Añil en todos los temas, así que solo se capturan
+con el primero. Si se omite, se captura el tema actual.
 .PARAMETER Displays
 Identificadores de pantalla para «screencap -d», en el orden arriba,abajo. Si se omite, se toman
 de «dumpsys SurfaceFlinger --display-id» por orden de pantalla HWC.
@@ -23,6 +28,8 @@ de «dumpsys SurfaceFlinger --display-id» por orden de pantalla HWC.
 powershell -File tools/bench-screens.ps1
 .EXAMPLE
 powershell -File tools/bench-screens.ps1 -Displays 0,4 -SettleMilliseconds 2000
+.EXAMPLE
+powershell -File tools/bench-screens.ps1 -Themes anil,nitido,moderno,retro
 #>
 [CmdletBinding()]
 param(
@@ -30,6 +37,8 @@ param(
     [ValidatePattern('^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$')]
     [string]$ApplicationId = 'io.github.adrigm.indigo.diagnostic',
     [string[]]$Displays,
+    [ValidateSet('anil', 'nitido', 'moderno', 'retro')]
+    [string[]]$Themes,
     [ValidateRange(300, 10000)]
     [int]$SettleMilliseconds = 1500,
     [string]$OutputDirectory
@@ -79,8 +88,9 @@ if (-not $Displays -or $Displays.Count -lt 2) {
 $names = @('arriba', 'abajo')
 
 function Send-Bench {
-    param([string]$View, [string]$Key, [string]$Focus)
+    param([string]$View, [string]$Key, [string]$Focus, [string]$Theme)
     $arguments = @('shell', 'am', 'broadcast', '-a', 'io.github.adrigm.indigo.BENCH', '-p', $ApplicationId)
+    if ($Theme) { $arguments += @('--es', 'theme', $Theme) }
     if ($Focus) { $arguments += @('--es', 'focus', $Focus) }
     if ($View) { $arguments += @('--es', 'view', $View) }
     if ($Key) { $arguments += @('--es', 'key', $Key) }
@@ -104,30 +114,39 @@ function Save-Screens {
 }
 
 # Each step: a view, then the navigation keys pressed inside it, then the capture.
+# Game = the view copies one of the game's screens and looks the same in every theme.
 $plan = @(
     @{ Label = 'inicio'; View = 'home' },
     @{ Label = 'equipo'; View = 'team' },
-    @{ Label = 'datos-informacion'; View = 'summary:0' },
-    @{ Label = 'datos-notas'; Key = 'DPAD_RIGHT' },
-    @{ Label = 'datos-estadisticas'; Key = 'DPAD_RIGHT' },
-    @{ Label = 'datos-ev-iv'; Key = 'DPAD_RIGHT' },
-    @{ Label = 'datos-movimientos'; Key = 'DPAD_RIGHT' },
-    @{ Label = 'datos-movimiento'; Key = 'BUTTON_A' },
-    @{ Label = 'tarjeta'; View = 'card' },
-    @{ Label = 'tarjeta-dorso'; Key = 'BUTTON_A' },
-    @{ Label = 'pokedex'; View = 'dex' },
-    @{ Label = 'pokedex-2'; Key = 'BUTTON_A' },
-    @{ Label = 'pokedex-3'; Key = 'BUTTON_A' },
+    @{ Label = 'datos-informacion'; View = 'summary:0'; Game = $true },
+    @{ Label = 'datos-notas'; Key = 'DPAD_RIGHT'; Game = $true },
+    @{ Label = 'datos-estadisticas'; Key = 'DPAD_RIGHT'; Game = $true },
+    @{ Label = 'datos-ev-iv'; Key = 'DPAD_RIGHT'; Game = $true },
+    @{ Label = 'datos-movimientos'; Key = 'DPAD_RIGHT'; Game = $true },
+    @{ Label = 'datos-movimiento'; Key = 'BUTTON_A'; Game = $true },
+    @{ Label = 'tarjeta'; View = 'card'; Game = $true },
+    @{ Label = 'tarjeta-dorso'; Key = 'BUTTON_A'; Game = $true },
+    @{ Label = 'pokedex'; View = 'dex'; Game = $true },
+    @{ Label = 'pokedex-2'; Key = 'BUTTON_A'; Game = $true },
+    @{ Label = 'pokedex-3'; Key = 'BUTTON_A'; Game = $true },
     @{ Label = 'mapa'; View = 'map' },
     @{ Label = 'bolsa'; View = 'bag' },
     @{ Label = 'reglas'; View = 'rules' },
     @{ Label = 'inicio-final'; View = 'home' }
 )
 
+$rounds = if ($Themes) { $Themes } else { @('') }
+$first = $true
 Send-Bench -Focus 'panel'
-foreach ($entry in $plan) {
-    Send-Bench -View $entry.View -Key $entry.Key
-    Save-Screens -Label $entry.Label
+foreach ($theme in $rounds) {
+    if ($theme) { Send-Bench -Theme $theme }
+    foreach ($entry in $plan) {
+        if ($entry.Game -and -not $first) { continue }
+        Send-Bench -View $entry.View -Key $entry.Key
+        $label = if ($theme) { $theme + '-' + $entry.Label } else { $entry.Label }
+        Save-Screens -Label $label
+    }
+    $first = $false
 }
 Send-Bench -Focus 'game'
 

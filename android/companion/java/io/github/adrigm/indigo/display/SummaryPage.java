@@ -240,9 +240,14 @@ final class SummaryPage extends PixelView {
 
     // ------------------------------------------------------------------ drawing
 
+    /** It copies one of the game's screens. */
+    @Override protected boolean keepsGameLook() {
+        return true;
+    }
+
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth(), height = pixelHeight();
-        pixels.clear(PanelStyle.BACKGROUND);
+        pixels.clear(PanelStyle.background());
         pageBoxes.clear();
         moveBoxes.clear();
         int x0 = Math.max(0, (width - SCREEN_WIDTH) / 2), y0 = TOP;
@@ -253,7 +258,7 @@ final class SummaryPage extends PixelView {
         String background = s == null ? "bg_info" : s.egg ? "bg_egg" : detail ? "bg_movedetail" : "bg_" + PAGE_NAMES[page];
         Bitmap bg = image(SUMMARY, background);
         if (bg != null) pixels.image(bg, x0, y0);
-        else pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.SURFACE);
+        else pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.surface());
         if (s == null) {
             pixels.text(font, connected ? "Cargando…" : "En pausa", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER,
                     WHITE, WHITE_SHADOW);

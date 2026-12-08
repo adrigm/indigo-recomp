@@ -100,6 +100,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             game.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                 @Override public void onActivityResumed(Activity activity) {
                     resumed = true;
+                    // Back from Ajustes: the panel's theme may have changed.
+                    applyPanelTheme();
                 }
 
                 @Override public void onActivityPaused(Activity activity) {
@@ -160,13 +162,23 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         bench = null;
     }
 
-    /** One bench step: "focus" (panel or game), then "view" (a page or screen), then "key" (pressed and released). */
+    /** Draws the panel in the theme chosen in Ajustes. */
+    private void applyPanelTheme() {
+        if (view instanceof ExplorationPanel) ((ExplorationPanel) view).applyTheme(GameSettings.panelTheme(game));
+    }
+
+    /**
+     * One bench step: "theme" (shown until the game resumes, not saved), "focus"
+     * (panel or game), then "view" (a page or screen), then "key" (pressed and released).
+     */
     private void runBench(Intent intent) {
         if (!(view instanceof ExplorationPanel)) {
             Log.i(DisplayRouting.TAG, "bench no-panel");
             return;
         }
         ExplorationPanel panel = (ExplorationPanel) view;
+        String theme = intent.getStringExtra("theme");
+        if (theme != null) panel.applyTheme(theme);
         String focus = intent.getStringExtra("focus");
         if ("panel".equals(focus)) setPanelFocus(true);
         else if ("game".equals(focus)) setPanelFocus(false);
@@ -176,7 +188,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         int code = key == null ? KeyEvent.KEYCODE_UNKNOWN
                 : KeyEvent.keyCodeFromString(key.startsWith("KEYCODE_") ? key : "KEYCODE_" + key);
         if (code != KeyEvent.KEYCODE_UNKNOWN && panelFocus) panel.benchKey(code);
-        Log.i(DisplayRouting.TAG, "bench view=" + shown + " key=" + key + " focus=" + panelFocus);
+        Log.i(DisplayRouting.TAG, "bench theme=" + PanelStyle.chosen().id + " view=" + shown + " key=" + key
+                + " focus=" + panelFocus);
     }
 
     public void stop() {
@@ -416,6 +429,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         panel.setMapLoader(mapArtwork);
         if (gameArt != null && sounds == null) sounds = new MenuSounds(game, gameArt.files());
         panel.setGameArt(gameArt, sounds);
+        panel.applyTheme(GameSettings.panelTheme(game));
         return panel;
     }
 

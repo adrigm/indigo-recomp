@@ -58,6 +58,7 @@ public final class SettingsActivity extends Activity {
                 GameSettings.B_OPENS_PANEL, true, true);
         switchRow(column, "Sonidos del panel", new String[]{"Con los sonidos del juego", "Sin sonido"},
                 GameSettings.PANEL_SOUNDS, true, true);
+        themeRow(column);
         section(column, "Datos");
         row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas.",
                 v -> whenGameClosed("Copias de partidas", SAVES));
@@ -160,6 +161,35 @@ public final class SettingsActivity extends Activity {
                     dialog.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    /** "Tema del panel": the bottom panel's look, applied while the game runs. */
+    private void themeRow(LinearLayout column) {
+        String title = "Tema del panel";
+        TextView[] summary = new TextView[1];
+        summary[0] = row(column, title, "", v -> {
+            String[] ids = GameSettings.panelThemeIds();
+            String[] names = new String[ids.length];
+            int current = 0;
+            for (int i = 0; i < ids.length; i++) {
+                names[i] = GameSettings.panelThemeName(ids[i]) + " · " + GameSettings.panelThemeDescription(ids[i]);
+                if (ids[i].equals(GameSettings.panelTheme(this))) current = i;
+            }
+            new AlertDialog.Builder(this).setTitle(title)
+                    .setSingleChoiceItems(names, current, (dialog, choice) -> {
+                        // commit, not apply: the game reads the file from its own process.
+                        GameSettings.read(this).edit().putString(GameSettings.PANEL_THEME, ids[choice]).commit();
+                        showTheme(summary[0]);
+                        dialog.dismiss();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null).show();
+        });
+        showTheme(summary[0]);
+    }
+
+    private void showTheme(TextView summary) {
+        String id = GameSettings.panelTheme(this);
+        summary.setText(GameSettings.panelThemeName(id) + ": " + GameSettings.panelThemeDescription(id));
     }
 
     private int chosen(String key, boolean fallback, boolean firstValue) {
