@@ -648,10 +648,10 @@ final class TeamPage extends PixelView {
             pixels.text(small, "Sin objeto", left, itemY, column, 24, Pixels.LEFT, muted, mutedShadow);
         }
 
-        // Right: the moves, with their type and PP.
+        // Right: the moves, with their type and PP; the command box takes their place while it is open.
         int movesLeft = left + column + 12;
         int movesWidth = left + inner - movesLeft;
-        if (member.egg || movesWidth < 120) return;
+        if (member.egg || movesWidth < 120 || commands) return;
         int rows = 4;
         int rowHeight = Math.min(36, body / rows);
         if (member.moves.isEmpty()) {

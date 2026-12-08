@@ -147,6 +147,8 @@ final class DexPage extends PixelView {
             return true;
         }
         if ((up || down) && first) stepEntry(up ? -1 : 1);
+        // The other pages of a species stay in the game's own Pokédex.
+        else if ((left || right) && first) play(MenuSounds.BUZZER);
         return true;
     }
 
@@ -365,16 +367,16 @@ final class DexPage extends PixelView {
             int x = x0 + LIST_X, y = y0 + LIST_Y + (i - top) * LIST_ROW;
             rowBoxes.add(new int[]{x, y, 276 - 32, LIST_ROW, i});
             DexState.Row row = row(i);
-            // The game writes each row in a box 32 high from 6 below its top.
+            // The game writes each row in a box 32 high from 5 below its top.
             if (row == null) {
-                pixels.text(font, "…", x + 52, y + 6, 48, LIST_ROW, Pixels.LEFT, BASE, SHADOW);
+                pixels.text(font, "…", x + 52, y + 5, 48, LIST_ROW, Pixels.LEFT, BASE, SHADOW);
                 continue;
             }
             Bitmap ball = row.owned ? own : row.seen ? seen : null;
             if (ball != null) pixels.image(ball, x + 10, y + 10);
-            pixels.text(font, String.format(Locale.ROOT, "%03d", row.number), x + 52, y + 6, 48, LIST_ROW, Pixels.LEFT,
+            pixels.text(font, String.format(Locale.ROOT, "%03d", row.number), x + 52, y + 5, 48, LIST_ROW, Pixels.LEFT,
                     BASE, SHADOW);
-            pixels.text(font, row.seen ? row.name : "----------", x + 100, y + 6, 244 - 100, LIST_ROW, Pixels.LEFT,
+            pixels.text(font, row.seen ? row.name : "----------", x + 100, y + 5, 244 - 100, LIST_ROW, Pixels.LEFT,
                     BASE, SHADOW);
         }
         slider(pixels, x0, y0, page.count);

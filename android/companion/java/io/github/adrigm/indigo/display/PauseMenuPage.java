@@ -40,6 +40,8 @@ final class PauseMenuPage extends PixelView {
     private boolean focused;
     private boolean usable;
     private String note = "";
+    /** The choice under the cursor, kept while the menu is not in the snapshot. */
+    private String remembered;
 
     PauseMenuPage(Context context, Listener listener) {
         super(context);
@@ -56,7 +58,9 @@ final class PauseMenuPage extends PixelView {
      * moment after Inicio is selected, and there is nothing to explain meanwhile.
      */
     void render(PauseMenuState next, boolean canUse, boolean connected, boolean playing) {
-        String selected = cursor < cells.size() ? cells.get(cursor).id : null;
+        // The choice survives snapshots without the menu (while a screen is open over Inicio).
+        if (cursor < cells.size()) remembered = cells.get(cursor).id;
+        String selected = remembered;
         state = next;
         usable = canUse && next != null;
         cells.clear();
@@ -82,6 +86,7 @@ final class PauseMenuPage extends PixelView {
     /** Selects the first entry, as the game's menu does when it opens without a remembered choice. */
     void resetCursor() {
         cursor = 0;
+        remembered = null;
         redraw();
     }
 

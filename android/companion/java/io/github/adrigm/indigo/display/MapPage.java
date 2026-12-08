@@ -313,8 +313,9 @@ final class MapPage extends PixelView {
             pixels.canvas().save();
             pixels.canvas().clipRect(left, TOP, left + SCREEN_WIDTH, TOP + SCREEN_HEIGHT);
             pixels.image(map, mapLeft, mapTop);
-            flights(pixels);
+            // The fly screen draws its destinations and cursor over the player's head.
             marker(pixels, mapLeft, mapTop);
+            flights(pixels);
             pixels.canvas().restore();
             if (position.region != null)
                 pixels.textAt(font, position.region, left + 18, TOP + 4, Pixels.LEFT, TEXT, TEXT_SHADOW);
@@ -347,6 +348,10 @@ final class MapPage extends PixelView {
         if (infoHeight < 40) return;
         boolean dark = PanelStyle.window(pixels, art, MARGIN, infoY, width - 2 * MARGIN, infoHeight);
         String place = position == null ? null : clean(position.area);
+        if (flyCursor >= 0 && flyCursor < flights().size()) {
+            String target = clean(flights().get(flyCursor).name);
+            place = "Destino: " + (target == null ? "sin nombre" : target);
+        }
         String status = status();
         int line = Math.min(30, (infoHeight - 16) / 2);
         if (place != null)

@@ -102,13 +102,24 @@ final class RulesPage extends PixelView {
                 + (state.lives == null ? "" : ", " + state.lives + " vidas"));
     }
 
-    /** What the window lists: the rules with a description, then the challenge's counters. */
+    /**
+     * What the window lists: each rule with a description, in the rulebook's
+     * order, the lives left right after the lives rule and the resurrections
+     * after the assisted rule, as the rulebook places them; then the party's
+     * size limit when the challenge has lowered it.
+     */
     private List<String> paragraphs(ChallengeState s) {
         List<String> result = new ArrayList<>();
         if (!s.started) result.add("El desafío empieza al conseguir las primeras Poké Balls.");
-        for (ChallengeState.Rule rule : s.rules) if (rule.text != null) result.add("- " + rule.text);
-        if (s.lives != null) result.add("- Vidas restantes: " + s.lives + ".");
-        if (s.revives > 0) result.add("- Resurrecciones por cada Líder de Gimnasio vencido: " + s.revives + ".");
+        for (ChallengeState.Rule rule : s.rules) {
+            if (rule.text != null) result.add("- " + rule.text);
+            if ("MODOVIDAS".equals(rule.id) && s.lives != null)
+                result.add("- Te quedan " + s.lives + (s.lives == 1 ? " vida" : " vidas")
+                        + "; si las pierdes todas, pierdes el desafío.");
+            if ("MODOASISTIDO".equals(rule.id) && s.revives > 0)
+                result.add("- Cada Líder de Gimnasio vencido te da " + s.revives
+                        + (s.revives == 1 ? " resurrección." : " resurrecciones."));
+        }
         if (s.maxParty > 0 && s.maxParty < 6) result.add("- Tamaño máximo del equipo: " + s.maxParty + ".");
         return result;
     }
