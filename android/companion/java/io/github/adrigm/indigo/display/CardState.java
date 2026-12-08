@@ -24,6 +24,13 @@ public final class CardState {
     public final String start;
     /** The player's picture in Graphics/Trainers, or null. */
     public final String sprite;
+    /** The card's stars, which pick its picture (card_0 to card_5). */
+    public final int stars;
+    /** The name with the trainer's title, as the back shows it. */
+    public final String fullName;
+    /** The first Hall of Fame entry's date and play time, or null before it. */
+    public final String fameDate, fameTime;
+    public final int onlineWins, onlineLosses, onlineTrades;
 
     private CardState(JSONObject data) throws JSONException {
         name = string(data, "name", 32, true);
@@ -36,6 +43,15 @@ public final class CardState {
         seconds = integer(data, "seconds", 0, Integer.MAX_VALUE);
         start = data.has("start") ? nullableString(data, "start", 32) : null;
         sprite = data.has("sprite") ? nullableString(data, "sprite", 512) : null;
+        stars = data.has("stars") ? integer(data, "stars", 0, 99) : 0;
+        fullName = data.has("fullName") ? string(data, "fullName", 64, true) : name;
+        JSONObject fame = data.has("fame") && !data.isNull("fame") ? object(data.get("fame"), "fame") : null;
+        fameDate = fame == null ? null : string(fame, "date", 32, false);
+        fameTime = fame == null ? null : string(fame, "time", 16, false);
+        JSONObject online = data.has("online") ? object(data.get("online"), "online") : null;
+        onlineWins = online == null ? 0 : integer(online, "wins", 0, Integer.MAX_VALUE);
+        onlineLosses = online == null ? 0 : integer(online, "losses", 0, Integer.MAX_VALUE);
+        onlineTrades = online == null ? 0 : integer(online, "trades", 0, Integer.MAX_VALUE);
     }
 
     /** The card in a snapshot, or null; a malformed one is dropped without spoiling the rest. */

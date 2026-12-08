@@ -340,10 +340,11 @@ public final class ExplorationPanel extends LinearLayout {
             return true;
         }
         if (tab == BATTLE) return battle.handlePanelKey(event) || panelKey(key);
-        if (tab == HOME) return home.handlePanelKey(event) || panelKey(key);
+        // An open overlay sits over its tab, so it takes the keys first.
         if (overlay == summary) return summary.handlePanelKey(event) || panelKey(key);
         if (overlay == card) return card.handlePanelKey(event) || panelKey(key);
         if (overlay == dex) return dex.handlePanelKey(event) || panelKey(key);
+        if (tab == HOME) return home.handlePanelKey(event) || panelKey(key);
         if (tab == TEAM) return team.handlePanelKey(event) || panelKey(key);
         if (tab == MAP) {
             // The map takes the cross while it offers destinations; otherwise left and right change tabs.

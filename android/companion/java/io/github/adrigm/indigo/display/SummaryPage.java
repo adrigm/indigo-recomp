@@ -7,6 +7,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.view.KeyEvent;
 
 import java.util.ArrayList;
@@ -59,13 +61,20 @@ final class SummaryPage extends PixelView {
     private static final int[][] STARS = {{412, 72}, {252, 130}, {252, 190}, {458, 130}, {458, 190}, {388, 248}};
     private static final int MOVE_ROW = 64;
     /** Notas is formatted text: two pixels higher than positioned text, wrapped at 274. */
-    private static final int MEMO_RISE = 2, MEMO_WIDTH = 274;
+    private static final int MEMO_RISE = 2, MEMO_WIDTH = 274, EGG_WIDTH = 268;
     /** The summary's key buttons: rows of 28 (0 use, 1 back, 2 special), "Detalles" on the back one. */
     private static final int BUTTON_ROW = 28, BUTTON_WIDTH = 154;
 
     private final Listener listener;
     private final List<int[]> pageBoxes = new ArrayList<>();
     private final List<int[]> moveBoxes = new ArrayList<>();
+    /** The party strip's icons ({x, y, width, height, slot}) and its two arrows. */
+    private final List<int[]> partyBoxes = new ArrayList<>();
+    private boolean iconTicking;
+    private final Runnable iconTick = () -> {
+        iconTicking = false;
+        redraw();
+    };
     private final int[][] stripBoxes = new int[3][];
     private MenuSounds sounds;
     private SummaryState state;
@@ -174,7 +183,11 @@ final class SummaryPage extends PixelView {
     private void changeMember(int step) {
         int count = party.size();
         if (count < 2) return;
-        slot = (slot + step + count) % count;
+        jumpTo((slot + step + count) % count);
+    }
+
+    private void jumpTo(int index) {
+        slot = index;
         move = -1;
         state = null;
         play(MenuSounds.CURSOR);
@@ -183,6 +196,13 @@ final class SummaryPage extends PixelView {
     }
 
     @Override protected boolean tap(int x, int y) {
+        for (int[] box : partyBoxes) {
+            if (!inside(box, x, y)) continue;
+            if (box[4] == -1) changeMember(-1);
+            else if (box[4] == -2) changeMember(1);
+            else if (box[4] != slot) jumpTo(box[4]);
+            return true;
+        }
         for (int i = 0; i < pageBoxes.size(); i++) {
             if (!inside(pageBoxes.get(i), x, y)) continue;
             if (state != null && !state.egg && i != page) {
@@ -261,7 +281,95 @@ final class SummaryPage extends PixelView {
         else if (page == ALLSTATS) skills(pixels, font, x0, y0, s, true);
         else moves(pixels, font, x0, y0, s);
         if (!s.egg && page != INFO && !detail) markings(pixels, x0, y0, s);
+        if (!detail) partyStrip(pixels, x0, y0);
         strip(pixels, small, width, height, y0, s);
+    }
+
+    // The party strip's pieces: icon_party holds ▲, a dot and ▼, 20 x 20 each.
+    private static final int STRIP_ROOM = 220, BIG = 64, SMALL = 32, DOT = 20, ICON_TICK = 125;
+
+    /**
+     * The strip under the sprite: the shown member in a big panel, its
+     * nearest neighbours in small ones and the rest as dots, up to five, with
+     * the arrows at both ends. Earlier members sit higher than later ones.
+     */
+    private void partyStrip(Pixels pixels, int x0, int y0) {
+        partyBoxes.clear();
+        int count = party.size();
+        if (count == 0 || slot >= count) return;
+        List<Integer> shown = new ArrayList<>();
+        shown.add(slot);
+        for (int d = 1; shown.size() < 5 && (slot - d >= 0 || slot + d < count); d++) {
+            if (slot - d >= 0 && shown.size() < 5) shown.add(slot - d);
+            if (slot + d < count && shown.size() < 5) shown.add(slot + d);
+        }
+        java.util.Collections.sort(shown);
+        int near = slot == 0 || slot == count - 1 ? 2 : 1;
+        int total = 2 * (shown.size() - 1);
+        for (int index : shown) total += index == slot ? BIG : Math.abs(index - slot) <= near ? SMALL : DOT;
+        Bitmap marks = image(SUMMARY, "icon_party");
+        Bitmap bigPanel = image(SUMMARY, "party_panel_big"), smallPanel = image(SUMMARY, "party_panel_small");
+        int x = (STRIP_ROOM - total) / 2;
+        if (marks != null) pixels.image(marks, 0, 0, DOT, DOT, x0 + x - 20, y0 + 338);
+        partyBoxes.add(new int[]{x0 + x - 24, y0 + 330, 26, 32, -1});
+        boolean moving = false;
+        for (int index : shown) {
+            boolean before = index < slot;
+            TeamSnapshot.Member member = party.get(index);
+            if (index == slot) {
+                if (bigPanel != null) pixels.image(bigPanel, x0 + x, y0 + 328);
+                moving |= partyIcon(pixels, member, x0 + x + 32, y0 + 364, false);
+                x += BIG + 2;
+            } else if (Math.abs(index - slot) <= near) {
+                int panelY = before ? 332 : 348;
+                if (smallPanel != null) pixels.image(smallPanel, x0 + x, y0 + panelY);
+                moving |= partyIcon(pixels, member, x0 + x + 16, y0 + panelY + 19, true);
+                partyBoxes.add(new int[]{x0 + x, y0 + panelY, SMALL, SMALL, index});
+                x += SMALL + 2;
+            } else {
+                int dotY = before ? 338 : 354;
+                if (marks != null) pixels.image(marks, DOT, 0, DOT, DOT, x0 + x, y0 + dotY);
+                partyBoxes.add(new int[]{x0 + x, y0 + dotY - 4, DOT, DOT + 8, index});
+                x += DOT + 2;
+            }
+        }
+        if (marks != null) pixels.image(marks, 2 * DOT, 0, DOT, DOT, x0 + x - 2, y0 + 354);
+        partyBoxes.add(new int[]{x0 + x - 4, y0 + 346, 26, 32, -2});
+        if (moving && !iconTicking && isShown()) {
+            iconTicking = true;
+            postDelayed(iconTick, ICON_TICK - android.os.SystemClock.uptimeMillis() % ICON_TICK + 1);
+        }
+    }
+
+    /**
+     * A party icon with its origin where the game puts it (the middle of its
+     * width, five eighths down), at full or half size, moving as in the game:
+     * two frames every quarter second, slower with less HP, still when
+     * fainted. Returns whether it moves.
+     */
+    private boolean partyIcon(Pixels pixels, TeamSnapshot.Member member, int x, int y, boolean half) {
+        String[] where = GameFiles.picture(member.iconPath);
+        Bitmap sheet = where == null ? null : image(where[0], where[1]);
+        if (sheet == null) return false;
+        int size = sheet.getHeight();
+        int frames = Math.max(1, sheet.getWidth() / Math.max(1, size));
+        boolean moving = frames > 1 && (member.egg || member.hp > 0);
+        int frame = 0;
+        if (moving) {
+            long duration = 250;
+            if (!member.egg && member.hp <= member.maxHp / 4) duration *= 4;
+            else if (!member.egg && member.hp <= member.maxHp / 2) duration *= 2;
+            frame = (int) (frames * (android.os.SystemClock.uptimeMillis() % duration) / duration);
+        }
+        if (half) pixels.stretch(sheet, frame * size, 0, size, size, x - size / 4, y - size * 5 / 16, size / 2, size / 2);
+        else pixels.image(sheet, frame * size, 0, size, size, x - size / 2, y - size * 5 / 8);
+        return moving;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(iconTick);
+        iconTicking = false;
+        super.onDetachedFromWindow();
     }
 
     /** One icon per page, centred right of the title; the current one lit. */
@@ -279,7 +387,7 @@ final class SummaryPage extends PixelView {
 
     /** What every page shows: the big sprite, the ball, the nickname, level, gender, status and types. */
     private void common(Pixels pixels, Pixels.Font font, int x0, int y0, SummaryState s) {
-        sprite(pixels, x0 + 110, y0 + 166, s.sprite);
+        frontSprite(pixels, s.sprite, x0 + 110, y0 + 166, 192);
         pixels.image(ball(s), x0 + 8, y0 + 262);
         pixels.textAt(font, s.name, x0 + 42, y0 + 268, Pixels.LEFT, WHITE, WHITE_SHADOW);
         if (s.egg) return;
@@ -300,25 +408,6 @@ final class SummaryPage extends PixelView {
         for (int i = 0; i < count; i++)
             miniType(pixels, mini, s.types.get(i), x0 + (count == 1 ? 186 : 158 + 28 * i), y0 + 298);
         leaves(pixels, x0, y0, s);
-    }
-
-    /** The front sprite, its first frame, centred; doubled when it is drawn at the game's half size. */
-    private void sprite(Pixels pixels, int cx, int cy, String path) {
-        String[] where = GameFiles.picture(path);
-        Bitmap sheet = where == null ? null : image(where[0], where[1]);
-        if (sheet == null) return;
-        int size = Math.min(sheet.getHeight(), sheet.getWidth());
-        int zoom = size <= 104 ? 2 : 1;
-        int drawn = size * zoom;
-        int box = 192;
-        if (drawn > box && zoom == 1) {
-            // Larger than the space the game gives it: show its middle.
-            int cut = (size - box) / 2;
-            pixels.image(sheet, cut, cut, box, box, cx - box / 2, cy - box / 2);
-            return;
-        }
-        if (zoom == 2) pixels.imageScaled(sheet, 0, 0, size, size, cx - drawn / 2, cy - drawn / 2, 2);
-        else pixels.image(sheet, 0, 0, size, size, cx - size / 2, cy - size / 2);
     }
 
     private Bitmap ball(SummaryState s) {
@@ -414,12 +503,15 @@ final class SummaryPage extends PixelView {
         }
     }
 
-    /** Notas: the game writes this page as formatted text, which sits two pixels higher than the rest. */
+    /**
+     * Notas: two headings and, under each, a block the game writes as
+     * formatted text, which sits two pixels higher than positioned text.
+     */
     private void memo(Pixels pixels, Pixels.Font font, int x0, int y0, SummaryState s) {
         int top = y0 - MEMO_RISE;
-        label(pixels, font, "Encuentro", x0 + 226, top + 44);
-        meeting(pixels, font, x0 + 226, top + 80, s);
-        label(pixels, font, "Características", x0 + 226, top + 234);
+        label(pixels, font, "Encuentro", x0 + 226, y0 + 44);
+        meeting(pixels, font, x0 + 226, top + 80, MEMO_WIDTH, s);
+        label(pixels, font, "Características", x0 + 226, y0 + 234);
         int y = top + 270;
         if (s.hideNature || s.nature == null) {
             value(pixels, font, "--", x0 + 226, y, Pixels.LEFT);
@@ -433,32 +525,48 @@ final class SummaryPage extends PixelView {
         if (s.characteristic != null) value(pixels, font, s.characteristic, x0 + 226, y + 32, Pixels.LEFT);
     }
 
-    /** Where, how and when the Pokémon was met, from (x, y), wrapped as the notes page writes it. */
-    private void meeting(Pixels pixels, Pixels.Font font, int x, int y, SummaryState s) {
-        boolean hatched = s.hatchMap != null || s.hatchDate != null;
-        String place = hatched ? s.hatchMap : s.metMap;
-        pixels.textAt(font, place == null ? "Lugar lejano" : place, x, y, Pixels.LEFT, BLUE, BLUE_SHADOW);
-        String how;
-        if (hatched) how = "Eclosionó del huevo";
-        else if (s.metMethod == 1) how = "Huevo recibido";
+    /**
+     * Where, how and when the Pokémon was met, line after line from (x, y)
+     * and wrapped at {@code width}, as the notes page writes it: the place in
+     * blue, then how and when; for one hatched from an egg, also the place
+     * and date it hatched.
+     */
+    private void meeting(Pixels pixels, Pixels.Font font, int x, int y, int width, SummaryState s) {
+        List<String> lines = new ArrayList<>();
+        List<Boolean> blue = new ArrayList<>();
+        lines.add(s.metMap == null ? "Lugar lejano" : s.metMap);
+        blue.add(true);
+        String how = null;
+        if (s.egg || s.metMethod == 1) how = "Huevo recibido";
+        else if (s.metMethod == 0) how = "Encontrado con Nv. " + s.metLevel;
         else if (s.metMethod == 2) how = "Intercambiado a Nv. " + s.metLevel;
         else if (s.metMethod == 4) how = "Encuentro fatídico a Nv. " + s.metLevel;
-        else how = "Encontrado con Nv. " + s.metLevel;
-        if (s.egg) how = "Huevo recibido";
-        String when = hatched ? s.hatchDate : s.metDate;
-        if (when != null) how += " el " + when + ".";
-        List<String> lines = pixels.wrap(font, how, MEMO_WIDTH, 2);
-        for (int i = 0; i < lines.size(); i++) value(pixels, font, lines.get(i), x, y + 32 * (i + 1), Pixels.LEFT);
+        if (how != null) {
+            how += s.metDate != null ? " el " + s.metDate + "." : ".";
+            for (String line : pixels.wrap(font, how, width, 2)) { lines.add(line); blue.add(false); }
+        }
+        if (!s.egg && (s.hatchMap != null || s.hatchDate != null)) {
+            lines.add(s.hatchMap == null ? "Lugar lejano" : s.hatchMap);
+            blue.add(true);
+            String hatched = s.hatchDate != null ? "Huevo eclosionado el " + s.hatchDate + "." : "Huevo eclosionado.";
+            for (String line : pixels.wrap(font, hatched, width, 2)) { lines.add(line); blue.add(false); }
+        }
+        // The block ends where the next heading starts.
+        for (int i = 0; i < lines.size() && i < 5; i++) {
+            if (blue.get(i)) pixels.textAt(font, lines.get(i), x, y + 32 * i, Pixels.LEFT, BLUE, BLUE_SHADOW);
+            else value(pixels, font, lines.get(i), x, y + 32 * i, Pixels.LEFT);
+        }
     }
 
+    /** An egg's notes: its blocks start a little further right and wrap a little sooner. */
     private void egg(Pixels pixels, Pixels.Font font, int x0, int y0, SummaryState s) {
         int top = y0 - MEMO_RISE;
-        label(pixels, font, "Encuentro", x0 + 226, top + 44);
-        meeting(pixels, font, x0 + 226, top + 80, s);
-        label(pixels, font, "\"El Observador de Huevos\"", x0 + 226, top + 234);
+        label(pixels, font, "Encuentro", x0 + 226, y0 + 44);
+        meeting(pixels, font, x0 + 232, top + 80, EGG_WIDTH, s);
+        label(pixels, font, "\"El Observador de Huevos\"", x0 + 226, y0 + 234);
         List<String> lines = pixels.wrap(font, "Faltan " + s.eggSteps + " pasos para que el huevo eclosione.",
-                MEMO_WIDTH, 3);
-        for (int i = 0; i < lines.size(); i++) value(pixels, font, lines.get(i), x0 + 226, top + 270 + 32 * i, Pixels.LEFT);
+                EGG_WIDTH, 3);
+        for (int i = 0; i < lines.size(); i++) value(pixels, font, lines.get(i), x0 + 232, top + 270 + 32 * i, Pixels.LEFT);
     }
 
     /** Estadísticas (the stats and the IV stars) or, with {@code evIv}, EV/IV, with the two hexagons. */
@@ -504,28 +612,34 @@ final class SummaryPage extends PixelView {
     }
 
     /**
-     * The two hexagons of Marin's Better Bitmaps, drawn at half size and
-     * doubled as the game does: the base stats and, over them, the stats.
+     * The two hexagons of Marin's Better Bitmaps as the game draws them: each
+     * on its own half-size layer, shown doubled, the stats first and the base
+     * stats over them. Within a layer the fill replaces pixels, so only the
+     * two layers blend.
      */
     private void hexagons(Pixels pixels, int cx, int cy, SummaryState s, int maximum, int minimum) {
-        int width = 42, height = 48, side = 52;
+        int side = 52;
         if (hexagon == null) {
             hexagon = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
             hexagonCanvas = new Canvas(hexagon);
+            hexagonPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
         }
         hexagon.eraseColor(0);
-        polygon(s.base, side / 2, side / 2, width / 2f, height / 2f, maximum, minimum, BASE_FILL);
-        polygon(s.stats, side / 2, side / 2, width / 2f, height / 2f, 300, 30, STAT_FILL);
+        polygon(s.stats, side / 2, side / 2, 300, 30, STAT_FILL);
+        pixels.imageScaled(hexagon, 0, 0, side, side, cx - side, cy - side, 2);
+        hexagon.eraseColor(0);
+        polygon(s.base, side / 2, side / 2, maximum, minimum, BASE_FILL);
         pixels.imageScaled(hexagon, 0, 0, side, side, cx - side, cy - side, 2);
     }
 
-    private void polygon(int[] values, int cx, int cy, float rx, float ry, int maximum, int minimum, int color) {
-        // Vertices from the top, clockwise: a regular hexagon squeezed into rx by ry.
-        float[][] unit = {{0, -1}, {1, -0.5f}, {1, 0.5f}, {0, 1}, {-1, 0.5f}, {-1, -0.5f}};
+    /** The hexagon's corners on the half-size layer, from the top clockwise: 21 across, 24 up and down, sides at 12. */
+    private static final int[][] CORNERS = {{0, -24}, {21, -12}, {21, 12}, {0, 24}, {-21, 12}, {-21, -12}};
+
+    private void polygon(int[] values, int cx, int cy, int maximum, int minimum, int color) {
         hexagonPath.reset();
         for (int i = 0; i < 6; i++) {
             float amount = Math.max(minimum, Math.min(maximum, values[HEXAGON[i]])) / (float) maximum;
-            float x = cx + unit[i][0] * rx * amount, y = cy + unit[i][1] * ry * amount;
+            int x = cx + Math.round(CORNERS[i][0] * amount), y = cy + Math.round(CORNERS[i][1] * amount);
             if (i == 0) hexagonPath.moveTo(x, y);
             else hexagonPath.lineTo(x, y);
         }
@@ -553,7 +667,7 @@ final class SummaryPage extends PixelView {
             }
             if (i >= s.moves.size()) {
                 value(pixels, font, "-", x0 + 276 + shift, y, Pixels.LEFT);
-                value(pixels, font, "--", x0 + 474 + shift, y, Pixels.RIGHT);
+                value(pixels, font, "--", x0 + 474 + shift, detail ? y + 32 : y, Pixels.RIGHT);
                 continue;
             }
             SummaryState.Move m = s.moves.get(i);

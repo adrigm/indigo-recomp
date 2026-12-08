@@ -310,8 +310,9 @@ final class DexPage extends PixelView {
 
     /** The choice of Pokédex, with what has been seen and caught in each. */
     private void menu(Pixels pixels, Pixels.Font font, int x0, int y0) {
-        pixels.textAt(font, "VISTOS", x0 + 286 + 16, y0 + 136 + 16, Pixels.LEFT, WHITE, MENU_SHADOW);
-        pixels.textAt(font, "CAPTURADOS", x0 + 286 + 208 - 16, y0 + 136 + 16, Pixels.RIGHT, WHITE, MENU_SHADOW);
+        // The heading window at (247, 136), its text inside the frame.
+        pixels.text(font, "VISTOS     OBTENIDOS", x0 + 247 + 16, y0 + 136 + 16, 250 - 32, MENU_ROW, Pixels.LEFT,
+                WHITE, MENU_SHADOW);
         int count = choices.size() + 1;
         if (menuCursor < menuTop) menuTop = menuCursor;
         if (menuCursor >= menuTop + MENU_ROWS) menuTop = menuCursor - MENU_ROWS + 1;
@@ -325,11 +326,11 @@ final class DexPage extends PixelView {
             pixels.text(font, name, x + 16, y, 220, MENU_ROW, Pixels.LEFT, WHITE, BLACK);
             if (i >= choices.size()) continue;
             DexState.Choice choice = choices.get(i);
-            pixels.text(font, Integer.toString(choice.seen), x + 254, y, 64, MENU_ROW, Pixels.RIGHT, WHITE, BLACK);
-            pixels.text(font, Integer.toString(choice.owned), x + 350, y, 64, MENU_ROW, Pixels.RIGHT, WHITE, BLACK);
+            pixels.text(font, Integer.toString(choice.seen), x + 254, y, 64, MENU_ROW, Pixels.CENTER, WHITE, BLACK);
+            pixels.text(font, Integer.toString(choice.owned), x + 350, y, 64, MENU_ROW, Pixels.CENTER, WHITE, BLACK);
             if (marks != null && choice.total > 0) {
-                pixels.image(marks, choice.seen >= choice.total ? 24 : 0, 0, 24, 24, x + 236, y + 2);
-                pixels.image(marks, choice.owned >= choice.total ? 24 : 0, 24, 24, 24, x + 332, y + 2);
+                pixels.image(marks, choice.seen >= choice.total ? 24 : 0, 0, 24, 24, x + 236, y + 6);
+                pixels.image(marks, choice.owned >= choice.total ? 24 : 0, 24, 24, 24, x + 332, y + 6);
             }
         }
     }
@@ -345,7 +346,7 @@ final class DexPage extends PixelView {
         DexState.Row chosen = row(cursor);
         if (chosen != null && chosen.seen) {
             pixels.textAt(font, chosen.name, x0 + 112, y0 + 58, Pixels.CENTER, BASE, SHADOW);
-            sprite(pixels, chosen.sprite, x0 + 112, y0 + 196);
+            frontSprite(pixels, chosen.sprite, x0 + 112, y0 + 196, 216);
         }
         pixels.textAt(font, "Avistados:", x0 + 26, y0 + 314, Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, Integer.toString(page.seen), x0 + 136, y0 + 314, Pixels.LEFT, BASE, SHADOW);
@@ -359,16 +360,19 @@ final class DexPage extends PixelView {
             int x = x0 + LIST_X, y = y0 + LIST_Y + (i - top) * LIST_ROW;
             rowBoxes.add(new int[]{x, y, 276 - 32, LIST_ROW, i});
             DexState.Row row = row(i);
-            int left = x + 16;
+            // The game writes each row in a box 32 high from 6 below its top.
             if (row == null) {
-                pixels.textAt(font, "…", left + 36, y + 6, Pixels.LEFT, BASE, SHADOW);
+                pixels.text(font, "…", x + 52, y + 6, 48, LIST_ROW, Pixels.LEFT, BASE, SHADOW);
                 continue;
             }
             Bitmap ball = row.owned ? own : row.seen ? seen : null;
-            if (ball != null) pixels.image(ball, left - 6, y + 10);
-            pixels.textAt(font, String.format(Locale.ROOT, "%03d", row.number), left + 36, y + 6, Pixels.LEFT, BASE, SHADOW);
-            pixels.textAt(font, row.seen ? row.name : "----------", left + 84, y + 6, Pixels.LEFT, BASE, SHADOW);
+            if (ball != null) pixels.image(ball, x + 10, y + 10);
+            pixels.text(font, String.format(Locale.ROOT, "%03d", row.number), x + 52, y + 6, 48, LIST_ROW, Pixels.LEFT,
+                    BASE, SHADOW);
+            pixels.text(font, row.seen ? row.name : "----------", x + 100, y + 6, 244 - 100, LIST_ROW, Pixels.LEFT,
+                    BASE, SHADOW);
         }
+        slider(pixels, x0, y0, page.count);
         Bitmap marker = image(DEX, "cursor_list");
         if (marker != null && cursor >= top && cursor < top + LIST_ROWS)
             pixels.image(marker, x0 + LIST_X, y0 + LIST_Y + (cursor - top) * LIST_ROW + 2);
@@ -381,7 +385,8 @@ final class DexPage extends PixelView {
             pixels.text(font, "Cargando…", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER, BASE, SHADOW);
             return;
         }
-        sprite(pixels, e.sprite, x0 + 104, y0 + 136);
+        pageBar(pixels, x0, y0);
+        frontSprite(pixels, e.sprite, x0 + 104, y0 + 136, 200);
         if (e.owned) pixels.image(image(DEX, "icon_own"), x0 + 212, y0 + 44);
         pixels.textAt(font, String.format(Locale.ROOT, "%03d  %s", e.number, e.name), x0 + 246, y0 + 48, Pixels.LEFT,
                 WHITE, BLACK);
@@ -407,13 +412,41 @@ final class DexPage extends PixelView {
             pixels.textAt(font, lines.get(i), x0 + 40, y0 + 246 + 32 * i, Pixels.LEFT, BASE, SHADOW);
     }
 
-    /** A species' front picture, its first frame, centred on (cx, cy). */
-    private void sprite(Pixels pixels, String path, int cx, int cy) {
-        String[] where = GameFiles.picture(path);
-        Bitmap sheet = where == null ? null : image(where[0], where[1]);
-        if (sheet == null) return;
-        int size = Math.min(sheet.getWidth(), sheet.getHeight());
-        pixels.image(sheet, 0, 0, size, size, cx - size / 2, cy - size / 2);
+    /** The list's slider at x 468: arrows while there are rows above or below, and the box on its rail. */
+    private void slider(Pixels pixels, int x0, int y0, int count) {
+        Bitmap slider = image(DEX, "icon_slider");
+        if (slider == null || slider.getWidth() < 80 || slider.getHeight() < 40) return;
+        int x = x0 + 468;
+        if (top > 0) pixels.image(slider, 0, 0, 40, 30, x, y0 + 48);
+        if (top + LIST_ROWS < count) pixels.image(slider, 0, 30, 40, 30, x, y0 + 346);
+        if (count <= LIST_ROWS) return;
+        int rail = 268;
+        int box = rail * LIST_ROWS / count;
+        box += Math.min((rail - box) / 2, rail / 6);
+        box = Math.max(box, 40);
+        int y = y0 + 78 + (rail - box) * top / (count - LIST_ROWS);
+        pixels.image(slider, 40, 0, 40, 8, x, y);
+        for (int i = 0; i * 16 < box - 8 - 16; i++)
+            pixels.image(slider, 40, 8, 40, Math.min(16, box - 8 - 16 - i * 16), x, y + 8 + i * 16);
+        pixels.image(slider, 40, 24, 40, 16, x, y + box - 16);
+    }
+
+    /**
+     * The species page's tabs. The panel shows the first, INFO; the others
+     * stay in the game's own Pokédex (X).
+     */
+    private void pageBar(Pixels pixels, int x0, int y0) {
+        String[] pages = {"page_info", "page_area", "page_forms", "page_data"};
+        for (int i = 0; i < pages.length; i++) {
+            Bitmap tab = image(DEX, pages[i]);
+            if (tab != null && tab.getHeight() >= 56)
+                pixels.image(tab, 0, i == 0 ? 28 : 0, Math.min(86, tab.getWidth()), 28, x0 + 78 + 90 * i, y0 + 9);
+        }
+        Bitmap arrows = image(DEX, "page_arrows");
+        if (arrows != null && arrows.getWidth() >= 36 && arrows.getHeight() >= 48) {
+            pixels.image(arrows, 0, 0, 18, 24, x0 + 56, y0 + 11);
+            pixels.image(arrows, 18, 24, 18, 24, x0 + 438, y0 + 11);
+        }
     }
 
     private String nameOf(int number) {

@@ -78,13 +78,15 @@ public final class ExplorationState {
     /** A Town Map point the Pokérider can fly to: its index in the region's points, its square and name. */
     public static final class FlyPoint {
         public final int id, x, y;
-        public final String name;
+        /** The square's name and point of interest, as the fly screen shows them under its cursor. */
+        public final String name, details;
 
         private FlyPoint(JSONObject data) throws JSONException {
             id = integer(data, "id", 0, 4095);
             x = integer(data, "x", 0, 4096);
             y = integer(data, "y", 0, 4096);
             name = data.isNull("name") ? null : string(data, "name", 128, true);
+            details = !data.has("details") || data.isNull("details") ? null : string(data, "details", 128, true);
         }
     }
 

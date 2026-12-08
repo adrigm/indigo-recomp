@@ -26,7 +26,7 @@ final class PauseMenuPage extends PixelView {
         return "pokedex".equals(id) || "party".equals(id) || "bag".equals(id) || "card".equals(id);
     }
 
-    private static final int MARGIN = 6, STATUS = 40, NOTE = 22, SHORTCUTS = 58, GAP = 4;
+    private static final int MARGIN = 6, STATUS = 40, NOTE = 26, SHORTCUTS = 58, GAP = 4;
 
     private final Listener listener;
     private final List<PauseMenuState.Choice> cells = new ArrayList<>();
@@ -187,7 +187,7 @@ final class PauseMenuPage extends PixelView {
 
         // Entries in two columns, then the shortcuts in one row.
         int shortcutCount = cells.size() - entryCount;
-        int bottom = height - NOTE - (shortcutCount > 0 ? SHORTCUTS + GAP : 0);
+        int bottom = height - NOTE - GAP - (shortcutCount > 0 ? SHORTCUTS + GAP : 0);
         int top = 2 + STATUS + GAP;
         int rows = Math.max(4, (entryCount + 1) / 2);
         int cellWidth = (width - 2 * MARGIN - GAP) / 2;
@@ -198,7 +198,8 @@ final class PauseMenuPage extends PixelView {
             entry(pixels, font, cells.get(index), index, x, y, cellWidth, cellHeight);
         }
         if (shortcutCount > 0) {
-            int y = height - NOTE - SHORTCUTS;
+            // The foot note keeps a gap of its own under the shortcuts.
+            int y = height - NOTE - GAP - SHORTCUTS;
             int shortcutWidth = (width - 2 * MARGIN - GAP * (shortcutCount - 1)) / shortcutCount;
             for (int i = 0; i < shortcutCount; i++) {
                 int index = entryCount + i;

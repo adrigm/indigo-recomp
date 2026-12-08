@@ -261,7 +261,12 @@ module IndigoAndroid
         "badges" => badges,
         "seconds" => play_seconds,
         "start" => start.is_a?(Time) ? start_text(start) : nil,
-        "sprite" => trainer_sprite(player)
+        "sprite" => trainer_sprite(player),
+        "stars" => number(read(player, :stars, 0)).clamp(0, 99),
+        "fullName" => text(read(player, :fullname2, nil) || read(player, :full_name, nil) ||
+          read(player, :name, ""), 64),
+        "fame" => fame(read(player, :halloffame, nil)),
+        "online" => online(read(player, :online_stats, nil))
       }
     rescue StandardError => error
       PartyAdapter.warn_once("card_error", error.class.name)
@@ -274,15 +279,40 @@ module IndigoAndroid
       nil
     end
 
+    # The card counts frames as the game's own card does (frame_count over
+    # frame_rate), which differs from $stats.play_time; the latter is only a
+    # fallback for a runtime without a frame counter.
     def self.play_seconds
-      stats = defined?($stats) ? $stats : nil
-      seconds = read(stats, :play_time)
-      if !seconds.is_a?(Numeric) && defined?(Graphics) && Graphics.respond_to?(:frame_count)
+      seconds = nil
+      if defined?(Graphics) && Graphics.respond_to?(:frame_count)
         seconds = Graphics.frame_count / [Graphics.frame_rate.to_i, 1].max
       end
+      seconds = read(defined?($stats) ? $stats : nil, :play_time) unless seconds.is_a?(Numeric)
       [number(seconds), 0].max
     rescue StandardError
       0
+    end
+
+    # The first Hall of Fame entry, [time, seconds played], as the card's back
+    # shows it; nil before the player enters it.
+    def self.fame(entry)
+      return nil unless entry.is_a?(Array) && entry[0].is_a?(Time)
+      minutes = [number(entry[1]), 0].max / 60
+      { "date" => start_text(entry[0]), "time" => format("%02d:%02d", minutes / 60, minutes % 60) }
+    rescue StandardError
+      nil
+    end
+
+    # Online battles won and lost and trades, as the cable club plugin keeps them.
+    def self.online(stats)
+      value = lambda do |key|
+        found = stats.is_a?(Hash) ? (stats[key] || stats[key.to_s]) : read(stats, key, 0)
+        [number(found), 0].max
+      end
+      { "wins" => value.call(:battles_wins), "losses" => value.call(:battles_lost),
+        "trades" => value.call(:trade_count) }
+    rescue StandardError
+      { "wins" => 0, "losses" => 0, "trades" => 0 }
     end
 
     def self.start_text(time)

@@ -21,6 +21,8 @@ final class CardPage extends PixelView {
     static final String CARD = GameFiles.UI + "/Trainer Card";
     private static final int SCREEN_WIDTH = 512, SCREEN_HEIGHT = 384, TOP = 2;
     private static final int BASE = Color.rgb(72, 72, 72), SHADOW = Color.rgb(160, 160, 160);
+    /** A five-star card writes in gold. */
+    private static final int GOLD = Color.rgb(255, 198, 74), GOLD_SHADOW = Color.rgb(123, 107, 74);
     private static final int HELP = Color.rgb(216, 216, 216), HELP_SHADOW = Color.rgb(80, 80, 80);
     private static final int BADGE = 48;
 
@@ -30,7 +32,7 @@ final class CardPage extends PixelView {
     private MenuSounds sounds;
     private CardState state;
     private boolean connected = true;
-    private boolean back;
+    private boolean back, gold;
 
     CardPage(Context context, Listener listener) {
         super(context);
@@ -124,7 +126,9 @@ final class CardPage extends PixelView {
             pixels.text(font, connected ? "Cargando…" : "En pausa", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER,
                     HELP, HELP_SHADOW);
         } else {
-            Bitmap card = image(CARD, back ? "card_0b" : "card_0");
+            Bitmap card = image(CARD, "card_" + s.stars + (back ? "b" : ""));
+            if (card == null) card = image(CARD, back ? "card_0b" : "card_0");
+            gold = s.stars == 5;
             if (card != null)
                 pixels.imageScaled(card, 0, 0, card.getWidth(), card.getHeight(),
                         x0 + (SCREEN_WIDTH - card.getWidth() * 2) / 2, y0 + (SCREEN_HEIGHT - card.getHeight() * 2) / 2, 2);
@@ -158,11 +162,24 @@ final class CardPage extends PixelView {
         text(pixels, font, s.start == null ? "---" : s.start, x0 + 480, y0 + 294, Pixels.RIGHT);
         String[] where = GameFiles.picture(s.sprite);
         Bitmap trainer = where == null ? null : image(where[0], where[1]);
+        // The game centres the picture on x 426 (half its width) and keeps its foot at y 235.
         if (trainer != null)
-            pixels.image(trainer, x0 + 318 - (trainer.getWidth() - 128) / 2, y0 + 106 - (trainer.getHeight() - 128));
+            pixels.image(trainer, x0 + 426 - (trainer.getWidth() - 128) / 2 - trainer.getWidth() / 2,
+                    y0 + 107 - (trainer.getHeight() - 128));
     }
 
     private void back(Pixels pixels, Pixels.Font font, int x0, int y0, CardState s) {
+        text(pixels, font, "DEBUT HALL DE LA FAMA", x0 + 32, y0 + 22, Pixels.LEFT);
+        text(pixels, font, s.fameDate == null ? "--- --, ----" : s.fameDate, x0 + 480, y0 + 22, Pixels.RIGHT);
+        text(pixels, font, s.fameTime == null ? "--:--" : s.fameTime, x0 + 480, y0 + 54, Pixels.RIGHT);
+        text(pixels, font, s.fullName, x0 + 32, y0 + 102, Pixels.LEFT);
+        text(pixels, font, "Combates Online", x0 + 32, y0 + 134, Pixels.LEFT);
+        text(pixels, font, "V", x0 + 254, y0 + 134, Pixels.LEFT);
+        text(pixels, font, Integer.toString(s.onlineWins), x0 + 352, y0 + 134, Pixels.RIGHT);
+        text(pixels, font, "D", x0 + 384, y0 + 134, Pixels.LEFT);
+        text(pixels, font, Integer.toString(s.onlineLosses), x0 + 478, y0 + 134, Pixels.RIGHT);
+        text(pixels, font, "Intercambios Online", x0 + 32, y0 + 166, Pixels.LEFT);
+        text(pixels, font, Integer.toString(s.onlineTrades), x0 + 266, y0 + 166, Pixels.RIGHT);
         Bitmap badges = image(CARD, "badges0");
         if (badges == null) return;
         for (int i = 0; i < 8; i++) {
@@ -171,8 +188,8 @@ final class CardPage extends PixelView {
         }
     }
 
-    private static void text(Pixels pixels, Pixels.Font font, String value, int x, int y, int align) {
-        pixels.textAt(font, value, x, y, align, BASE, SHADOW);
+    private void text(Pixels pixels, Pixels.Font font, String value, int x, int y, int align) {
+        pixels.textAt(font, value, x, y, align, gold ? GOLD : BASE, gold ? GOLD_SHADOW : SHADOW);
     }
 
     private Bitmap image(String folder, String name) {

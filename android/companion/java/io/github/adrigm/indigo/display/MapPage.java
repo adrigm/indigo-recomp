@@ -325,7 +325,7 @@ final class MapPage extends PixelView {
             if (flyCursor >= 0 && flyCursor < flights().size()) {
                 // As in the fly screen, the bottom line names the place marked.
                 place = flights().get(flyCursor).name;
-                details = null;
+                details = flights().get(flyCursor).details;
             }
             if (place != null)
                 pixels.textAt(font, place, left + 18, TOP + 360, Pixels.LEFT, TEXT, TEXT_SHADOW);

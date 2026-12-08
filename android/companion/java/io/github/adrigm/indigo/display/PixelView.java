@@ -69,6 +69,26 @@ abstract class PixelView extends View implements GameArt.Listener {
         redraw();
     }
 
+    /**
+     * A Pokémon's front picture, its first frame, centred on (cx, cy):
+     * doubled when the game keeps it at half size (104 pixels or less), and
+     * cut to its middle when it is larger than the box the game gives it.
+     */
+    void frontSprite(Pixels pixels, String path, int cx, int cy, int box) {
+        String[] where = GameFiles.picture(path);
+        Bitmap sheet = where == null || art == null ? null : art.image(where[0], where[1]);
+        if (sheet == null) return;
+        int size = Math.min(sheet.getHeight(), sheet.getWidth());
+        if (size <= 104) {
+            pixels.imageScaled(sheet, 0, 0, size, size, cx - size, cy - size, 2);
+        } else if (size > box) {
+            int cut = (size - box) / 2;
+            pixels.image(sheet, cut, cut, box, box, cx - box / 2, cy - box / 2);
+        } else {
+            pixels.image(sheet, 0, 0, size, size, cx - size / 2, cy - size / 2);
+        }
+    }
+
     int pixelWidth() {
         return frame == null ? 0 : frame.getWidth();
     }

@@ -265,11 +265,22 @@ module IndigoAndroid
     def self.fly_points(region_id)
       return [] unless rider_can_fly?
       points = town_map_points(region_id)
+      # The fly screen names the square under its cursor as the map does:
+      # the first point there whose switch is on, which need not be the
+      # destination itself.
+      names = {}
+      points.each do |point|
+        next unless point.is_a?(Array) && point[0].is_a?(Integer) && point[1].is_a?(Integer)
+        next if names.key?([point[0], point[1]]) || !switch_on?(point[7])
+        names[[point[0], point[1]]] = [translated(:REGION_LOCATION_NAMES, point[2]),
+                                       translated(:REGION_LOCATION_DESCRIPTIONS, point[3])]
+      end
       result = []
       points.each_with_index do |point, index|
         next unless fly_point?(point)
+        name, details = names[[point[0], point[1]]]
         result << { "id" => index, "x" => point[0], "y" => point[1],
-                    "name" => translated(:REGION_LOCATION_NAMES, point[2]) }
+                    "name" => name || translated(:REGION_LOCATION_NAMES, point[2]), "details" => details }
         break if result.length >= 64
       end
       result
@@ -296,12 +307,13 @@ module IndigoAndroid
     def self.fly_point?(point)
       return false unless point.is_a?(Array) && point[0].is_a?(Integer) && point[1].is_a?(Integer)
       return false unless point[4].is_a?(Integer) && point[5].is_a?(Integer) && point[6].is_a?(Integer)
-      switch = point[7]
-      if switch
-        on = switch.to_i > 0 && defined?($game_switches) && $game_switches && $game_switches[switch.to_i]
-        return false unless on
-      end
-      visited?(point[4])
+      switch_on?(point[7]) && visited?(point[4])
+    end
+
+    # A Town Map point without a switch always shows; one with a switch only while it is on.
+    def self.switch_on?(switch)
+      return true unless switch
+      !!(switch.to_i > 0 && defined?($game_switches) && $game_switches && $game_switches[switch.to_i])
     end
 
     # Añil's own check for the Pokérider, without its messages.
@@ -318,12 +330,7 @@ module IndigoAndroid
       points = read(region, :point, [])
       return [nil, nil] unless points.is_a?(Array)
       points.first(4096).each do |point|
-        next unless point.is_a?(Array) && point[0] == x && point[1] == y
-        switch = point[7]
-        if switch
-          on = switch.to_i > 0 && defined?($game_switches) && $game_switches && $game_switches[switch.to_i]
-          next unless on
-        end
+        next unless point.is_a?(Array) && point[0] == x && point[1] == y && switch_on?(point[7])
         return [translated(:REGION_LOCATION_NAMES, point[2]), translated(:REGION_LOCATION_DESCRIPTIONS, point[3])]
       end
       [nil, nil]

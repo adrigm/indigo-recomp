@@ -164,7 +164,8 @@ module GameData
       [2, 1, "Ruta 1", "", nil, nil, nil, nil],     # no destination
       [3, 1, "Ciudad Verde", "", 2, 4, 4, nil],     # never visited
       [4, 1, "Isla Secreta", "", 9, 1, 1, 51],      # its switch is off
-      [5, 1, "Meseta", "", 9, 3, 3, 50]             # its switch is on
+      [5, 1, "Meseta", "Liga", 9, 3, 3, 50],        # its switch is on
+      [5, 1, "Otra", "Otra cosa", nil, nil, nil, nil] # same square, later: not its name
     ].freeze
     def self.try_get(id) = id == 0 ? Region.new(POINTS) : nil
   end
@@ -259,6 +260,23 @@ check([card["name"], card["id"], card["money"], card["points"]], ["Rojo", 4567, 
 check([card["badgeCount"], card["badges"]], [2, [true, true, false, false, false, false, false, false]], "badges")
 check([card["seconds"], card["start"]], [12_309, "dic 7, 2026"], "play time and start")
 check(card["sprite"], "Graphics/Trainers/POKEMONTRAINER_Red.png", "player sprite")
+check([card["stars"], card["fullName"], card["fame"], card["online"]],
+      [0, "Rojo", nil, { "wins" => 0, "losses" => 0, "trades" => 0 }], "a plain card's back")
+$player.define_singleton_method(:stars) { 2 }
+$player.define_singleton_method(:fullname2) { "Campeón Rojo" }
+$player.define_singleton_method(:halloffame) { [Time.new(2026, 12, 8, 1, 2, 3), 7 * 3600 + 5 * 60 + 59] }
+$player.define_singleton_method(:online_stats) { { battles_wins: 3, battles_lost: 1 } }
+back = menus.card
+check([back["stars"], back["fullName"], back["fame"], back["online"]],
+      [2, "Campeón Rojo", { "date" => "dic 8, 2026", "time" => "07:05" },
+       { "wins" => 3, "losses" => 1, "trades" => 0 }], "the card's back: stars, title, Hall of Fame, online")
+%i[stars fullname2 halloffame online_stats].each { |name| $player.singleton_class.send(:remove_method, name) }
+module Graphics
+  def self.frame_count = 40 * 3600
+  def self.frame_rate = 40
+end
+check(menus.card["seconds"], 3600, "the card counts frames as the game's card does")
+Object.send(:remove_const, :Graphics)
 $PokemonGlobal.startTime = nil
 check(menus.card["start"], nil, "no start date is left unset, not written")
 check($PokemonGlobal.startTime, nil, "the start date stays unset")
@@ -295,9 +313,9 @@ $player.has_pokedex = false
 check([menus.dex_menu, menus.dex_page(0, 0)], [nil, nil], "no Pokédex yet")
 
 exploration = IndigoAndroid::Exploration
-check(exploration.fly_points(0), [{ "id" => 0, "x" => 1, "y" => 1, "name" => "Pueblo Paleta" },
-                                  { "id" => 4, "x" => 5, "y" => 1, "name" => "Meseta" }],
-      "fly destinations: visited, with a destination and their switch on")
+check(exploration.fly_points(0), [{ "id" => 0, "x" => 1, "y" => 1, "name" => "Pueblo Paleta", "details" => nil },
+                                  { "id" => 4, "x" => 5, "y" => 1, "name" => "Meseta", "details" => "Liga" }],
+      "fly destinations: visited, with a destination and their switch on, named as the map names their square")
 check([exploration.fly_destination(0, 4), exploration.fly_destination(0, 2), exploration.fly_destination(0, 99)],
       [[9, 3, 3], nil, nil], "where a point takes the player")
 check(exploration.fly_points(7), [], "another region")
