@@ -126,6 +126,10 @@ public final class ExplorationState {
         public final int quantity;
         public final String description;
         public final boolean usable;
+        /** Whether the Bag writes the quantity; key items show {@link #register} instead. */
+        public final boolean showQuantity;
+        /** 2: registered for the Ready Menu, 1: could be, 0: neither. */
+        public final int register;
 
         private Item(JSONObject data) throws JSONException {
             id = string(data, "id", 96, false);
@@ -134,6 +138,8 @@ public final class ExplorationState {
             quantity = integer(data, "quantity", 1, Integer.MAX_VALUE);
             description = string(data, "description", 640, true);
             usable = data.has("usable") && flag(data, "usable");
+            showQuantity = !data.has("showQuantity") || flag(data, "showQuantity");
+            register = data.has("register") ? integer(data, "register", 0, 2) : 0;
         }
     }
 

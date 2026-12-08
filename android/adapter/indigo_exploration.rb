@@ -88,10 +88,27 @@ module IndigoAndroid
         name = text(read(data, :display_name, read(data, :name)), 96)
         { "id" => id, "name" => name.empty? ? id : name,
           "pocket" => actual_pocket, "quantity" => quantity,
-          "description" => text(read(data, :description), 384) }
+          "description" => text(read(data, :description), 384),
+          "showQuantity" => show_quantity?(data), "register" => register_state(data) }
       end
       { "pockets" => pockets, "pocket" => requested, "page" => selected_page,
         "pageCount" => page_count, "count" => counts.length, "items" => items, "truncated" => truncated }
+    end
+
+    # The Bag writes "x 3" for most items; key items show their register mark instead.
+    def self.show_quantity?(data)
+      data.respond_to?(:show_quantity?) ? !!data.show_quantity? : true
+    rescue StandardError
+      true
+    end
+
+    # 2: registered for the Ready Menu, 1: could be, 0: neither (the Bag's icon_register rows).
+    def self.register_state(data)
+      return 0 unless data.respond_to?(:is_important?) && data.is_important?
+      return 2 if $bag.respond_to?(:registered?) && $bag.registered?(data.id)
+      defined?(pbCanRegisterItem?) && pbCanRegisterItem?(data.id) ? 1 : 0
+    rescue StandardError
+      0
     end
 
     def self.metadata(id)

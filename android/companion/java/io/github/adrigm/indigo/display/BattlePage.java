@@ -285,12 +285,13 @@ final class BattlePage extends PixelView {
             int sourceY = option.typeIcon * BUTTON_HEIGHT;
             int column = index == selected ? MOVE_WIDTH : 0;
             face.image(sheet, column, sourceY, MOVE_WIDTH, BUTTON_HEIGHT, 0, 0);
-            // GET_MOVE_TEXT_COLOR_FROM_MOVE_BUTTON: the name takes the button's own colour,
-            // unless it would vanish on the face shown (the chosen Normal button is light grey).
+            // GET_MOVE_TEXT_COLOR_FROM_MOVE_BUTTON: the name takes the button's own colour.
+            // Añil's chosen button is the same light grey for every type, where most of
+            // those colours fade, so there the name takes the menu's text unless it reads well.
             int base = sheet.getPixel(10, sourceY + 34) | 0xff000000;
             int behind = sheet.getPixel(column + MOVE_WIDTH / 2, sourceY + 23) | 0xff000000;
             int shadow = TEXT_SHADOW;
-            if (contrast(base, behind) < 2.5) {
+            if (index == selected && contrast(base, behind) < 4.5) {
                 boolean light = luminance(behind) > 0.4;
                 base = light ? PanelStyle.DARK_BASE : TEXT;
                 shadow = light ? PanelStyle.DARK_SHADOW : TEXT_SHADOW;

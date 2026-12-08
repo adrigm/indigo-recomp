@@ -111,10 +111,21 @@ final class Pixels {
      */
     void backdrop(Bitmap picture, int x, int y, int pageWidth, int pageHeight, int fallback) {
         clear(fallback);
+        extend(picture, x, y, pageWidth, pageHeight, true);
+    }
+
+    /**
+     * Draws a screen-sized picture at (x, y) with its edge rows and columns
+     * carried out to the page's edges; {@code down} also carries its last row
+     * to the bottom.
+     */
+    void extend(Bitmap picture, int x, int y, int pageWidth, int pageHeight, boolean down) {
         if (picture == null) return;
         int w = picture.getWidth(), h = picture.getHeight();
-        int right = pageWidth - x - w, below = pageHeight - y - h;
+        int right = pageWidth - x - w, below = down ? pageHeight - y - h : 0;
         stretch(picture, 0, 0, w, 1, x, 0, w, y);
+        stretch(picture, 0, 0, 1, 1, 0, 0, x, y);
+        stretch(picture, w - 1, 0, 1, 1, x + w, 0, right, y);
         stretch(picture, 0, 0, 1, h, 0, y, x, h);
         stretch(picture, w - 1, 0, 1, h, x + w, y, right, h);
         stretch(picture, 0, h - 1, w, 1, x, y + h, w, below);
