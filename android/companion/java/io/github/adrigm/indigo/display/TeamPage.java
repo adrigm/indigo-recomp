@@ -3,6 +3,7 @@ package io.github.adrigm.indigo.display;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.SystemClock;
 import android.view.KeyEvent;
@@ -65,10 +66,21 @@ final class TeamPage extends PixelView {
     private boolean canReorder;
     private boolean focused;
     private boolean ticking;
+    /** An icon tick redraws only the icons, between the two cached layers. */
     private final Runnable tick = () -> {
         ticking = false;
         if (isShown()) redraw();
     };
+    /**
+     * The page without its moving icons, cached: what lies under them (the
+     * background, the panels, the HP bar frames and balls) and what lies over
+     * them (items, text, bars and the window below). Each animation frame
+     * copies the two and draws only the icons between, instead of setting
+     * all the page's text again eight times a second.
+     */
+    private Bitmap under, over;
+    private boolean layersDirty = true;
+    private final int[][] icons = new int[6][];
 
     TeamPage(Context context, Listener listener) {
         super(context);
@@ -107,7 +119,7 @@ final class TeamPage extends PixelView {
             if (indexOf(swapId) < 0) swapId = null;
         }
         updateDescription();
-        redraw();
+        refresh();
     }
 
     /** Whether the game can take a new party order now. */
@@ -115,13 +127,13 @@ final class TeamPage extends PixelView {
         if (canReorder == value) return;
         canReorder = value;
         if (!value) swapId = null;
-        redraw();
+        refresh();
     }
 
     void setPanelFocus(boolean value) {
         if (focused == value) return;
         focused = value;
-        redraw();
+        refresh();
     }
 
     /** B while swapping: drops the first pick. Returns false when there was no swap to cancel. */
@@ -129,7 +141,7 @@ final class TeamPage extends PixelView {
         if (swapId == null) return false;
         swapId = null;
         play(MenuSounds.CANCEL);
-        redraw();
+        refresh();
         return true;
     }
 
@@ -172,7 +184,7 @@ final class TeamPage extends PixelView {
         selectedId = members.get(index).id;
         play(MenuSounds.CURSOR);
         updateDescription();
-        redraw();
+        refresh();
     }
 
     private void choose(int index) {
@@ -186,7 +198,7 @@ final class TeamPage extends PixelView {
             }
             swapId = members.get(index).id;
             play(MenuSounds.DECISION);
-            redraw();
+            refresh();
             return;
         }
         int from = indexOf(swapId);
@@ -203,7 +215,7 @@ final class TeamPage extends PixelView {
         for (TeamSnapshot.Member member : members) order.add(member.id);
         play(MenuSounds.DECISION);
         updateDescription();
-        redraw();
+        refresh();
         listener.reorder(Collections.unmodifiableList(order));
     }
 
@@ -240,6 +252,16 @@ final class TeamPage extends PixelView {
 
     // ---------------------------------------------------------------- animation
 
+    /** Redraws after a change to what the page shows, not only to its icons. */
+    private void refresh() {
+        layersDirty = true;
+        redraw();
+    }
+
+    @Override public void artChanged() {
+        refresh();
+    }
+
     @Override protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
         if (visibility == VISIBLE) redraw();
@@ -266,14 +288,40 @@ final class TeamPage extends PixelView {
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth();
         int height = pixelHeight();
+        if (layersDirty || under == null || under.getWidth() != width || under.getHeight() != height) {
+            layers(width, height);
+            layersDirty = false;
+        }
+        pixels.image(under, 0, 0);
+        if (message == null)
+            for (int index = 0; index < members.size() && index < 6; index++)
+                if (icons[index] != null)
+                    icon(pixels, members.get(index), index == selected, icons[index][0], icons[index][1]);
+        pixels.image(over, 0, 0);
+        scheduleTick();
+    }
+
+    private void layers(int width, int height) {
+        if (under == null || under.getWidth() != width || under.getHeight() != height) {
+            if (under != null) under.recycle();
+            if (over != null) over.recycle();
+            under = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            over = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        }
+        over.eraseColor(0);
+        Pixels below = new Pixels(new Canvas(under));
+        Pixels above = new Pixels(new Canvas(over));
         int gridX = Math.max(0, (width - GRID_WIDTH) / 2);
-        pixels.backdrop(image(PARTY, "bg"), gridX, TOP, width, height, PARTY_BLUE);
-        for (int i = 0; i < boxes.length; i++) boxes[i] = null;
+        below.backdrop(image(PARTY, "bg"), gridX, TOP, width, height, PARTY_BLUE);
+        for (int i = 0; i < boxes.length; i++) {
+            boxes[i] = null;
+            icons[i] = null;
+        }
         if (message != null) {
             int boxWidth = Math.min(width - 2 * MARGIN, 400);
             int boxX = (width - boxWidth) / 2;
-            boolean dark = PanelStyle.window(pixels, art, boxX, TOP + 120, boxWidth, 64);
-            pixels.text(PanelStyle.font(art), message, boxX + 12, TOP + 120, boxWidth - 24, 64, Pixels.CENTER,
+            boolean dark = PanelStyle.window(above, art, boxX, TOP + 120, boxWidth, 64);
+            above.text(PanelStyle.font(art), message, boxX + 12, TOP + 120, boxWidth - 24, 64, Pixels.CENTER,
                     PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
             return;
         }
@@ -284,21 +332,21 @@ final class TeamPage extends PixelView {
             int y = TOP + 16 * (index % 2) + 96 * (index / 2);
             if (index < members.size()) {
                 boxes[index] = new int[]{x, y, PANEL_WIDTH, PANEL_HEIGHT};
-                panel(pixels, font, small, members.get(index), index, x, y);
+                icons[index] = new int[]{x + 60, y + 40};
+                panel(below, above, font, small, members.get(index), index, x, y);
             } else {
                 Bitmap blank = image(PARTY, "panel_blank");
-                if (blank != null) pixels.image(blank, x, y);
+                if (blank != null) below.image(blank, x, y);
             }
         }
         int detailY = TOP + GRID_HEIGHT + GAP;
-        details(pixels, font, small, members.get(selected), MARGIN, detailY, width - 2 * MARGIN,
+        details(above, font, small, members.get(selected), MARGIN, detailY, width - 2 * MARGIN,
                 height - detailY - GAP);
-        scheduleTick();
     }
 
     /** One member's panel, laid out exactly as PokemonPartyPanel does. */
-    private void panel(Pixels pixels, Pixels.Font font, Pixels.Font small, TeamSnapshot.Member member, int index,
-            int x, int y) {
+    private void panel(Pixels pixels, Pixels above, Pixels.Font font, Pixels.Font small, TeamSnapshot.Member member,
+            int index, int x, int y) {
         boolean chosen = index == selected;
         boolean picked = member.id.equals(swapId);
         boolean switching = swapId != null;
@@ -321,7 +369,8 @@ final class TeamPage extends PixelView {
         }
         Bitmap ball = chosen ? image(PARTY, "icon_ball_sel") : null;
         pixels.image(ball != null ? ball : image(PARTY, "icon_ball"), x + 10, y);
-        icon(pixels, member, chosen, x + 60, y + 40);
+        // The icon goes between the two layers; the rest of the panel lies over it.
+        pixels = above;
         if (member.itemId != null) pixels.image(image(PARTY, "icon_item"), x + 62, y + 48);
 
         pixels.textAt(font, name(member), x + 96, y + 22, Pixels.LEFT, TEXT, TEXT_SHADOW);

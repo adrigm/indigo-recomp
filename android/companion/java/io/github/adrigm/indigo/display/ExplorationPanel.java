@@ -123,6 +123,9 @@ public final class ExplorationPanel extends LinearLayout {
             @Override public void refused(String reason) {
                 showActionResult(reason);
             }
+            @Override public void close() {
+                if (ExplorationPanel.this.toggleFocus != null) ExplorationPanel.this.toggleFocus.run();
+            }
         });
         pages[BAG] = bagPage;
         battle = new BattlePage(context, new BattlePage.Actions() {

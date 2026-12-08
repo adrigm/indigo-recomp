@@ -158,8 +158,14 @@ final class MapPage extends PixelView {
             pixels.canvas().restore();
             if (position.region != null)
                 pixels.textAt(font, position.region, left + 18, TOP + 4, Pixels.LEFT, TEXT, TEXT_SHADOW);
-            if (position.area != null)
-                pixels.textAt(font, position.area, left + 18, TOP + 360, Pixels.LEFT, TEXT, TEXT_SHADOW);
+            // MapBottomSprite: the Town Map's place on the left and its point of interest on
+            // the right; the map's own name when the Town Map has none for this square.
+            String place = clean(position.place) != null ? position.place : position.area;
+            if (place != null)
+                pixels.textAt(font, place, left + 18, TOP + 360, Pixels.LEFT, TEXT, TEXT_SHADOW);
+            if (clean(position.details) != null)
+                pixels.textAt(font, position.details, left + SCREEN_WIDTH - 16, TOP + 360, Pixels.RIGHT, TEXT,
+                        TEXT_SHADOW);
         } else if (message != null) {
             int boxWidth = Math.min(width - 2 * MARGIN, 420);
             int boxX = (width - boxWidth) / 2;

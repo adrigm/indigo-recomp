@@ -301,7 +301,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                     }
 
                     @Override public void requestPartyOrder(List<String> members) {
-                        runAction("reorder_party", members);
+                        // The swap needs nothing from the player, so the controller stays on the panel.
+                        runAction("reorder_party", members, false);
                     }
 
                     @Override public void requestBattleChoice(String token) {
@@ -382,13 +383,11 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             companion.releaseForwardedInput();
         panelFocus = focused;
         hatX = hatY = 0;
-        if (dialog instanceof Presentation) {
-            Window window = dialog.getWindow();
-            if (focused)
-                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-            else
-                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-        }
+        // The presentation stays unfocusable even while it has the controller:
+        // keys reach it through the game's window, and a touch on a window that
+        // cannot take focus leaves the game's screen as Android's focused display.
+        // A focusable panel let a tap move that focus to the bottom screen, and
+        // the game got no keys after the controller went back to it.
         ((ExplorationPanel) view).setPanelFocus(focused);
     }
 
@@ -508,8 +507,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                 return;
             }
             // The game already says how a menu entry went; the panel only speaks when it failed.
+            // Coming back from a game screen needs no note: the panel is simply there again.
             boolean quiet = (battle && "ok".equals(code)) || ("reorder_party".equals(action) && "ok".equals(code))
-                    || (menu && ("ok".equals(code) || "opened".equals(code) || "no_effect".equals(code)));
+                    || "opened".equals(code) || (menu && ("ok".equals(code) || "no_effect".equals(code)));
             String message = quiet ? null : resultMessage(code, action);
             if (view == panel) {
                 panel.setActionPending(false);

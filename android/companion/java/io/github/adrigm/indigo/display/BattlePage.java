@@ -32,6 +32,8 @@ final class BattlePage extends PixelView {
             {0, 2, 1, 3}, {0, 2, 1, 9}, {0, 2, 1, 4}, {5, 7, 6, 3}, {0, 8, 1, 3}};
     private static final int BUTTON_HEIGHT = 46, COMMAND_WIDTH = 130, MOVE_WIDTH = 192, TYPE_HEIGHT = 28;
     private static final int TOP = 2, MARGIN = 6, GAP = 6, HEADER = 56, ROW = 40, CANCEL = 30;
+    /** The fourth-generation command layout: space above the row of small buttons, and how much lower the centre one sits. */
+    private static final int ROW_GAP = 16, RUN_DROP = 10;
     // Añil's battle text colours.
     private static final int TEXT = Color.rgb(255, 255, 255), TEXT_SHADOW = Color.rgb(75, 75, 75);
     // FightMenu::PP_COLORS: none left, a quarter or less, half or less.
@@ -125,6 +127,16 @@ final class BattlePage extends PixelView {
         if (acceptKey(key)) {
             if (event.getRepeatCount() == 0 && selected >= 0 && selected < state.options.size())
                 choose(state.options.get(selected).token, state.decisionId, state.battleId);
+            return true;
+        }
+        if (commandLayout()) {
+            int next = commandStep(key);
+            if (next >= 0 && next != selected) {
+                selected = next;
+                if (sounds != null) sounds.play(MenuSounds.CURSOR);
+                describe();
+                redraw();
+            }
             return true;
         }
         int step = key == KeyEvent.KEYCODE_DPAD_UP ? -columns : key == KeyEvent.KEYCODE_DPAD_DOWN ? columns
@@ -221,30 +233,89 @@ final class BattlePage extends PixelView {
         }
     }
 
-    /** The game's four command buttons, two by two, each twice the game's size. */
+    /**
+     * The game's command buttons laid out as in the fourth generation: the
+     * first command (Luchar) large across the middle, and the other three in
+     * a row beneath it, the bag on the left, running away in the centre a
+     * little lower, and the party on the right. The buttons are Añil's own,
+     * scaled by whole factors so their lettering stays sharp.
+     */
     private boolean commands(Pixels pixels, int top, int width, int bottom) {
+        if (!commandLayout()) return false;
         Bitmap sheet = image(BATTLE, "cursor_command");
         int count = state.options.size();
-        if (sheet == null || count > 4 || sheet.getWidth() < 2 * COMMAND_WIDTH) return false;
-        int[] rows = COMMAND_ROWS[state.mode >= 0 && state.mode < COMMAND_ROWS.length ? state.mode : 0];
-        for (int i = 0; i < count; i++) if (sheet.getHeight() < (rows[i] + 1) * BUTTON_HEIGHT) return false;
-        int scale = 2 * (2 * BUTTON_HEIGHT) + GAP <= bottom - top && 2 * (2 * COMMAND_WIDTH) + GAP <= width - 2 * MARGIN ? 2 : 1;
-        int buttonWidth = COMMAND_WIDTH * scale, buttonHeight = BUTTON_HEIGHT * scale;
-        int left = (width - 2 * buttonWidth - GAP) / 2;
-        int y0 = top + Math.max(0, (bottom - top - 2 * buttonHeight - GAP) / 2);
-        columns = 2;
+        int[] rows = commandRows();
+        int room = bottom - top;
+        int big = 3;
+        while (big > 1 && (COMMAND_WIDTH * big > width - 2 * MARGIN
+                || BUTTON_HEIGHT * big + ROW_GAP + BUTTON_HEIGHT + RUN_DROP > room)) big--;
+        int bigWidth = COMMAND_WIDTH * big, bigHeight = BUTTON_HEIGHT * big;
+        int used = bigHeight + (count > 1 ? ROW_GAP + BUTTON_HEIGHT + RUN_DROP : 0);
+        int y0 = top + Math.max(0, (room - used) / 2);
+        int bigLeft = (width - bigWidth) / 2;
+        // The row beneath spans the big button and a little more, evenly spaced.
+        int rowLeft = Math.max(MARGIN, bigLeft - 40);
+        int rowRight = Math.min(width - MARGIN, bigLeft + bigWidth + 40);
+        int rowY = y0 + bigHeight + ROW_GAP;
+        int[][] places = new int[4][];
+        places[0] = new int[]{bigLeft, y0, big};
+        places[1] = new int[]{rowLeft, rowY, 1};
+        places[2] = new int[]{rowRight - COMMAND_WIDTH, rowY, 1};
+        places[3] = new int[]{(rowLeft + rowRight - COMMAND_WIDTH) / 2, rowY + RUN_DROP, 1};
+        columns = 1;
         for (int i = 0; i < count; i++) {
             BattleState.Option option = state.options.get(i);
-            int x = left + (i % 2) * (buttonWidth + GAP);
-            int y = y0 + (i / 2) * (buttonHeight + GAP);
-            boxes.add(new int[]{x, y, buttonWidth, buttonHeight});
+            int x = places[i][0], y = places[i][1], scale = places[i][2];
+            int w = COMMAND_WIDTH * scale, h = BUTTON_HEIGHT * scale;
+            boxes.add(new int[]{x, y, w, h});
             pixels.alpha(option.enabled && !pending ? 255 : 128);
             pixels.imageScaled(sheet, i == selected ? COMMAND_WIDTH : 0, rows[i] * BUTTON_HEIGHT, COMMAND_WIDTH,
                     BUTTON_HEIGHT, x, y, scale);
             pixels.alpha(255);
-            if (i == selected && focused) PanelStyle.cursor(pixels, x - 2, y - 2, buttonWidth + 4, buttonHeight + 4);
+            if (i == selected && focused) PanelStyle.cursor(pixels, x - 2, y - 2, w + 4, h + 4);
         }
         return true;
+    }
+
+    /** Whether the commands can be drawn with the game's buttons, in the fourth-generation layout. */
+    private boolean commandLayout() {
+        if (state == null || !"command".equals(state.phase)) return false;
+        int count = state.options.size();
+        Bitmap sheet = image(BATTLE, "cursor_command");
+        if (sheet == null || count > 4 || count < 1 || sheet.getWidth() < 2 * COMMAND_WIDTH) return false;
+        int[] rows = commandRows();
+        for (int i = 0; i < count; i++) if (sheet.getHeight() < (rows[i] + 1) * BUTTON_HEIGHT) return false;
+        return true;
+    }
+
+    private int[] commandRows() {
+        return COMMAND_ROWS[state.mode >= 0 && state.mode < COMMAND_ROWS.length ? state.mode : 0];
+    }
+
+    /**
+     * Where the d-pad goes among the fourth-generation command buttons: down
+     * from Luchar to the centre button, left and right from it to the bag and
+     * the party, along the row beneath, and up back to Luchar.
+     */
+    private int commandStep(int key) {
+        int count = state.options.size();
+        int[] row = {1, 3, 2};
+        int position = -1;
+        for (int i = 0; i < row.length; i++) if (row[i] == selected) position = i;
+        int next = -1;
+        if (selected == 0) {
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) next = count > 3 ? 3 : count > 1 ? 1 : -1;
+            else if (key == KeyEvent.KEYCODE_DPAD_LEFT) next = 1;
+            else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) next = 2;
+        } else if (position >= 0) {
+            if (key == KeyEvent.KEYCODE_DPAD_UP) next = 0;
+            else if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                int step = key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1;
+                for (int i = position + step; i >= 0 && i < row.length; i += step)
+                    if (row[i] < count && state.options.get(row[i]).enabled) { next = row[i]; break; }
+            }
+        }
+        return next >= 0 && next < count && state.options.get(next).enabled ? next : -1;
     }
 
     /**
@@ -393,7 +464,7 @@ final class BattlePage extends PixelView {
                 PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
         if (detailWidth > 0)
             pixels.text(small, option.detail, x + width - 12 - detailWidth, y, detailWidth, height, Pixels.RIGHT,
-                    PanelStyle.base(dark || chosen, false), PanelStyle.shadow(dark || chosen, false));
+                    PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
         if (chosen) PanelStyle.cursor(pixels, x, y, width, height);
     }
 

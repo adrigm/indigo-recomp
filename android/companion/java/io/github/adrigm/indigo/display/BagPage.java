@@ -29,6 +29,9 @@ final class BagPage extends PixelView {
 
         /** Something was asked that cannot happen now; {@code reason} says why. */
         void refused(String reason);
+
+        /** "CERRAR MOCHILA": the controller goes back to the game. */
+        void close();
     }
 
     static final String BAG = GameFiles.UI + "/Bag Screen with Party";
@@ -56,7 +59,7 @@ final class BagPage extends PixelView {
     // Six rows scroll as a page; a seventh shows in part under them.
     private static final int LIST_LEFT = 230, LIST_TOP = 54, LIST_RIGHT = 492, LIST_BOTTOM = 290;
     private static final int ROW_TOP = 56, ROW = 32, ROWS = 6;
-    private static final int CURSOR_X = 220, CURSOR_WIDTH = 282, NAME_X = 236, NAME_DY = 18, QUANTITY_RIGHT = 486;
+    private static final int CURSOR_X = 220, CURSOR_WIDTH = 282, NAME_X = 236, NAME_DY = 24, QUANTITY_RIGHT = 486;
     private static final int REGISTER_X = 430, REGISTER_DY = 24, REGISTER_WIDTH = 56, REGISTER_HEIGHT = 24;
     private static final int ROW_BASE = Color.rgb(240, 240, 250), ROW_SHADOW = Color.rgb(107, 107, 117);
     private static final int CHOSEN_BASE = Color.rgb(78, 86, 100), CHOSEN_SHADOW = Color.rgb(157, 171, 178);
@@ -80,6 +83,9 @@ final class BagPage extends PixelView {
     private static final int STATUS_WIDTH = 44, STATUS_HEIGHT = 16;
 
     private static final int KEEP = 0, FIRST = 1, LAST = 2;
+    /** The Bag's last row, after the last item of a pocket. */
+    private static final String CLOSE = "CERRAR MOCHILA";
+    private static final String CLOSE_ID = "\u0000close";
     /** How long a pocket or page asked for holds the cursor before it may be asked again. */
     private static final long PATIENCE = 1500;
 
@@ -168,14 +174,14 @@ final class BagPage extends PixelView {
         items.addAll(bag.items);
         if (waiting && pocket == wantedPocket && page == wantedPage) {
             waiting = false;
-            if (landing != KEEP) selected = landing == LAST ? items.size() - 1 : 0;
+            if (landing != KEEP) selected = landing == LAST ? rows() - 1 : 0;
             landing = KEEP;
         } else {
             int restored = indexOf(selectedId);
             if (restored >= 0) selected = restored;
         }
-        selected = items.isEmpty() ? 0 : Math.max(0, Math.min(selected, items.size() - 1));
-        selectedId = items.isEmpty() ? null : items.get(selected).id;
+        selected = Math.max(0, Math.min(selected, rows() - 1));
+        selectedId = rows() == 0 ? null : idAt(selected);
         if (commands && (selectedId == null || !selectedId.equals(commandItem))) commands = false;
         scroll();
         describe();
@@ -224,14 +230,14 @@ final class BagPage extends PixelView {
     // ---------------------------------------------------------------- choices
 
     private void move(int step, boolean wrap) {
-        if (waiting() || items.isEmpty()) return;
+        if (waiting() || rows() == 0) return;
         int next = selected + step;
         if (next < 0) {
             if (page > 0) ask(pocket, page - 1, LAST, true);
             else if (!wrap) return;
             else if (pageCount > 1) ask(pocket, pageCount - 1, LAST, true);
-            else select(items.size() - 1);
-        } else if (next >= items.size()) {
+            else select(rows() - 1);
+        } else if (next >= rows()) {
             if (page + 1 < pageCount) ask(pocket, page + 1, FIRST, true);
             else if (!wrap) return;
             else if (pageCount > 1) ask(pocket, 0, FIRST, true);
@@ -242,10 +248,10 @@ final class BagPage extends PixelView {
     }
 
     private void select(int index) {
-        if (index < 0 || index >= items.size()) return;
+        if (index < 0 || index >= rows()) return;
         if (index != selected) play(MenuSounds.CURSOR);
         selected = index;
-        selectedId = items.get(index).id;
+        selectedId = idAt(index);
         scroll();
         describe();
         redraw();
@@ -280,8 +286,10 @@ final class BagPage extends PixelView {
     }
 
     private void choose() {
-        if (items.isEmpty()) {
-            play(MenuSounds.BUZZER);
+        if (selected >= items.size()) {
+            if (rows() == 0) return;
+            play(MenuSounds.CANCEL);
+            listener.close();
             return;
         }
         ExplorationState.Item item = items.get(selected);
@@ -348,13 +356,26 @@ final class BagPage extends PixelView {
     private void scroll() {
         if (selected < top) top = selected;
         else if (selected >= top + ROWS) top = selected - ROWS + 1;
-        top = Math.max(0, Math.min(top, Math.max(0, items.size() - ROWS)));
+        top = Math.max(0, Math.min(top, Math.max(0, rows() - ROWS)));
     }
 
     private int indexOf(String id) {
         if (id == null) return -1;
-        for (int i = 0; i < items.size(); i++) if (id.equals(items.get(i).id)) return i;
+        for (int i = 0; i < rows(); i++) if (id.equals(idAt(i))) return i;
         return -1;
+    }
+
+    /** Whether this page ends the pocket, and so ends with "CERRAR MOCHILA". */
+    private boolean closeRow() {
+        return page + 1 >= pageCount;
+    }
+
+    private int rows() {
+        return items.size() + (closeRow() ? 1 : 0);
+    }
+
+    private String idAt(int index) {
+        return index < items.size() ? items.get(index).id : CLOSE_ID;
     }
 
     private void play(int sound) {
@@ -367,7 +388,7 @@ final class BagPage extends PixelView {
             return;
         }
         StringBuilder text = new StringBuilder("Bolsa. ").append(pocketName(pocket));
-        if (items.isEmpty()) text.append(". Vacío");
+        if (selected >= items.size()) text.append(". ").append(CLOSE);
         else {
             ExplorationState.Item item = items.get(selected);
             text.append(". ").append(item.name).append(", ").append(item.quantity);
@@ -471,15 +492,10 @@ final class BagPage extends PixelView {
     private void list(Pixels pixels, Pixels.Font font, int x0, int y0) {
         pixels.canvas().save();
         pixels.canvas().clipRect(x0 + CURSOR_X, y0 + LIST_TOP, x0 + CURSOR_X + CURSOR_WIDTH, y0 + LIST_BOTTOM);
-        if (items.isEmpty()) {
-            pixels.textAt(font, waiting ? "Cargando…" : "No hay nada.", x0 + NAME_X, y0 + ROW_TOP + NAME_DY,
-                    Pixels.LEFT, ROW_BASE, ROW_SHADOW);
-        }
         Bitmap cursor = image(BAG, "cursor");
         Bitmap register = image(BAG, "icon_register");
-        for (int row = 0; row <= ROWS && top + row < items.size(); row++) {
+        for (int row = 0; row <= ROWS && top + row < rows(); row++) {
             int index = top + row;
-            ExplorationState.Item item = items.get(index);
             int rowY = y0 + ROW_TOP + row * ROW;
             boolean chosen = index == selected;
             rowBoxes.add(new int[]{x0 + LIST_LEFT, rowY + 20, LIST_RIGHT - LIST_LEFT, ROW, index});
@@ -488,6 +504,11 @@ final class BagPage extends PixelView {
                 else pixels.rect(x0 + LIST_LEFT + 4, rowY + 20, LIST_RIGHT - LIST_LEFT - 8, 32, ROW_BASE);
             }
             int base = chosen ? CHOSEN_BASE : ROW_BASE, shadow = chosen ? CHOSEN_SHADOW : ROW_SHADOW;
+            if (index >= items.size()) {
+                pixels.textAt(font, CLOSE, x0 + NAME_X, rowY + NAME_DY, Pixels.LEFT, base, shadow);
+                continue;
+            }
+            ExplorationState.Item item = items.get(index);
             int nameRight = QUANTITY_RIGHT;
             if (item.register > 0 && register != null && register.getHeight() >= 2 * REGISTER_HEIGHT) {
                 pixels.image(register, 0, item.register == 2 ? 0 : REGISTER_HEIGHT,
@@ -503,10 +524,6 @@ final class BagPage extends PixelView {
                     Pixels.LEFT, base, shadow);
         }
         pixels.canvas().restore();
-        // The panel's own mark that the controller is here, round the game's cursor.
-        if (focused && !commands && !items.isEmpty() && selected >= top && selected < top + ROWS)
-            PanelStyle.cursor(pixels, x0 + LIST_LEFT + 2, y0 + ROW_TOP + (selected - top) * ROW + 18,
-                    LIST_RIGHT - LIST_LEFT - 4, 36);
     }
 
     private static String cut(Pixels pixels, Pixels.Font font, String value, int width) {
@@ -522,7 +539,7 @@ final class BagPage extends PixelView {
      * and not only this page.
      */
     private void slider(Pixels pixels, int x0, int y0) {
-        int total = Math.max(count, items.size());
+        int total = Math.max(count, items.size()) + 1;
         if (total <= ROWS) return;
         // Añil: box = 174 * 6 / rows, plus min((174 - box) / 2, 29), at least 38.
         int first = page * ExplorationState.Bag.PAGE_SIZE + top;
@@ -546,11 +563,13 @@ final class BagPage extends PixelView {
 
     /** The chosen item's picture in its slot and its description beside it. */
     private void foot(Pixels pixels, Pixels.Font font, int x0, int y0) {
-        if (items.isEmpty()) return;
-        ExplorationState.Item item = items.get(selected);
-        Bitmap icon = image(GameFiles.ITEMS, item.id);
+        if (rows() == 0) return;
+        ExplorationState.Item item = selected < items.size() ? items.get(selected) : null;
+        // The close row shows the Bag's "back" picture, as ItemIconSprite does for no item.
+        Bitmap icon = image(GameFiles.ITEMS, item == null ? "back" : item.id);
         if (icon != null) pixels.image(icon, x0 + ICON_X - icon.getWidth() / 2, y0 + ICON_Y - icon.getHeight() / 2);
-        String text = commands ? "¿Qué quieres hacer con " + item.name + "?" : item.description;
+        String text = item == null ? "Cierra la mochila y vuelve al juego."
+                : commands ? "¿Qué quieres hacer con " + item.name + "?" : item.description;
         List<String> lines = pixels.wrap(font, text, TEXT_WIDTH, TEXT_LINES);
         for (int i = 0; i < lines.size(); i++)
             pixels.text(font, lines.get(i), x0 + TEXT_X, y0 + TEXT_Y + i * ROW, TEXT_WIDTH, ROW, Pixels.LEFT,
@@ -561,7 +580,7 @@ final class BagPage extends PixelView {
     private void commands(Pixels pixels, Pixels.Font font, int x0, int y0) {
         String[] labels = {"Usar", "Cancelar"};
         int boxWidth = 168, boxHeight = 32 + labels.length * ROW;
-        int x = x0 + SCREEN_WIDTH - boxWidth - 4, y = y0 + FOOT_TOP - 2 - boxHeight;
+        int x = x0 + LIST_RIGHT - boxWidth, y = y0 + FOOT_TOP - 2 - boxHeight;
         boolean dark = PanelStyle.window(pixels, art, x, y, boxWidth, boxHeight);
         Bitmap arrow = image(GameFiles.UI, "sel_arrow");
         int textX = x + 16 + (arrow != null ? arrow.getWidth() + 2 : 18);

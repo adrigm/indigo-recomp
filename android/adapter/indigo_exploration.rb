@@ -238,8 +238,10 @@ module IndigoAndroid
       end
       allowed = map_unlocked?
       path = allowed && region ? image_path(read(region, :filename)) : nil
+      place, details = region ? town_map_names(region, location[1], location[2]) : [nil, nil]
       {
         "area" => area_name(current, meta),
+        "place" => place, "details" => details,
         "region" => region ? text(read(region, :name), 128) : nil,
         "regionId" => location ? location[0] : nil,
         "x" => location ? location[1] : nil, "y" => location ? location[2] : nil,
@@ -254,6 +256,36 @@ module IndigoAndroid
         "mapUnlocked" => allowed,
         "playerIcon" => path ? player_icon : nil
       }
+    end
+
+    # The Town Map's own names for a square, as its screen writes them under the
+    # map: the place and its point of interest (pbGetMapLocation, pbGetMapDetails).
+    def self.town_map_names(region, x, y)
+      points = read(region, :point, [])
+      return [nil, nil] unless points.is_a?(Array)
+      points.first(4096).each do |point|
+        next unless point.is_a?(Array) && point[0] == x && point[1] == y
+        switch = point[7]
+        if switch
+          on = switch.to_i > 0 && defined?($game_switches) && $game_switches && $game_switches[switch.to_i]
+          next unless on
+        end
+        return [translated(:REGION_LOCATION_NAMES, point[2]), translated(:REGION_LOCATION_DESCRIPTIONS, point[3])]
+      end
+      [nil, nil]
+    rescue StandardError
+      [nil, nil]
+    end
+
+    def self.translated(kind, value)
+      return nil if value.nil? || value.to_s.empty?
+      if defined?(MessageTypes) && MessageTypes.const_defined?(kind) && defined?(pbGetMessageFromHash)
+        value = pbGetMessageFromHash(MessageTypes.const_get(kind), value)
+      end
+      result = text(value, 128)
+      result.empty? ? nil : result
+    rescue StandardError
+      nil
     end
 
     # The player's marker on the Town Map, as the game's own map screen draws it.
