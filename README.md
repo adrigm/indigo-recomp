@@ -1,79 +1,60 @@
-# Indigo Android
+# Indigo
 
-Port de **Pokémon Añil** a Android ARM64, pensado para la **AYN Thor**: el juego en la pantalla superior y un panel táctil nativo de equipo, combate, mapa y bolsa en la inferior.
+Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en la pantalla de arriba y la de abajo hace de menú del propio juego. Todo se dibuja con las fuentes, ventanas, iconos y sonidos de tu copia de Añil.
 
-**Estado a 7 de diciembre de 2026. Añil se ejecuta en la pantalla superior de la AYN Thor. El panel inferior reúne equipo, mapa y bolsa durante la exploración y se dedica a las decisiones del combate durante un encuentro. El lanzador permite intercambiar las pantallas o usar solo una.**
+**Estado a 8 de diciembre de 2026: versión 0.2.0-beta.1.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1). El [registro de la 0.2](docs/RELEASE-0.2.md) recoge las pruebas.
 
-El [registro de M6](docs/M6-STATUS.md) documenta el combate en dos pantallas. El [registro de M5](docs/M5-STATUS.md) recoge la exploración y el [registro de M2](docs/M2-STATUS.md) detalla cómo preparar e importar tu copia.
+## Qué hace
 
-La [beta ARM64](https://github.com/adrigm/indigo-recomp/releases/tag/v0.1.0-beta.1) se distribuye con su código fuente y sumas SHA-256. El [registro de M7](docs/M7-STATUS.md) recoge la prueba de actualización y recuperación en la Thor.
+- **Una sola app.** Al abrirla arranca el juego. La primera vez pide tu copia de Añil (ZIP o carpeta) y la prepara dentro de la app. El original no se modifica.
+- **B en el mapa abre la pantalla de abajo** en **Inicio**, con todo el menú de pausa: Pokédex, Pokémon, Bolsa, Tarjeta, Guardar, Opciones y Salir. También están los atajos (Pokérider, Pokévial, Repelente infinito y Radar), el nivel máximo y las vidas del desafío Nuzlocke.
+- **Equipo**: los paneles del equipo del juego. **Datos** abre el resumen completo de Añil (información, notas, estadísticas, EV/IV y movimientos) y debajo enseña sus debilidades. **Cambiar**, o arrastrar un Pokémon sobre otro, cambia el orden.
+- **Bolsa** por bolsillos, como la del juego, para usar objetos.
+- **Mapa** de la región con tu posición. Con el Pokérider marca los destinos de vuelo y puedes volar desde abajo.
+- **Tarjeta** de entrenador (las dos caras), **Pokédex** sin desvelar especies no vistas y **reglas del desafío** Nuzlocke.
+- **Combate**: la pantalla de abajo muestra las órdenes con la disposición de la 4.ª generación.
+- Lo que el panel no dibuja (Opciones, Guardar, Salir, el PC…) abre la escena original arriba. Ninguna acción del panel escribe la partida por su cuenta: todas pasan por el juego.
 
-El runtime ARM64 compila mkxp-z como motor nativo Android y conserva la lógica Ruby del juego. Las funciones de exploración del panel usan los datos y las reglas de Añil. El botón **Mando** y **Select** cambian el control entre el juego y el panel, que admite cruceta, A, B y L/R.
+## Instalar
 
-Añil usa una base fija. La preparación de la copia local retira el actualizador original y la integración con Discord. En la beta, **Buscar actualizaciones** consulta [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases) para actualizar la app y sus adaptadores. **Copias de partidas** exporta o recupera los guardados desde el menú lateral. [Actualizaciones y recuperación](docs/UPDATES.md).
+1. Descarga la APK ARM64 de la [última versión](https://github.com/adrigm/indigo-recomp/releases) e instálala.
+2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14**. Con el ZIP tarda menos de un minuto.
+3. Cuando diga «Juego preparado», juega. Desde entonces la app abre directamente el juego.
 
-**Las compilaciones y validaciones de PR se harán en este PC.** GitHub Actions está desactivado en la configuración del repositorio y no hay workflows: GitHub alojará código, PR y releases con APK compiladas localmente. Véase [compilación local](docs/LOCAL-BUILDS.md).
+Para cambiar las pantallas, los botones del mando, qué hace B en el mapa o los sonidos del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.
 
-## Plan
+## Controles
 
-1. Preparar una compilación ARM64 reproducible del runtime y registrar sus dependencias.
-2. Arrancar la copia local del juego; verificar audio, controles, carga y guardado.
-3. Probar ambas pantallas de la Thor, el tacto, el foco del mando y la suspensión.
-4. Panel nativo de equipo en vivo y de consulta: implementado en M4.
-5. Mapa, bolsa, control por mando y acciones de exploración validadas por el juego.
-6. Decisiones de combate por tacto y mando en la pantalla inferior.
-7. Validar sesiones largas, guardados y actualizaciones; publicar una APK sin archivos del juego.
+| Botón | En el juego | En el panel |
+| --- | --- | --- |
+| B en el mapa | Abre **Inicio** abajo (o el menú original, según Ajustes) | Atrás; sin nada abierto, devuelve el mando al juego |
+| Select | Pasa el mando al panel | Lo devuelve al juego |
+| Cruceta, A | Como siempre | Elegir y confirmar |
+| L / R | Como siempre | Cambiar de pestaña |
+| X | Como siempre | En Inicio, abre en el juego la pantalla elegida |
+| Y | Como siempre | En Inicio, reglas del desafío Nuzlocke |
+| Atrás (gesto o botón) | Menú lateral del juego, con **Ajustes de Indigo** | Menú lateral del juego |
 
-El [plan detallado](docs/PLAN.md) contiene entregables, dependencias y criterios de aceptación. Las siete fases tienen seguimiento en [GitHub Issues](https://github.com/adrigm/indigo-recomp/issues). La [arquitectura](docs/ARCHITECTURE.md) describe la separación entre motor y panel.
-
-## Evidencia y pruebas
-
-| Documento | Contenido |
-| --- | --- |
-| [Auditoría del juego](docs/game-audit.md) | Motor, fuentes disponibles, versiones y puntos de integración |
-| [Entorno Android](docs/android-environment.md) | Herramientas, conexión y pantallas de la Thor |
-| [Evaluación del runtime](docs/runtime-evaluation.md) | Commit candidato, build, JNI y riesgos |
-| [Plan de pruebas](docs/TEST-PLAN.md) | Cómo se verificará cada entrega |
-| [Protocolo del panel](docs/bridge-protocol.md) | Contrato propuesto entre Ruby y Android |
-| [Actualizaciones propias](docs/UPDATES.md) | Versionado, firma, releases y conservación de datos |
-| [Compilación local](docs/LOCAL-BUILDS.md) | Preparación del PC, validación de PR y publicación sin Actions |
-| [Estado de M1](docs/M1-STATUS.md) | Preparación realizada, bloqueo de Windows y continuación |
-| [Estado de M2](docs/M2-STATUS.md) | Importación de la base fija, adaptador y pruebas de juego en la Thor |
-| [Estado de M3](docs/M3-STATUS.md) | Panel de diagnóstico, asignación de pantallas y validación en la Thor |
-| [Estado de M4](docs/M4-STATUS.md) | Equipo nativo en vivo, puente de consulta y pruebas en la Thor |
-| [Estado de M5](docs/M5-STATUS.md) | Mapa, bolsa, mando y acciones de exploración |
-| [Estado de M6](docs/M6-STATUS.md) | Combate en dos pantallas y validación en la Thor |
-
-## Referencias
-
-- Runtime mkxp-z-android-reworked compilado para ARM64 y probado con el diagnóstico propio y el inicio de Añil. [Repositorio del runtime](https://github.com/BookerRues9/mkxp-z-android-reworked) · [Commit fijado](runtime.lock.json).
-- [PokeDaisy: pantallas y dispositivos](https://pokedaisy.com/docs/devices/): referencia de experiencia de uso, con juego y panel en pantallas distintas. La integración con Añil se diseñará sobre Essentials.
+Todo el panel se puede usar también tocando la pantalla, incluidas las órdenes de combate.
 
 ## Archivos del juego
 
-Este repositorio contiene planificación, herramientas y código propio del port. Cada usuario aporta su copia del juego. Los gráficos, música, datos, scripts originales y partidas quedan fuera del repositorio y de las APK públicas.
+Este repositorio solo tiene código y herramientas propias del port. Cada usuario aporta su copia del juego. Los gráficos, la música, los datos, los scripts originales y las partidas no están en el repositorio ni en las APK. El panel lee las imágenes y los textos de la copia importada mientras juegas.
 
-La carpeta privada local `Pokemon Anil v4.14/` está ignorada por Git. Guarda los paquetes de importación, las dependencias descargadas y los informes sin depurar en `.local/`. Android permite importar la copia preparada con su selector de documentos.
+La carpeta local `Pokemon Anil v4.14/` y `.local/` están ignoradas por Git y son privadas.
 
-## Herramientas iniciales
+## Desarrollo
 
-En PowerShell 7, desde la raíz del proyecto:
+- Las compilaciones y la validación de PR se hacen en un PC con WSL2, sin GitHub Actions: [compilación local](docs/LOCAL-BUILDS.md).
+- Código: `android/app/` (la app, el asistente, ajustes, actualizaciones y copias), `android/companion/` (la pantalla de abajo y el puente), `android/adapter/` (adaptadores Ruby que se cargan con el juego) y `patches/runtime/` (cambios sobre el runtime mkxp-z fijado).
+- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb` y `tools/test-exploration-bridge.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
+- Documentos: [arquitectura](docs/ARCHITECTURE.md), [protocolo del panel](docs/bridge-protocol.md), [plan de pruebas](docs/TEST-PLAN.md) y [plan](docs/PLAN.md). El historial de los hitos M1 a M7 está en `docs/M*-STATUS.md`.
 
-```powershell
-pwsh -File tools/inspect-game.ps1 -GamePath './Pokemon Anil v4.14'
-pwsh -File tools/checkout-runtime.ps1
-pwsh -File tools/build-runtime.ps1 -Jobs 12
-```
+## Referencias
 
-La primera orden inventaría la copia local sin ejecutar el juego ni mostrar sus scripts. La segunda prepara el checkout de auditoría. La tercera prepara Ubuntu en WSL2 y compila el runtime ARM64 en su sistema de archivos Linux, dejando APK, hashes e informes en `.local/artifacts/`. La instalación y el diagnóstico en el dispositivo son pasos separados; véase [compilación local](docs/LOCAL-BUILDS.md).
-
-## Instalar la beta
-
-1. Descarga la APK ARM64 de una [versión preliminar](https://github.com/adrigm/indigo-recomp/releases) e instálala con Android.
-2. Prepara tu copia de Añil en el PC con `pwsh -File tools/prepare-anil.ps1 -GamePath './Pokemon Anil v4.14' -CreateZip`, ajustando la ruta a tu carpeta.
-3. Copia el ZIP privado al dispositivo y toca **+ → Importar juego desde ZIP** en Indigo Android. Elige la copia en el lanzador para jugar.
-4. Usa **Pantallas** en el menú lateral para elegir la asignación. Si vienes del diagnóstico, lleva tus guardados con **Copias de partidas**.
+- [mkxp-z-android-reworked](https://github.com/BookerRues9/mkxp-z-android-reworked), compilado para ARM64 en el [commit fijado](runtime.lock.json).
+- [PokeDaisy](https://pokedaisy.com/docs/devices/): referencia de cómo repartir juego y companion entre dos pantallas.
 
 ## Licencia
 
-El material propio del proyecto se publica bajo [GPL-3.0](LICENSE). La licencia de cada dependencia y la procedencia de las fuentes distribuidas figuran en los [avisos de terceros](docs/THIRD-PARTY.md). Proyecto independiente, sin afiliación con los titulares de Pokémon ni con el autor de Añil.
+El material propio se publica bajo [GPL-3.0](LICENSE). Las licencias y la procedencia de las dependencias están en los [avisos de terceros](docs/THIRD-PARTY.md). Es un proyecto independiente, sin relación con los titulares de Pokémon ni con el autor de Añil.

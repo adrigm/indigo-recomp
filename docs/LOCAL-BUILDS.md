@@ -23,7 +23,7 @@ La [evaluación del runtime](runtime-evaluation.md) fija la evidencia del upstre
 
 | Carpeta | Contenido |
 | --- | --- |
-| `android/app/` | Código propio del lanzador: actualizaciones, copias de partidas, manifest y recursos de la release, y sus pruebas |
+| `android/app/` | La app: asistente de importación, Ajustes, actualizaciones, copias de partidas, manifest y recursos de la release, y sus pruebas |
 | `android/companion/` | Pantalla inferior: paneles, puente con el juego, pantallas y entrada. `IndigoTheme` reúne colores y piezas comunes |
 | `android/adapter/` | Adaptadores Ruby que se cargan con el juego importado |
 | `patches/runtime/` | Cambios propios sobre el runtime fijado, uno por archivo y en orden numérico |
@@ -49,8 +49,10 @@ Actualiza `application.versionName` y `application.versionCode` en [project.json
 ```powershell
 pwsh -File tools/verify-local.ps1 -BuildAndroid -Release -SkipBootstrap
 pwsh -File tools/sign-release.ps1 -UnsignedApk <apk-sin-firmar>
-pwsh -File tools/package-release.ps1 -Apk <apk-firmada> -BuildReport <build-report.json> -SourceCommit <sha-verificado> -ReleaseTag v0.1.0-beta.1 -Channel prerelease
+pwsh -File tools/package-release.ps1 -Apk <apk-firmada> -BuildReport <build-report.json> -SourceCommit <sha-verificado> -ReleaseTag v0.2.0-beta.1 -Channel prerelease
 ```
+
+La firma y el empaquetado también funcionan con Windows PowerShell 5.1 (`powershell -File …`). Sin PowerShell 7, el build de release se lanza directamente en WSL con `wsl.exe --distribution IndigoBuild --user root --exec bash <proyecto>/tools/linux/build-runtime.sh <proyecto> 12 release`, donde `<proyecto>` es la ruta del checkout vista desde WSL (`/mnt/c/...`). Una versión con guion, como `0.2.0-beta.1`, se publica en el canal `prerelease`; sin guion, en `stable`.
 
 La firma se aplica en Windows con Build Tools 36.0.0, fuera de Gradle y WSL. `sign-release.ps1 -Initialize` recupera la huella pública del almacén local y solo genera una clave si el proyecto aún carece de certificado fijado. El almacén y la credencial protegida de la cuenta de Windows viven fuera del checkout. Una instalación de validación puede usar `build-runtime.ps1 -ReleaseBaseline` para la primera migración desde código 1. Sus artefactos quedan fuera del canal público.
 

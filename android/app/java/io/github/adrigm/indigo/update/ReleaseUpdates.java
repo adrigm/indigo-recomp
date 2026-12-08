@@ -11,6 +11,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
@@ -25,11 +29,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Entry point from the launcher. Every network operation follows a user action. */
+/** Entry point from Ajustes. Every network operation follows a user action. */
 public final class ReleaseUpdates {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final String PREFERENCES = "indigo_release_updates";
     private static final String INCLUDE_PREVIEW = "include_preview";
+    private static final long CLOSE_TIMEOUT_MS = 5000;
 
     public static void show(Activity activity) {
         SharedPreferences preferences = activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
@@ -94,35 +99,80 @@ public final class ReleaseUpdates {
                 .setNeutralButton("Ver release", (window, which) -> openBrowser(activity, candidate.releaseUrl))
                 .setPositiveButton("Instalar", null)
                 .show();
+        boolean[] closeOffered = {false};
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            if (gameRunning(activity)) {
-                dialog.setMessage("El juego sigue abierto. Guarda, ciérralo desde su menú y vuelve al lanzador.");
-                return;
-            }
-            if (!apk.isFile()) {
-                dialog.dismiss();
-                offer(activity, candidate);
-                return;
-            }
-            try {
-                if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-                    Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + activity.getPackageName()));
-                    activity.startActivity(settings);
-                    dialog.setMessage("Permite instalar desde Indigo en Ajustes. Al volver, pulsa Instalar.");
-                    return;
-                }
-                Uri uri = UpdateApkProvider.uri(activity, apk);
-                Intent install = new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(uri, UpdateApkProvider.APK_TYPE)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                install.setClipData(ClipData.newRawUri("Indigo", uri));
-                activity.startActivity(install);
-                dialog.dismiss();
-            } catch (ActivityNotFoundException | SecurityException unavailable) {
-                dialog.setMessage("Android no pudo abrir el instalador. Puedes abrir la release para instalarla manualmente.");
+            if (!gameRunning(activity)) {
+                install(activity, dialog, candidate, apk);
+            } else if (!closeOffered[0]) {
+                // Ajustes is usually opened over the game, and on launchers without
+                // shortcuts there is no other way back to it once the game is closed.
+                closeOffered[0] = true;
+                dialog.setMessage("El juego sigue abierto. Para instalar hay que cerrarlo y se perderá lo que no hayas guardado.");
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Cerrar e instalar");
+            } else {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                closeGame(activity, closed -> {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    if (closed) install(activity, dialog, candidate, apk);
+                    else dialog.setMessage("No se pudo cerrar el juego. Ciérralo con Salir en su menú y vuelve a intentarlo.");
+                });
             }
         });
+    }
+
+    private static void install(Activity activity, AlertDialog dialog, ReleaseCatalog.Candidate candidate, File apk) {
+        if (!apk.isFile()) {
+            dialog.dismiss();
+            offer(activity, candidate);
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
+                Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName()));
+                activity.startActivity(settings);
+                dialog.setMessage("Permite instalar desde Indigo en Ajustes. Al volver, pulsa Instalar.");
+                return;
+            }
+            Uri uri = UpdateApkProvider.uri(activity, apk);
+            Intent install = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, UpdateApkProvider.APK_TYPE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            install.setClipData(ClipData.newRawUri("Indigo", uri));
+            activity.startActivity(install);
+            dialog.dismiss();
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            dialog.setMessage("Android no pudo abrir el instalador. Puedes abrir la release para instalarla manualmente.");
+        }
+    }
+
+    /**
+     * Ends the game's process, as Ajustes does before Copias de partidas, and
+     * reports once the system no longer lists it.
+     */
+    private static void closeGame(Activity activity, Closed done) {
+        ActivityManager manager = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+        List<ActivityManager.RunningAppProcessInfo> processes = manager == null ? null : manager.getRunningAppProcesses();
+        String game = activity.getPackageName() + ":game";
+        if (processes != null)
+            for (ActivityManager.RunningAppProcessInfo process : processes)
+                if (process.uid == Process.myUid() && game.equals(process.processName))
+                    Process.killProcess(process.pid);
+        Handler main = new Handler(Looper.getMainLooper());
+        long deadline = SystemClock.uptimeMillis() + CLOSE_TIMEOUT_MS;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                if (!gameRunning(activity)) done.closed(true);
+                else if (SystemClock.uptimeMillis() < deadline) main.postDelayed(this, 200);
+                else done.closed(false);
+            }
+        }, 200);
+    }
+
+    private interface Closed {
+        void closed(boolean closed);
     }
 
     private static boolean gameRunning(Context context) {

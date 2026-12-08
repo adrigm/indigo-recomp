@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: GPL-3.0-only
-#requires -Version 7.0
+﻿# SPDX-License-Identifier: GPL-3.0-only
+#requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Apk,
@@ -12,9 +12,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell turns a native tool's stderr into errors that 'Stop' would raise;
+# each call is judged by its exit code instead.
+function Invoke-Native([scriptblock]$Command) {
+    $ErrorActionPreference = 'Continue'
+    & $Command
+}
+
 function Convert-ToWslPath([string]$Path) {
     $resolved = (Resolve-Path -LiteralPath $Path).Path
-    $linuxPath = & wsl.exe --distribution $DistroName --user root --exec wslpath -a -u $resolved
+    $linuxPath = Invoke-Native { & wsl.exe --distribution $DistroName --user root --exec wslpath -a -u $resolved }
     if ($LASTEXITCODE -ne 0 -or -not $linuxPath) {
         throw 'No se pudo resolver una ruta para el empaquetado.'
     }
@@ -33,7 +40,7 @@ $arguments = @(
     '--release-tag', $ReleaseTag,
     '--channel', $Channel.ToLowerInvariant()
 )
-& wsl.exe --distribution $DistroName --user root --exec python3 @arguments
+Invoke-Native { & wsl.exe --distribution $DistroName --user root --exec python3 @arguments }
 if ($LASTEXITCODE -ne 0) {
     throw 'La preparación de la release falló. No se publicó ningún archivo.'
 }
