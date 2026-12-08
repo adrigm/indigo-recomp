@@ -201,6 +201,40 @@ final class Pixels {
         return width;
     }
 
+    /**
+     * Breaks text into lines no wider than {@code width}, at spaces and line
+     * breaks; a word wider than a line is cut with "…". At most {@code max} lines,
+     * the last one ending in "…" when text is left over.
+     */
+    java.util.List<String> wrap(Font font, String value, int width, int max) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        if (value == null || max <= 0) return lines;
+        apply(font);
+        java.util.List<String> all = new java.util.ArrayList<>();
+        for (String paragraph : value.replace("\r", "").split("\n", -1)) {
+            StringBuilder line = new StringBuilder();
+            for (String word : paragraph.trim().split(" +")) {
+                if (word.isEmpty()) continue;
+                String candidate = line.length() == 0 ? word : line + " " + word;
+                if (line.length() == 0 || advance(candidate, 0, candidate.length()) <= width) {
+                    line.setLength(0);
+                    line.append(candidate);
+                } else {
+                    all.add(line.toString());
+                    line.setLength(0);
+                    line.append(word);
+                }
+            }
+            all.add(line.toString());
+        }
+        for (int i = 0; i < all.size() && i < max; i++) lines.add(fit(all.get(i), width));
+        if (all.size() > max) {
+            String last = all.get(max - 1);
+            lines.set(max - 1, fit(last + " …", width));
+        }
+        return lines;
+    }
+
     /** Cuts a line to the width with "…" when it does not fit. */
     private String fit(String value, int width) {
         if (width <= 0 || advance(value, 0, value.length()) <= width) return value;

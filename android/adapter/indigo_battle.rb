@@ -315,6 +315,15 @@ module IndigoAndroid
       result
     end
 
+    # The pocket's name as the Bag shows it (Settings.bag_pocket_names is 1-based by pocket).
+    def self.pocket_name(pocket)
+      return nil unless pocket > 0 && defined?(Settings) && Settings.respond_to?(:bag_pocket_names)
+      name = Settings.bag_pocket_names[pocket - 1]
+      name ? text(name, 40) : nil
+    rescue StandardError
+      nil
+    end
+
     def self.busy_snapshot(entry = context)
       actor = entry ? entry[:actor].to_i : -1
       battler = actor >= 0 ? read(@battle, :battlers, [])[actor] : nil
@@ -339,6 +348,10 @@ module IndigoAndroid
       base["prompt"] = text(entry[:prompt])
       base["canCancel"] = !!entry[:can_cancel]
       base["mode"] = entry[:mode].to_i.clamp(0, 9) if entry[:kind] == :command
+      if entry[:kind] == :bag
+        pocket = pocket_name(read(entry[:window], :pocket, 0).to_i)
+        base["prompt"] = "#{pocket} · #{base["prompt"]}" if pocket
+      end
       # Do not retain `base`: its envelope/options are filled below. Holding the
       # mutable envelope would change this fingerprint after storing it.
       fingerprint = [base["phase"], base["turn"], base["actorIndex"], base["actorName"],
@@ -621,7 +634,7 @@ module IndigoAndroid
         root = IndigoAndroid::BattleAdapter.family_root
         return super unless root && root[:kind] == :item_root
         IndigoAndroid::BattleAdapter.with_context(self, :bag, "item", root[:actor],
-          prompt: "Elige un objeto de este bolsillo.") { super }
+          prompt: "Elige un objeto.") { super }
       end
 
       def pbShowCommands(prompt, labels, index = 0, &block)

@@ -124,6 +124,9 @@ public final class ExplorationPanel extends LinearLayout {
     private GameArt art;
     private MenuSounds sounds;
     private int pixelScale;
+    /** Game pixels kept free under the panel on its own screen, for the gesture bar. */
+    private static final int FOOT = 18;
+    private int insetLeft, insetRight, insetBottom;
 
     public ExplorationPanel(Context context, boolean embedded, Runnable close,
             Runnable toggleFocus, Actions actions) {
@@ -433,7 +436,9 @@ public final class ExplorationPanel extends LinearLayout {
     /**
      * On its own screen the panel keeps clear of the navigation bar even when
      * it is hidden: the window there cannot take focus, so Android may draw
-     * the gesture bar over the panel's foot at any time.
+     * the gesture bar over the panel's foot at any time. The Thor reports no
+     * inset for it (its handle sits about 33 px above the bottom edge), so the
+     * foot also keeps {@link #FOOT} game pixels free whatever the insets say.
      */
     @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
         if (embedded) return super.onApplyWindowInsets(insets);
@@ -449,8 +454,12 @@ public final class ExplorationPanel extends LinearLayout {
             right = insets.getStableInsetRight();
             bottom = insets.getStableInsetBottom();
         }
-        if (getPaddingLeft() != left || getPaddingRight() != right || getPaddingBottom() != bottom)
-            setPadding(left, 0, right, bottom);
+        if (insetLeft != left || insetRight != right || insetBottom != bottom) {
+            insetLeft = left;
+            insetRight = right;
+            insetBottom = bottom;
+            requestLayout();
+        }
         return insets;
     }
 
@@ -460,8 +469,15 @@ public final class ExplorationPanel extends LinearLayout {
             if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) height = Math.min(height, MeasureSpec.getSize(heightSpec));
             heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
         }
-        applyPixelScale(MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight(),
-                MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom());
+        int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
+        if (!embedded) {
+            int inner = width - insetLeft - insetRight;
+            int foot = Math.max(insetBottom, FOOT * PixelView.scaleFor(inner, height - insetBottom));
+            if (getPaddingLeft() != insetLeft || getPaddingRight() != insetRight || getPaddingBottom() != foot)
+                setPadding(insetLeft, 0, insetRight, foot);
+        }
+        applyPixelScale(width - getPaddingLeft() - getPaddingRight(),
+                height - getPaddingTop() - getPaddingBottom());
         super.onMeasure(widthSpec, heightSpec);
     }
 

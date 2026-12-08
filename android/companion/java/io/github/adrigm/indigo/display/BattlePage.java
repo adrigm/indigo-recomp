@@ -283,10 +283,19 @@ final class BattlePage extends PixelView {
             boxes.set(index, new int[]{left, y, buttonWidth, buttonHeight});
             Pixels face = buttonFace();
             int sourceY = option.typeIcon * BUTTON_HEIGHT;
-            face.image(sheet, index == selected ? MOVE_WIDTH : 0, sourceY, MOVE_WIDTH, BUTTON_HEIGHT, 0, 0);
-            // GET_MOVE_TEXT_COLOR_FROM_MOVE_BUTTON: the name takes the button's own colour.
+            int column = index == selected ? MOVE_WIDTH : 0;
+            face.image(sheet, column, sourceY, MOVE_WIDTH, BUTTON_HEIGHT, 0, 0);
+            // GET_MOVE_TEXT_COLOR_FROM_MOVE_BUTTON: the name takes the button's own colour,
+            // unless it would vanish on the face shown (the chosen Normal button is light grey).
             int base = sheet.getPixel(10, sourceY + 34) | 0xff000000;
-            face.textAt(narrow, option.label, MOVE_WIDTH / 2, 14, Pixels.CENTER, base, TEXT_SHADOW);
+            int behind = sheet.getPixel(column + MOVE_WIDTH / 2, sourceY + 23) | 0xff000000;
+            int shadow = TEXT_SHADOW;
+            if (contrast(base, behind) < 2.5) {
+                boolean light = luminance(behind) > 0.4;
+                base = light ? PanelStyle.DARK_BASE : TEXT;
+                shadow = light ? PanelStyle.DARK_SHADOW : TEXT_SHADOW;
+            }
+            face.textAt(narrow, option.label, MOVE_WIDTH / 2, 14, Pixels.CENTER, base, shadow);
             pixels.alpha(option.enabled && !pending ? 255 : 128);
             pixels.imageScaled(button, 0, 0, MOVE_WIDTH, BUTTON_HEIGHT, left, y, scale);
             pixels.alpha(255);
@@ -323,6 +332,22 @@ final class BattlePage extends PixelView {
             extraY += ROW + GAP;
         }
         return true;
+    }
+
+    /** WCAG contrast ratio between two opaque colours. */
+    private static double contrast(int a, int b) {
+        double la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(int color) {
+        return 0.2126 * linear(Color.red(color)) + 0.7152 * linear(Color.green(color))
+                + 0.0722 * linear(Color.blue(color));
+    }
+
+    private static double linear(int channel) {
+        double c = channel / 255.0;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
 
     /** A small canvas the size of one game button, reused for each. */
