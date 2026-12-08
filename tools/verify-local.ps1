@@ -39,8 +39,8 @@ if ($LASTEXITCODE -ne 0) { throw 'La comprobación del puente Ruby falló.' }
 if ($LASTEXITCODE -ne 0) { throw 'La comprobación del menú de pausa falló.' }
 & wsl.exe @wslArgs /opt/indigo/host-ruby/bin/ruby "$linuxProject/tools/test-menus.rb"
 if ($LASTEXITCODE -ne 0) { throw 'La comprobación del resumen falló.' }
-& wsl.exe @wslArgs /opt/indigo/host-ruby/bin/ruby "$linuxProject/tools/test-battle-bag.rb"
-if ($LASTEXITCODE -ne 0) { throw 'La comprobación de la Bolsa en combate falló.' }
+& wsl.exe @wslArgs /opt/indigo/host-ruby/bin/ruby "$linuxProject/tools/test-battle-panel.rb"
+if ($LASTEXITCODE -ne 0) { throw 'La comprobación del panel de combate falló.' }
 $tmp = (& wsl.exe @wslArgs mktemp -d /tmp/indigo-save-tests.XXXXXXXX).Trim()
 if ($LASTEXITCODE -ne 0 -or $tmp -cnotmatch '^/tmp/indigo-save-tests\.[A-Za-z0-9]{8}$') {
     throw 'No se pudo crear el directorio temporal de las pruebas de partidas.'

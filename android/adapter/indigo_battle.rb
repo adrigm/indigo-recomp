@@ -7,6 +7,7 @@ module IndigoAndroid
     # A pocket asked for by the panel is reached by pressing LEFT or RIGHT, as
     # the player would; never more presses than this.
     POCKET_STEPS = 16
+    COMMAND_KEYS = %i[LEFT RIGHT UP DOWN].freeze
 
     def self.read(object, method, fallback = nil)
       object && object.respond_to?(method) ? object.public_send(method) : fallback
@@ -532,6 +533,53 @@ module IndigoAndroid
       true
     end
 
+    # A new frame of input: the edge armed for the last one is over.
+    def self.input_frame
+      @command_moved = false
+      clear_edge
+    end
+
+    # The companion shows the commands in the fourth generation's layout:
+    # Fight across the top, and Bag, Run (in the middle) and Party beneath.
+    # Where the d-pad goes from `index` in it, as the panel moves; nil to stay.
+    def self.command_step(index, direction, count)
+      row = [1, 3, 2]
+      position = row.index(index)
+      target = if index.zero?
+                 { DOWN: count > 3 ? 3 : (count > 1 ? 1 : nil), LEFT: 1, RIGHT: 2 }[direction]
+               elsif position
+                 case direction
+                 when :UP then 0
+                 when :LEFT then row[0...position].reverse.find { |candidate| candidate < count }
+                 when :RIGHT then row[(position + 1)..].find { |candidate| candidate < count }
+                 end
+               end
+      target && target < count ? target : nil
+    end
+
+    # With the commands on the companion, a d-pad press on the game moves the
+    # game's cursor the way the panel shows them instead of round the game's
+    # own two-by-two grid. Returns whether the press still goes to the game.
+    def self.command_trigger(key)
+      return true unless @thread.equal?(Thread.current) && !@edge && (@suspended || 0).zero?
+      entry = context
+      return true unless entry && entry[:kind] == :command && entry[:ready] && companion_visible?
+      return true if @battle_scene && @battle_scene.instance_variable_get(:@enhancedUIToggle)
+      direction = COMMAND_KEYS.find { |name| Input.const_defined?(name) && Input.const_get(name) == key }
+      return true unless direction
+      window = entry[:window]
+      count = entry[:labels].to_a.length
+      return true unless window && count.between?(1, 4)
+      return false if @command_moved
+      @command_moved = true
+      target = command_step(read(window, :index, 0).to_i, direction, count)
+      window.index = target if target
+      false
+    rescue StandardError => error
+      warn_error(error)
+      true
+    end
+
     def self.edge_active?
       @edge && @thread.equal?(Thread.current) && context.equal?(@edge[:context]) && (@suspended || 0) == 0
     end
@@ -594,13 +642,15 @@ module IndigoAndroid
 
     module InputHook
       def update(*arguments, &block)
-        IndigoAndroid::BattleAdapter.clear_edge
+        IndigoAndroid::BattleAdapter.input_frame
         super
       end
 
       def trigger?(key)
         value = IndigoAndroid::BattleAdapter.input_trigger(key)
-        value.nil? ? super : value
+        return value unless value.nil?
+        pressed = super
+        pressed ? IndigoAndroid::BattleAdapter.command_trigger(key) : pressed
       end
 
       def repeat?(key)

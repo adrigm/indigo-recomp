@@ -28,7 +28,7 @@ final class BattlePage extends PixelView {
     static final String BATTLE = GameFiles.UI + "/Battle";
     /** The game's move buttons (cursor_fight) are 46 pixels a type: the type colours come from them. */
     private static final int BUTTON_HEIGHT = 46, TYPE_HEIGHT = 28;
-    private static final int TOP = 2, MARGIN = 6, GAP = 6, HEADER = 56, ROW = 40, CANCEL = 40;
+    private static final int TOP = 2, MARGIN = 6, GAP = 6, HEADER = 56, ROW = 44, CANCEL = 40;
     /** Room between buttons for the selection frame, and how far the frame stands out from its button. */
     private static final int SPACE = 14, FRAME_OUT = 6;
     /** The Bag in battle: an item's button and a pocket's, in one row or two. */
@@ -654,8 +654,10 @@ final class BattlePage extends PixelView {
     }
 
     /**
-     * Where the d-pad goes in the Bag: to the nearest button that way, and
-     * past the grid's edge to the next or previous page.
+     * Where the d-pad goes in the Bag: to the nearest button that way. Left
+     * and right stay in the same row (pocket to pocket, item to item) and past
+     * the grid's edge turn the page; up and down prefer the buttons straight
+     * above or below.
      */
     private int bagStep(int key) {
         int[] from = selected >= 0 && selected < boxes.size() ? boxes.get(selected) : null;
@@ -669,9 +671,14 @@ final class BattlePage extends PixelView {
             float dx = box[0] + box[2] / 2f - fx, dy = box[1] + box[3] / 2f - fy;
             float along = key == KeyEvent.KEYCODE_DPAD_RIGHT ? dx : key == KeyEvent.KEYCODE_DPAD_LEFT ? -dx
                     : key == KeyEvent.KEYCODE_DPAD_DOWN ? dy : -dy;
-            float across = key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_DPAD_LEFT ? dy : dx;
+            boolean sideways = key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_DPAD_LEFT;
+            float across = sideways ? dy : dx;
             if (along < 4) continue;
-            float score = along + 2 * Math.abs(across);
+            // Whether the two buttons share a row (sideways) or a column (up and down).
+            boolean inLine = sideways ? box[1] < from[1] + from[3] && from[1] < box[1] + box[3]
+                    : box[0] < from[0] + from[2] && from[0] < box[0] + box[2];
+            if (sideways && !inLine) continue;
+            float score = along + 2 * Math.abs(across) + (inLine ? 0 : 10_000);
             if (score < bestScore) {
                 bestScore = score;
                 best = i;

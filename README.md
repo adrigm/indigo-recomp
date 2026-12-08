@@ -47,7 +47,7 @@ La carpeta local `Pokemon Anil v4.14/` y `.local/` están ignoradas por Git y so
 
 - Las compilaciones y la validación de PR se hacen en un PC con WSL2, sin GitHub Actions: [compilación local](docs/LOCAL-BUILDS.md).
 - Código: `android/app/` (la app, el asistente, ajustes, actualizaciones y copias), `android/companion/` (la pantalla de abajo y el puente), `android/adapter/` (adaptadores Ruby que se cargan con el juego) y `patches/runtime/` (cambios sobre el runtime mkxp-z fijado).
-- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb`, `tools/test-exploration-bridge.rb` y `tools/test-battle-bag.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
+- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb`, `tools/test-exploration-bridge.rb` y `tools/test-battle-panel.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
 - Documentos: [arquitectura](docs/ARCHITECTURE.md), [protocolo del panel](docs/bridge-protocol.md), [plan de pruebas](docs/TEST-PLAN.md) y [plan](docs/PLAN.md). El historial de los hitos M1 a M7 está en `docs/M*-STATUS.md`.
 
 ## Referencias

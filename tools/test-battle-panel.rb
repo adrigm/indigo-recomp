@@ -1,16 +1,33 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Isolated test for the Bag in battle: the choices the panel is given (items
-# with their pictures, then one choice per pocket) and how a pocket asked for
-# by the panel is reached with LEFT and RIGHT, one press a frame, as the
-# player would. The Bag here is a stand-in that moves between pockets the way
-# Añil's does.
+# Isolated test for the battle adapter's side of the companion. The Bag: the
+# choices the panel is given (items with their pictures, then one choice per
+# pocket) and how a pocket asked for by the panel is reached with LEFT and
+# RIGHT, one press a frame, as the player would. The commands: with the
+# companion showing them, the d-pad on the game moves the game's cursor the
+# way the panel lays them out. The Bag and the command menu here are
+# stand-ins that move the way Añil's do.
 
 module Input
   USE = 13
   BACK = 12
   LEFT = 14
   RIGHT = 16
+  UP = 18
+  DOWN = 19
   ACTION = 17
+
+  class << self
+    attr_accessor :pressed
+    def update; end
+
+    def trigger?(key)
+      (pressed || []).include?(key)
+    end
+
+    def repeat?(key)
+      trigger?(key)
+    end
+  end
 end
 
 module Settings
@@ -49,6 +66,10 @@ module IndigoAndroid
       def finish_command(id, code)
         finished << [id, code]
       end
+
+      def battle_companion_visible?
+        true
+      end
     end
   end
 end
@@ -56,6 +77,7 @@ IndigoAndroid::PartyAdapter.requests = []
 IndigoAndroid::PartyAdapter.finished = []
 
 load File.expand_path("../android/adapter/indigo_battle.rb", __dir__)
+Input.singleton_class.prepend(IndigoAndroid::BattleAdapter::InputHook)
 
 $failures = 0
 $checks = 0
@@ -105,11 +127,11 @@ class FakeBagScene
   end
 
   def frame
-    IndigoAndroid::BattleAdapter.clear_edge
+    Input.update
     IndigoAndroid::BattleAdapter.family_frame(self)
     last = @pockets.length - 1
     [[Input::LEFT, -1], [Input::RIGHT, 1]].each do |key, step|
-      next unless IndigoAndroid::BattleAdapter.input_trigger(key)
+      next unless Input.trigger?(key)
       pocket = window.pocket
       loop do
         pocket = step < 0 ? (pocket == 1 ? last : pocket - 1) : (pocket == last ? 1 : pocket + 1)
@@ -164,8 +186,79 @@ adapter.with_context(scene, :bag, "item", 0, prompt: "¿Qué objeto?") do
 end
 check(IndigoAndroid::PartyAdapter.finished.last, ["c3", "stale"], "a Bag closed on the way answers")
 
+# The command menu: what Battle::Scene#pbCommandMenuEx does with the d-pad,
+# round its two-by-two grid (Fight, Bag / Party, Run).
+class FakeCommandWindow
+  attr_accessor :index
+  def initialize
+    @index = 0
+  end
+
+  def disposed?
+    false
+  end
+
+  def visible
+    true
+  end
+end
+
+class FakeBattleScene
+  def initialize
+    @sprites = { "commandWindow" => FakeCommandWindow.new }
+  end
+
+  def window
+    @sprites["commandWindow"]
+  end
+
+  def press(key)
+    Input.pressed = [key]
+    Input.update
+    IndigoAndroid::BattleAdapter.scene_frame(self, window)
+    if Input.trigger?(Input::LEFT)
+      window.index -= 1 if (window.index & 1) == 1
+    elsif Input.trigger?(Input::RIGHT)
+      window.index += 1 if (window.index & 1).zero?
+    elsif Input.trigger?(Input::UP)
+      window.index -= 2 if (window.index & 2) == 2
+    elsif Input.trigger?(Input::DOWN)
+      window.index += 2 if (window.index & 2).zero?
+    end
+    Input.pressed = []
+    window.index
+  end
+end
+
+check(adapter.command_step(0, :DOWN, 4), 3, "Fight down to Run")
+check(adapter.command_step(0, :LEFT, 4), 1, "Fight left to Bag")
+check(adapter.command_step(0, :RIGHT, 4), 2, "Fight right to Party")
+check(adapter.command_step(1, :RIGHT, 4), 3, "Bag right to Run")
+check(adapter.command_step(3, :RIGHT, 4), 2, "Run right to Party")
+check(adapter.command_step(2, :LEFT, 4), 3, "Party left to Run")
+check(adapter.command_step(1, :LEFT, 4), nil, "Bag stays at the left")
+check(adapter.command_step(3, :UP, 4), 0, "Run up to Fight")
+check(adapter.command_step(3, :DOWN, 4), nil, "Run stays at the foot")
+check(adapter.command_step(0, :DOWN, 3), 1, "three commands: down to Bag")
+check(adapter.command_step(1, :RIGHT, 3), 2, "three commands: Bag right to Party")
+
+battle = FakeBattleScene.new
+adapter.instance_variable_set(:@battle_scene, battle)
+adapter.with_context(battle, :command, "command", 0, labels: %w[Luchar Mochila Pokémon Huir], prompt: "¿Qué hará?") do
+  check(battle.press(Input::DOWN), 3, "the game's cursor goes down to Run, as on the panel")
+  check(battle.press(Input::RIGHT), 2, "then right to Party")
+  check(battle.press(Input::LEFT), 3, "back left to Run")
+  check(battle.press(Input::LEFT), 1, "and on to Bag")
+  check(battle.press(Input::UP), 0, "up to Fight")
+  check(battle.press(Input::RIGHT), 2, "Fight right to Party")
+end
+adapter.with_context(battle, :fight, "fight", 0) do
+  battle.window.index = 0
+  check(battle.press(Input::DOWN), 2, "other menus keep the game's own moves")
+end
+
 if $failures.zero?
-  puts "#{$checks} comprobaciones de la Bolsa en combate correctas"
+  puts "#{$checks} comprobaciones de la Bolsa y los comandos del combate correctas"
 else
   warn "#{$failures} de #{$checks} comprobaciones fallaron"
   exit 1
