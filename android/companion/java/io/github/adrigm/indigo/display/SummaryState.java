@@ -57,6 +57,8 @@ public final class SummaryState {
     public final String ability, abilityText;
     public final int hiddenPower;
     public final List<Move> moves;
+    /** Attacking types that hit twice or four times as hard, by the game's type chart: {type row, 2 or 4}. */
+    public final List<int[]> weak;
 
     public static final class Move {
         public final String name, text;
@@ -101,6 +103,7 @@ public final class SummaryState {
             stats = base = iv = ev = new int[6];
             natureUp = natureDown = hiddenPower = -1;
             moves = Collections.emptyList();
+            weak = Collections.emptyList();
             return;
         }
         species = string(data, "species", 96, true);
@@ -139,6 +142,13 @@ public final class SummaryState {
         List<Move> parsed = new ArrayList<>(entries.length());
         for (int i = 0; i < entries.length(); i++) parsed.add(new Move(object(entries.get(i), "move")));
         moves = Collections.unmodifiableList(parsed);
+        List<int[]> weaknesses = new ArrayList<>();
+        JSONArray weakList = data.has("weak") ? array(data, "weak", 18) : new JSONArray();
+        for (int i = 0; i < weakList.length(); i++) {
+            JSONObject entry = object(weakList.get(i), "weakness");
+            weaknesses.add(new int[]{integer(entry, "type", 0, 63), integer(entry, "times", 2, 4)});
+        }
+        weak = Collections.unmodifiableList(weaknesses);
     }
 
     /** The summary in a snapshot, or null; a malformed one is dropped without spoiling the rest. */

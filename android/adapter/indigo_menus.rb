@@ -65,7 +65,7 @@ module IndigoAndroid
         "memo" => memo(copy, egg)
       }
       return data.merge("eggSteps" => number(read(copy, :steps_to_hatch, 0))) if egg
-      data.merge(about(copy)).merge(stats(copy)).merge("moves" => moves(copy))
+      data.merge(about(copy)).merge(stats(copy)).merge("moves" => moves(copy), "weak" => weaknesses(copy))
     rescue StandardError => error
       PartyAdapter.warn_once("summary_error", error.class.name)
       nil
@@ -219,6 +219,33 @@ module IndigoAndroid
         "abilityText" => ability ? text(ability.description, 400) : nil,
         "hiddenPower" => hidden.is_a?(Array) ? type_row(hidden[0]) : nil
       }
+    end
+
+    # The attacking types that hit the Pokémon's own types twice or four times
+    # as hard, by the game's own type chart: [{"type" => row, "times" => 2|4}].
+    # Abilities and held items are not counted; nothing is shown without a chart.
+    def self.weaknesses(copy)
+      return [] unless defined?(Effectiveness) && Effectiveness.respond_to?(:calculate) && defined?(GameData::Type)
+      types = Array(read(copy, :types, [])).compact.first(2)
+      return [] if types.empty?
+      normal = if Effectiveness.const_defined?(:NORMAL_EFFECTIVE_MULTIPLIER)
+                 Effectiveness::NORMAL_EFFECTIVE_MULTIPLIER
+               elsif Effectiveness.const_defined?(:NORMAL_EFFECTIVE)
+                 Effectiveness::NORMAL_EFFECTIVE
+               else
+                 1.0
+               end
+      result = []
+      GameData::Type.each do |type|
+        next if read(type, :pseudo_type, false)
+        ratio = Effectiveness.calculate(type.id, *types).to_f / normal.to_f
+        times = ratio >= 4 ? 4 : ratio >= 2 ? 2 : nil
+        row = type_row(type.id)
+        result << { "type" => row, "times" => times } if times && row
+      end
+      result.sort_by { |entry| -entry["times"] }.first(18)
+    rescue StandardError
+      []
     end
 
     def self.moves(copy)

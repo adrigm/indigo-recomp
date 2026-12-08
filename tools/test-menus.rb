@@ -15,8 +15,13 @@ module GameData
     def count
       @entries.size
     end
+
+    def each(&block)
+      @entries.each_value { |entry| block.call(entry) if entry.is_a?(Entry) }
+    end
   end
-  Type = Registry.new(FIRE: Registry::Entry.new(:FIRE, "Fuego", 9), NORMAL: Registry::Entry.new(:NORMAL, "Normal", 0))
+  Type = Registry.new(FIRE: Registry::Entry.new(:FIRE, "Fuego", 9), NORMAL: Registry::Entry.new(:NORMAL, "Normal", 0),
+                      WATER: Registry::Entry.new(:WATER, "Agua", 11))
   Status = Registry.new(BURN: Registry::Entry.new(:BURN, "Quemado", 2), A: 1, B: 2, C: 3, D: 4, E: 5)
   class Item
     Entry = Struct.new(:id, :name, :description)
@@ -45,6 +50,12 @@ module GameData
   class GrowthRate
     def self.max_level = 100
   end
+end
+
+# The game's type chart, as Essentials 21 gives it: a multiplier, 1.0 for normal.
+module Effectiveness
+  NORMAL_EFFECTIVE_MULTIPLIER = 1.0
+  def self.calculate(attack, *defend) = attack == :WATER && defend.include?(:FIRE) ? 2.0 : 1.0
 end
 
 module Settings
@@ -256,6 +267,7 @@ check(menus.picture("Audio/SE/x"), nil, "only Graphics")
 
 json = IndigoAndroid::PartyAdapter.json(summary)
 check(json.bytesize < 4096, true, "a summary is small")
+check(summary["weak"], [{ "type" => 11, "times" => 2 }], "weaknesses by the game's type chart")
 
 card = menus.card
 check([card["name"], card["id"], card["money"], card["points"]], ["Rojo", 4567, "12.345", 77], "card front")

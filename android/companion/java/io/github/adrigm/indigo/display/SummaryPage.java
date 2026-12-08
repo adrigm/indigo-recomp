@@ -773,7 +773,10 @@ final class SummaryPage extends PixelView {
         int inner = width - 2 * MARGIN - 28;
         int buttons = 30;
         int textRoom = room - 16 - buttons;
-        if (text != null && textRoom >= 20) {
+        if (text == null && s != null && !s.egg && move < 0 && (page == MEMO || page == ALLSTATS)
+                && !s.weak.isEmpty() && textRoom >= MINI) {
+            weaknesses(pixels, small, MARGIN + 14, top + 8, inner, s, base, shadow);
+        } else if (text != null && textRoom >= 20) {
             List<String> lines = pixels.wrap(small, text, inner, Math.max(1, textRoom / 22));
             for (int i = 0; i < lines.size(); i++)
                 pixels.text(small, lines.get(i), MARGIN + 14, top + 8 + 22 * i, inner, 22, Pixels.LEFT, base, shadow);
@@ -786,6 +789,27 @@ final class SummaryPage extends PixelView {
             stripBoxes[i] = enabled ? new int[]{x, y, each, buttons} : null;
             pixels.text(small, labels[i], x, y, each, buttons, Pixels.CENTER, enabled ? base : muted,
                     enabled ? shadow : mutedShadow);
+        }
+    }
+
+    /**
+     * Where the game's screen shows no description, the strip lists what the
+     * Pokémon is weak to by its types: the game's small type icons, with ×4
+     * after the ones that hit four times as hard.
+     */
+    private void weaknesses(Pixels pixels, Pixels.Font small, int x, int y, int width, SummaryState s, int base,
+            int shadow) {
+        Bitmap mini = image(GameFiles.UI, "types_mini");
+        String label = "Débil a:";
+        pixels.text(small, label, x, y, width, MINI, Pixels.LEFT, base, shadow);
+        int left = x + pixels.measure(small, label) + 8, right = x + width;
+        for (int[] weakness : s.weak) {
+            int room = MINI + (weakness[1] == 4 ? 4 + pixels.measure(small, "×4") : 0);
+            if (left + room > right) break;
+            miniType(pixels, mini, weakness[0], left, y);
+            if (weakness[1] == 4)
+                pixels.text(small, "×4", left + MINI + 2, y, room - MINI, MINI, Pixels.LEFT, base, shadow);
+            left += room + 4;
         }
     }
 
