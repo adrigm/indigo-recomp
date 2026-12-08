@@ -26,8 +26,8 @@ final class TeamPage extends PixelView {
         /** The party ids in their new order after two members swapped places. */
         void reorder(List<String> memberIds);
 
-        /** A swap was asked for while the game cannot take one. */
-        void reorderRefused();
+        /** A swap was asked for and cannot happen; {@code reason} says why. */
+        void reorderRefused(String reason);
     }
 
     static final String PARTY = GameFiles.UI + "/Party";
@@ -179,7 +179,9 @@ final class TeamPage extends PixelView {
         if (swapId == null) {
             if (!canReorder || members.size() < 2) {
                 play(MenuSounds.BUZZER);
-                listener.reorderRefused();
+                listener.reorderRefused(members.size() < 2
+                        ? "Necesitas dos Pokémon o más para cambiar el orden."
+                        : "Podrás cambiar el orden cuando vuelvas a moverte por el mapa.");
                 return;
             }
             swapId = members.get(index).id;

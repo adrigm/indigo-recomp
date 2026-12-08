@@ -55,6 +55,8 @@ El adaptador antepone `call_menu` a `Scene_Map`. Si el panel está abierto en ot
 
 Durante un combate, `battle` describe la decisión que admite el menú original. Incluye `battleId`, `decisionId`, `phase`, `turn`, `actorIndex`, nombre del Pokémon, indicación de cancelación y opciones con identificador opaco, etiqueta, detalle y disponibilidad. `cursorToken` señala la opción seleccionada en el juego. Durante el combate, el panel mantiene la vista de combate y no solicita datos de exploración.
 
+Para dibujar **Combate** con los botones del juego, el menú de comandos añade `mode` (el modo de `CommandMenu`: normal, con Cancelar, con Llamar, Zona Safari o concurso), que elige la fila de cada botón en `Graphics/UI/Battle/cursor_command.png`. Cada movimiento del menú de lucha añade `typeIcon` (la fila de su tipo, que también es la de su botón en `cursor_fight.png`), `pp` y `maxPp`.
+
 `battle_choose` envía los identificadores de batalla y decisión, el turno, el participante y el identificador de la opción. `battle_cancel` envía el mismo contexto sin opción. Ambas usan la sesión, revisión y confirmación de inicio del puente. Ruby comprueba que la decisión sigue abierta y que la opción sigue disponible antes de entregar una sola pulsación al selector que está ejecutando el juego. La siguiente decisión o una animación invalidan los identificadores anteriores.
 
 ## Primeras capacidades

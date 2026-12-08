@@ -19,7 +19,7 @@ final class PauseMenuPage extends PixelView {
         void choose(String id);
     }
 
-    private static final int MARGIN = 6, STATUS = 36, NOTE = 20, SHORTCUTS = 58, GAP = 4;
+    private static final int MARGIN = 6, STATUS = 40, NOTE = 22, SHORTCUTS = 58, GAP = 4;
 
     private final Listener listener;
     private final List<PauseMenuState.Choice> cells = new ArrayList<>();
@@ -152,7 +152,7 @@ final class PauseMenuPage extends PixelView {
             Bitmap daytime = art == null ? null : art.image(GameFiles.PAUSE_MENU, state.night ? "moon" : "sun");
             int textLeft = MARGIN + 10;
             if (daytime != null) {
-                int size = Math.min(daytime.getHeight(), STATUS - 8);
+                int size = Math.min(daytime.getHeight(), STATUS - 12);
                 pixels.image(daytime, 0, 0, Math.min(daytime.getWidth(), size), size,
                         MARGIN + 8, 2 + (STATUS - size) / 2);
                 textLeft = MARGIN + 14 + size;
@@ -197,13 +197,15 @@ final class PauseMenuPage extends PixelView {
         boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
         if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
         Bitmap icon = icon(choice, selected);
-        int textLeft = x + 12;
+        // Every entry keeps the same icon column, so the labels line up.
+        int column = height - 8;
+        int textLeft = x + 14 + column;
         if (icon != null) {
-            int size = Math.min(icon.getHeight(), height - 8);
+            int size = Math.min(icon.getHeight(), column);
+            int wide = Math.min(icon.getWidth(), column);
             pixels.alpha(usable ? 255 : 128);
-            pixels.image(icon, 0, 0, Math.min(icon.getWidth(), size), size, x + 8, y + (height - size) / 2);
+            pixels.image(icon, 0, 0, wide, size, x + 8 + (column - wide) / 2, y + (height - size) / 2);
             pixels.alpha(255);
-            textLeft = x + 14 + size;
         }
         pixels.text(font, choice.label, textLeft, y, x + width - 8 - textLeft, height, Pixels.LEFT,
                 PanelStyle.base(dark || selected && focused, usable),

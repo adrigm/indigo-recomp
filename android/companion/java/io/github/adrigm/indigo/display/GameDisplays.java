@@ -508,7 +508,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                 return;
             }
             // The game already says how a menu entry went; the panel only speaks when it failed.
-            boolean quiet = (battle && "ok".equals(code))
+            boolean quiet = (battle && "ok".equals(code)) || ("reorder_party".equals(action) && "ok".equals(code))
                     || (menu && ("ok".equals(code) || "opened".equals(code) || "no_effect".equals(code)));
             String message = quiet ? null : resultMessage(code, action);
             if (view == panel) {

@@ -29,6 +29,8 @@ public final class BattleState {
     public final String prompt;
     public final String cursorToken;
     public final boolean canCancel;
+    /** The command menu's mode (regular, Safari Zone...), which picks its button pictures; -1 elsewhere. */
+    public final int mode;
     public final List<Option> options;
 
     private BattleState(JSONObject data) throws JSONException {
@@ -41,6 +43,7 @@ public final class BattleState {
         prompt = nullableString(data, "prompt", 200);
         cursorToken = data.has("cursorToken") ? nullableString(data, "cursorToken", 96) : null;
         canCancel = flag(data, "canCancel");
+        mode = data.has("mode") && !data.isNull("mode") ? integer(data, "mode", 0, 9) : -1;
         JSONArray entries = array(data, "options", 128);
         List<Option> parsed = new ArrayList<>(entries.length());
         Set<String> tokens = new HashSet<>();
@@ -72,6 +75,11 @@ public final class BattleState {
         public final String detail;
         public final boolean enabled;
         public final boolean delegate;
+        /** A move's type row in Graphics/UI/types.png, or -1. */
+        public final int typeIcon;
+        /** A move's PP, or -1 when the choice is not a move. */
+        public final int pp;
+        public final int maxPp;
 
         private Option(JSONObject data) throws JSONException {
             token = string(data, "token", 96, false);
@@ -79,6 +87,9 @@ public final class BattleState {
             detail = data.has("detail") ? nullableString(data, "detail", 240) : null;
             enabled = flag(data, "enabled");
             delegate = data.has("delegate") && flag(data, "delegate");
+            typeIcon = data.has("typeIcon") && !data.isNull("typeIcon") ? integer(data, "typeIcon", 0, 63) : -1;
+            maxPp = data.has("maxPp") ? integer(data, "maxPp", 0, 999) : -1;
+            pp = data.has("pp") && maxPp >= 0 ? integer(data, "pp", 0, maxPp) : -1;
         }
     }
 }

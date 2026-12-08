@@ -15,7 +15,7 @@ final class TabStrip extends PixelView {
     }
 
     /** Height of the row in game pixels. */
-    static final int HEIGHT = 34;
+    static final int HEIGHT = 40;
 
     private final Listener listener;
     private final String closeLabel;

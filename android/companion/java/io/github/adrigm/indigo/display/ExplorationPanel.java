@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -69,11 +70,11 @@ public final class ExplorationPanel extends LinearLayout {
     private final Actions actions;
     private static final String[] TAB_NAMES = {"Equipo", "Mapa", "Bolsa", "Combate", "Inicio"};
     private final TabStrip tabStrip;
-    private final TextView feedback;
+    private final NoteView note;
     private final FrameLayout content;
     private final View[] pages = new View[5];
     private final TeamPage team;
-    private final BattlePanel battle;
+    private final BattlePage battle;
     private final PauseMenuPage home;
     private final MapPage mapPage;
     private final LinearLayout pocketStrip;
@@ -149,10 +150,10 @@ public final class ExplorationPanel extends LinearLayout {
         team = new TeamPage(context, new TeamPage.Listener() {
             @Override public void reorder(List<String> memberIds) {
                 if (canAct("reorder_party")) sendAction(() -> ExplorationPanel.this.actions.requestPartyOrder(memberIds));
-                else showActionResult("Podrás cambiar el orden al volver al mapa.");
+                else showActionResult("Podrás cambiar el orden cuando vuelvas a moverte por el mapa.");
             }
-            @Override public void reorderRefused() {
-                showActionResult("Podrás cambiar el orden al volver al mapa.");
+            @Override public void reorderRefused(String reason) {
+                showActionResult(reason);
             }
         });
         pages[TEAM] = team;
@@ -223,7 +224,7 @@ public final class ExplorationPanel extends LinearLayout {
         pageControls.addView(nextPage, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)));
         bagPage.addView(pageControls, full(7));
         pages[BAG] = bagPage;
-        battle = new BattlePanel(context, new BattlePanel.Actions() {
+        battle = new BattlePage(context, new BattlePage.Actions() {
             @Override public void requestBattleChoice(String token) {
                 if (ExplorationPanel.this.actions != null && !actionPending) ExplorationPanel.this.actions.requestBattleChoice(token);
             }
@@ -272,14 +273,8 @@ public final class ExplorationPanel extends LinearLayout {
         promptOverlay.addView(promptButtons, full(10));
         promptOverlay.setVisibility(GONE);
 
-        feedback = text("", 12, MUTED, false);
-        feedback.setMaxLines(2);
-        feedback.setEllipsize(TextUtils.TruncateAt.END);
-        feedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        feedback.setVisibility(GONE);
-        LayoutParams feedbackParams = full(6);
-        feedbackParams.setMargins(dp(12), dp(4), dp(12), dp(8));
-        addView(feedback, feedbackParams);
+        note = new NoteView(context);
+        content.addView(note, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46), Gravity.BOTTOM));
         selectTab(HOME, false);
         updateActions();
     }
@@ -293,6 +288,9 @@ public final class ExplorationPanel extends LinearLayout {
         team.setSounds(sounds);
         mapPage.setArt(art);
         mapPage.setSounds(sounds);
+        note.setArt(art);
+        battle.setArt(art);
+        battle.setSounds(sounds);
         this.art = art;
         this.sounds = sounds;
     }
@@ -361,15 +359,15 @@ public final class ExplorationPanel extends LinearLayout {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setActionPending(pending)); return; }
         actionPending = pending;
         battle.setActionPending(pending);
-        if (pending) showActionResult("Aplicando…");
+        if (pending) note.show("Aplicando…", true);
+        else if ("Aplicando…".equals(note.message())) note.show(null, false);
         updateActions();
     }
 
     public void showActionResult(String localizedMessage) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> showActionResult(localizedMessage)); return; }
         String value = clean(localizedMessage);
-        feedback.setText(value == null ? "" : value);
-        feedback.setVisibility(value == null ? GONE : VISIBLE);
+        note.show(value, false);
     }
 
     /** Returns true only if there was an inline prompt to dismiss. */
@@ -432,13 +430,38 @@ public final class ExplorationPanel extends LinearLayout {
         return true;
     }
 
+    /**
+     * On its own screen the panel keeps clear of the navigation bar even when
+     * it is hidden: the window there cannot take focus, so Android may draw
+     * the gesture bar over the panel's foot at any time.
+     */
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (embedded) return super.onApplyWindowInsets(insets);
+        int left, right, bottom;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout());
+            left = bars.left;
+            right = bars.right;
+            bottom = bars.bottom;
+        } else {
+            left = insets.getStableInsetLeft();
+            right = insets.getStableInsetRight();
+            bottom = insets.getStableInsetBottom();
+        }
+        if (getPaddingLeft() != left || getPaddingRight() != right || getPaddingBottom() != bottom)
+            setPadding(left, 0, right, bottom);
+        return insets;
+    }
+
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (embedded && MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
             int height = Math.min(dp(440), Math.max(dp(240), getResources().getDisplayMetrics().heightPixels - dp(36)));
             if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) height = Math.min(height, MeasureSpec.getSize(heightSpec));
             heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
         }
-        applyPixelScale(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
+        applyPixelScale(MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight(),
+                MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom());
         super.onMeasure(widthSpec, heightSpec);
     }
 
@@ -455,6 +478,11 @@ public final class ExplorationPanel extends LinearLayout {
         home.setPixelScale(scale);
         team.setPixelScale(scale);
         mapPage.setPixelScale(scale);
+        note.setPixelScale(scale);
+        battle.setPixelScale(scale);
+        FrameLayout.LayoutParams noteParams = (FrameLayout.LayoutParams) note.getLayoutParams();
+        noteParams.height = NoteView.HEIGHT * scale;
+        note.setLayoutParams(noteParams);
         LayoutParams params = (LayoutParams) tabStrip.getLayoutParams();
         params.height = TabStrip.HEIGHT * scale;
         tabStrip.setLayoutParams(params);

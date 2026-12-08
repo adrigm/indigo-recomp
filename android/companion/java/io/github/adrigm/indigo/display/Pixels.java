@@ -128,7 +128,7 @@ final class Pixels {
     /** Width of {@code value} in pixels. */
     int measure(Font font, String value) {
         apply(font);
-        return Math.round(text.measureText(value == null ? "" : value));
+        return advance(value == null ? "" : value, 0, value == null ? 0 : value.length());
     }
 
     /**
@@ -140,7 +140,7 @@ final class Pixels {
         if (value == null || value.isEmpty()) return;
         apply(font);
         String line = fit(value, width);
-        int drawn = Math.round(text.measureText(line));
+        int drawn = advance(line, 0, line.length());
         int left = align == CENTER ? x + (width - drawn) / 2 : align == RIGHT ? x + width - drawn : x;
         // Pixel fonts keep a tall empty band over their letters, so the line's
         // own height would sit them low: centre the capitals instead.
@@ -157,7 +157,7 @@ final class Pixels {
     void textAt(Font font, String value, int x, int y, int align, int base, int shadow) {
         if (value == null || value.isEmpty()) return;
         apply(font);
-        int drawn = Math.round(text.measureText(value));
+        int drawn = advance(value, 0, value.length());
         int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
         Paint.FontMetricsInt metrics = text.getFontMetricsInt();
         draw(value, left, y - font.yOffset - metrics.ascent, base, shadow);
@@ -166,20 +166,48 @@ final class Pixels {
     private void draw(String line, int left, int baseline, int base, int shadow) {
         if (shadow != 0) {
             text.setColor(shadow);
-            canvas.drawText(line, left + 2, baseline, text);
-            canvas.drawText(line, left, baseline + 2, text);
-            canvas.drawText(line, left + 2, baseline + 2, text);
+            glyphs(line, left + 2, baseline);
+            glyphs(line, left, baseline + 2);
+            glyphs(line, left + 2, baseline + 2);
         }
         text.setColor(base);
-        canvas.drawText(line, left, baseline, text);
+        glyphs(line, left, baseline);
+    }
+
+    /**
+     * Writes a line one character at a time, each advanced by a whole number
+     * of pixels as FreeType's hinted advances are in mkxp-z. Android would
+     * otherwise place pixel-font letters at fractional positions and round
+     * them unevenly ("Nive l").
+     */
+    private void glyphs(String line, int left, int baseline) {
+        int x = left;
+        for (int i = 0; i < line.length(); ) {
+            int next = line.offsetByCodePoints(i, 1);
+            canvas.drawText(line, i, next, x, baseline, text);
+            x += Math.round(text.measureText(line, i, next));
+            i = next;
+        }
+    }
+
+    /** Width of part of a line with whole-pixel advances, as {@link #glyphs} lays it out. */
+    private int advance(String value, int start, int end) {
+        int width = 0;
+        for (int i = start; i < end; ) {
+            int next = value.offsetByCodePoints(i, 1);
+            width += Math.round(text.measureText(value, i, next));
+            i = next;
+        }
+        return width;
     }
 
     /** Cuts a line to the width with "…" when it does not fit. */
     private String fit(String value, int width) {
-        if (width <= 0 || text.measureText(value) <= width) return value;
+        if (width <= 0 || advance(value, 0, value.length()) <= width) return value;
         String ellipsis = "…";
+        int room = width - advance(ellipsis, 0, 1);
         int end = value.length();
-        while (end > 0 && text.measureText(value, 0, end) + text.measureText(ellipsis) > width) end--;
+        while (end > 0 && advance(value, 0, end) > room) end = value.offsetByCodePoints(end, -1);
         return value.substring(0, end) + ellipsis;
     }
 
