@@ -28,8 +28,8 @@ Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (
 | Partidas | Cada ronda trabaja sobre copias y restaura la original | Mismo SHA-256 tras cada ronda (#19, #20) |
 | Rendimiento | fps del juego con cada vista abierta | 39,9–40,1 fps, sin huecos de más de 40 ms (#20, ronda 5) |
 | Prueba larga | 2 h con Partida 1 en el mapa y el panel recorriendo sus vistas (135 ciclos, 25 muestras), Thor cargando | Ver abajo: estable, sin errores |
-| Release firmada | Build de release, firma, empaquetado, instalación encima de la 0.1 | Pendiente |
-| Actualización desde la app | Buscar actualizaciones con la release publicada | Se comprobará al publicarla |
+| Release firmada | Build de release desde este commit, firma, empaquetado e instalación encima de la 0.1 | En las notas de la release v0.2.0-beta.1, con sus hashes |
+| Actualización desde la app | Buscar actualizaciones con la release ya publicada | Se comprobará al publicarla |
 
 ## Prueba larga
 
