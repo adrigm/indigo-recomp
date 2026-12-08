@@ -2,7 +2,7 @@
 
 Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en la pantalla de arriba y la de abajo hace de menú del propio juego. Todo se dibuja con las fuentes, ventanas, iconos y sonidos de tu copia de Añil.
 
-**Estado a 8 de diciembre de 2026: versión 0.2.0-beta.1.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1). El [registro de la 0.2](docs/RELEASE-0.2.md) recoge las pruebas.
+**Estado a 8 de diciembre de 2026: versión 0.2.0-beta.2.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1). El [registro de la 0.2](docs/RELEASE-0.2.md) recoge las pruebas.
 
 ## Qué hace
 
@@ -12,7 +12,7 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 - **Bolsa** por bolsillos, como la del juego, para usar objetos.
 - **Mapa** de la región con tu posición. Con el Pokérider marca los destinos de vuelo y puedes volar desde abajo.
 - **Tarjeta** de entrenador (las dos caras), **Pokédex** sin desvelar especies no vistas y **reglas del desafío** Nuzlocke.
-- **Combate**: la pantalla de abajo muestra las órdenes con la disposición de la 4.ª generación y un marco dorado en la opción del cursor. La **Mochila** tiene un botón grande por bolsillo y los objetos en botones con su imagen, por páginas.
+- **Combate**: la pantalla de abajo toma el mando en cuanto hay algo que elegir, con el cursor en **Luchar**, y lo devuelve al juego al terminar el combate. Mientras el juego muestra texto, A y B siguen avanzándolo arriba. Las órdenes tienen la disposición de la 4.ª generación y un marco dorado en la opción del cursor. La **Mochila** tiene un botón grande por bolsillo y los objetos en botones con su imagen, por páginas.
 - Lo que el panel no dibuja (Opciones, Guardar, Salir, el PC…) abre la escena original arriba. Ninguna acción del panel escribe la partida por su cuenta: todas pasan por el juego.
 
 ## Instalar
@@ -21,14 +21,14 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14**. La preparación tarda unos minutos.
 3. Cuando diga «Juego preparado», juega. Desde entonces la app abre directamente el juego.
 
-Para cambiar las pantallas, los botones del mando, qué hace B en el mapa o los sonidos del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.
+Para cambiar las pantallas, los botones del mando, qué hace B en el mapa, dónde se maneja el combate o los sonidos del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.
 
 ## Controles
 
 | Botón | En el juego | En el panel |
 | --- | --- | --- |
 | B en el mapa | Abre **Inicio** abajo (o el menú original, según Ajustes) | Atrás; sin nada abierto, devuelve el mando al juego |
-| Select | Pasa el mando al panel | Lo devuelve al juego |
+| Select | Pasa el mando al panel | Lo devuelve al juego (en combate, hasta que termine) |
 | Cruceta, A | Como siempre | Elegir y confirmar |
 | L / R | Como siempre | Cambiar de pestaña |
 | X | Como siempre | En Inicio, abre en el juego la pantalla elegida |

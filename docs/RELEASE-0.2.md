@@ -1,8 +1,29 @@
-# Release 0.2.0-beta.1
+# Release 0.2
 
-Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (WSL `IndigoBuild`) y se probó en una AYN Thor con la copia de Añil v4.14 del usuario (internamente 4.1.1). Ninguna prueba usó GitHub Actions ni la nube. Las capturas y los informes completos se quedan en la carpeta privada `.local/` del PC, porque muestran el juego.
+Registro de pruebas de las betas de la 0.2. Todo se compiló en el PC del proyecto (WSL `IndigoBuild`) y se probó en una AYN Thor con la copia de Añil v4.14 del usuario (internamente 4.1.1). Ninguna prueba usó GitHub Actions ni la nube. Las capturas y los informes completos se quedan en la carpeta privada `.local/` del PC, porque muestran el juego.
 
-## Qué trae
+## 0.2.0-beta.2
+
+Cambios en el combate sobre la beta.1, pedidos tras jugarla en la Thor.
+
+| Cambio | PR |
+| --- | --- |
+| Marco dorado en la opción del cursor, también con la cruceta del juego, que sigue la disposición de la 4.ª generación | [#22](https://github.com/adrigm/indigo-recomp/pull/22) |
+| Mochila de combate con un botón grande por bolsillo y los objetos en botones con su imagen, por páginas | [#22](https://github.com/adrigm/indigo-recomp/pull/22) |
+| Sin botón Cerrar en la pantalla de abajo | [#22](https://github.com/adrigm/indigo-recomp/pull/22) |
+| En combate, la pantalla de abajo toma el mando con el cursor en Luchar y lo devuelve al juego al terminar; ajuste «Mando en combate» | [#23](https://github.com/adrigm/indigo-recomp/pull/23) |
+
+| Área | Qué se probó | Resultado |
+| --- | --- | --- |
+| Pruebas automáticas | `test-battle-panel.rb` (40), `test-menus.rb` (69), `test-pause-menu.rb` (58), `test-exploration-bridge.rb` (26) | Pasan |
+| Menú de comandos y Mochila | Cruceta con el mando en el juego y en el panel, bolsillos, toques, lista de Pokémon, huida | Correctos en la Thor (#22, rondas 1 y 2) |
+| Mando en combate | 5 combates salvajes: el panel toma el mando en el primer menú, B sin nada que cancelar no lo suelta, cambio de Pokémon y cambio forzado, Select hasta el final del combate, vuelta al mapa, ajuste en los dos valores, Atrás abre el menú lateral | Correcto en la Thor (#23, ronda 3); logcat limpio y Partida 1 sin cambios |
+
+## 0.2.0-beta.1
+
+Registro de pruebas de la segunda beta.
+
+### Qué trae
 
 | Fase | Cambio | PR |
 | --- | --- | --- |
@@ -13,7 +34,7 @@ Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (
 | F4 | Resumen completo con debilidades, Pokédex, tarjeta, reglas Nuzlocke y vuelo desde el mapa | [#20](https://github.com/adrigm/indigo-recomp/pull/20) |
 | F5 | Guías nuevas, prueba larga, firma con Windows PowerShell 5.1, cerrar el juego desde el aviso de actualización, relojes de mkxp-z en segundos y perfil Android al día tras actualizar | [#21](https://github.com/adrigm/indigo-recomp/pull/21) |
 
-## Matriz de pruebas
+### Matriz de pruebas
 
 | Área | Qué se probó | Resultado |
 | --- | --- | --- |
@@ -31,7 +52,7 @@ Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (
 | Release firmada | Build de release desde este commit, firma, empaquetado e instalación encima de la 0.1 | En las notas de la release v0.2.0-beta.1, con sus hashes |
 | Actualización desde la app | Buscar actualizaciones con la release ya publicada | Se comprobará al publicarla |
 
-## Prueba larga
+### Prueba larga
 
 El 8 de diciembre de 2026, de 06:08 a 08:08 (hora de Madrid), con `tools/soak-test.ps1` sobre la build de diagnóstico de 12dfbd9. La pantalla siguió encendida y nadie tocó la Thor. Esa ejecución usó una copia del script con el arreglo de la capa de SurfaceFlinger y de las temperaturas del kernel que ahora lleva la rama.
 
@@ -43,13 +64,13 @@ El 8 de diciembre de 2026, de 06:08 a 08:08 (hora de Madrid), con `tools/soak-te
 
 La batería, cargando al 80 %, se mantuvo entre 24 y 25 °C. La memoria sube unos 10 MB en los primeros minutos y luego oscila sin tendencia. El sensor de carcasa marcó 30 °C fijos todo el tiempo, así que probablemente no se actualiza. El proceso del juego fue el mismo de principio a fin, sin líneas de error suyas en logcat ni entradas en el búfer de fallos. Partida 1 terminó con el mismo SHA-256.
 
-## Relojes del motor
+### Relojes del motor
 
 El runtime de Android da `Graphics.delta`, `Input.delta`, `System.delta` y `System.uptime` en microsegundos enteros; mkxp-z 2.4.2, el de la versión de Windows de Añil, los da en segundos. La beta 0.1 ya convertía `System.uptime`, del que sale el tiempo de juego. La 0.2 convierte también los otros tres, que Essentials usa como segundos en el teléfono, el clima y algún minijuego. Las partidas guardadas en Android antes de la primera conversión (7 de diciembre de 2026) conservan un tiempo de juego inflado.
 
 La copia preparada guarda el perfil Android con el que se importó. Desde la 0.2, la app lo pone al día al abrir el juego si la versión instalada trae otro.
 
-## Diferencias conocidas
+### Diferencias conocidas
 
 - El marco del mapa no dibuja cuatro marcas blancas de 8×2 px de la pantalla del juego.
 - Las líneas de vidas y resurrecciones de las reglas usan texto propio: el Libro de Reglas no tiene uno equivalente.

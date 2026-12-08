@@ -4,8 +4,8 @@
 # pocket) and how a pocket asked for by the panel is reached with LEFT and
 # RIGHT, one press a frame, as the player would. The commands: with the
 # companion showing them, the d-pad on the game moves the game's cursor the
-# way the panel lays them out. The Bag and the command menu here are
-# stand-ins that move the way Añil's do.
+# way the panel lays them out, and each turn's command menu starts on Fight.
+# The Bag and the command menu here are stand-ins that move the way Añil's do.
 
 module Input
   USE = 13
@@ -67,8 +67,9 @@ module IndigoAndroid
         finished << [id, code]
       end
 
+      attr_writer :visible
       def battle_companion_visible?
-        true
+        @visible != false
       end
     end
   end
@@ -256,6 +257,57 @@ adapter.with_context(battle, :fight, "fight", 0) do
   battle.window.index = 0
   check(battle.press(Input::DOWN), 2, "other menus keep the game's own moves")
 end
+
+# Each Pokémon's first command menu of a turn starts on Fight while the
+# companion shows it; within the turn the game keeps its memory (back from the
+# Bag, the menu opens on Bag). Essentials opens the menu on @lastCmd, the
+# command chosen last time.
+class FakeTurnBattle
+  attr_accessor :turnCount
+  def initialize
+    @turnCount = 0
+  end
+end
+
+class FakeCommandScene < FakeBattleScene
+  attr_reader :opened_on
+  def initialize
+    super
+    @lastCmd = [1, 2]
+  end
+
+  def pbCommandMenuEx(actor, labels, mode = 0)
+    window.index = @lastCmd[actor]
+    @opened_on = window.index
+    @lastCmd[actor] = @choice || window.index
+  end
+
+  def choose(actor, index)
+    @choice = index
+    pbCommandMenuEx(actor, ["¿Qué hará?", "Luchar", "Mochila", "Pokémon", "Huir"])
+    @opened_on
+  end
+  prepend IndigoAndroid::BattleAdapter::SceneHook
+end
+
+turns = FakeTurnBattle.new
+menu = FakeCommandScene.new
+adapter.begin_battle(menu, turns)
+check(menu.choose(0, 1), 0, "the first command menu of a turn opens on Fight")
+check(menu.choose(0, 0), 1, "back from the Bag in the same turn, it opens on Bag")
+check(menu.choose(1, 3), 0, "the second Pokémon of a double battle also starts on Fight")
+turns.turnCount = 1
+check(menu.choose(0, 1), 0, "the next turn starts on Fight again")
+IndigoAndroid::PartyAdapter.visible = false
+turns.turnCount = 2
+check(menu.choose(0, 0), 1, "without the companion the game remembers the last command")
+IndigoAndroid::PartyAdapter.visible = true
+other = FakeCommandScene.new
+check(other.choose(0, 0), 1, "a scene that is not this battle's is left alone")
+adapter.end_battle(menu)
+battle_again = FakeTurnBattle.new
+adapter.begin_battle(menu, battle_again)
+check(menu.choose(0, 0), 0, "a new battle starts on Fight even on the same turn number")
 
 if $failures.zero?
   puts "#{$checks} comprobaciones de la Bolsa y los comandos del combate correctas"
