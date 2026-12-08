@@ -11,7 +11,7 @@ Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (
 | F2 | B en el mapa abre el menú de pausa en la pantalla de abajo | [#18](https://github.com/adrigm/indigo-recomp/pull/18) |
 | F3 | El panel con el aspecto del juego: Equipo, Mapa, Bolsa y Combate de 4.ª generación | [#19](https://github.com/adrigm/indigo-recomp/pull/19) |
 | F4 | Resumen completo con debilidades, Pokédex, tarjeta, reglas Nuzlocke y vuelo desde el mapa | [#20](https://github.com/adrigm/indigo-recomp/pull/20) |
-| F5 | Guías nuevas, prueba larga, firma con Windows PowerShell 5.1 y cerrar el juego desde el aviso de actualización | este registro |
+| F5 | Guías nuevas, prueba larga, firma con Windows PowerShell 5.1, cerrar el juego desde el aviso de actualización, relojes de mkxp-z en segundos y perfil Android al día tras actualizar | [#21](https://github.com/adrigm/indigo-recomp/pull/21) |
 
 ## Matriz de pruebas
 
@@ -42,6 +42,12 @@ El 8 de diciembre de 2026, de 06:08 a 08:08 (hora de Madrid), con `tools/soak-te
 | PSS del proceso del juego y el panel | 476 413 kB | 492 649 kB | 486 645 kB |
 
 La batería, cargando al 80 %, se mantuvo entre 24 y 25 °C. La memoria sube unos 10 MB en los primeros minutos y luego oscila sin tendencia. El sensor de carcasa marcó 30 °C fijos todo el tiempo, así que probablemente no se actualiza. El proceso del juego fue el mismo de principio a fin, sin líneas de error suyas en logcat ni entradas en el búfer de fallos. Partida 1 terminó con el mismo SHA-256.
+
+## Relojes del motor
+
+El runtime de Android da `Graphics.delta`, `Input.delta`, `System.delta` y `System.uptime` en microsegundos enteros; mkxp-z 2.4.2, el de la versión de Windows de Añil, los da en segundos. La beta 0.1 ya convertía `System.uptime`, del que sale el tiempo de juego. La 0.2 convierte también los otros tres, que Essentials usa como segundos en el teléfono, el clima y algún minijuego. Las partidas guardadas en Android antes de la primera conversión (7 de diciembre de 2026) conservan un tiempo de juego inflado.
+
+La copia preparada guarda el perfil Android con el que se importó. Desde la 0.2, la app lo pone al día al abrir el juego si la versión instalada trae otro.
 
 ## Diferencias conocidas
 

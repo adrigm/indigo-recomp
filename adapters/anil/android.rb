@@ -35,10 +35,24 @@ IndigoAndroid.ensure_directory(IndigoAndroid::SAVE_DIRECTORY)
 System.singleton_class.prepend(IndigoAndroid::SaveLocation)
 Graphics.singleton_class.prepend(IndigoAndroid::ImmersiveGraphics)
 
-# The selected runtime reports microseconds. Essentials uses fractional
-# seconds and aliases this method before wrapping it for turbo mode.
-runtime_uptime = System.method(:uptime)
-System.define_singleton_method(:uptime) { runtime_uptime.call / 1_000_000.0 }
+# The selected runtime reports its clocks in whole microseconds. mkxp-z
+# 2.4.2, which Añil's Windows build uses and Essentials expects, reports
+# fractional seconds: the play time counts System.uptime, and the phone,
+# the weather and some minigames count Graphics.delta. Essentials aliases
+# System.uptime before wrapping it for turbo mode, so this runs first.
+module IndigoAndroid
+  def self.in_seconds(clock, name)
+    return unless clock.respond_to?(name)
+
+    microseconds = clock.method(name)
+    clock.define_singleton_method(name) { microseconds.call / 1_000_000.0 }
+  end
+end
+
+IndigoAndroid.in_seconds(System, :uptime)
+IndigoAndroid.in_seconds(System, :delta)
+IndigoAndroid.in_seconds(Graphics, :delta)
+IndigoAndroid.in_seconds(Input, :delta)
 
 $LOAD_PATH.unshift(File.expand_path('indigo-ruby', Dir.pwd))
 $DEBUG = false

@@ -67,6 +67,7 @@ public final class AnilPreparationTest {
             expectFailure(() -> preparation.prepare(AnilPreparation.directory(work), fromFolder, null),
                     "existing destination preserved");
 
+            refreshedProfile(fromFolder);
             legacyZip(work, game, preparation);
             symlinkedStorage(work, game, preparation);
             zipNameTable();
@@ -191,6 +192,21 @@ public final class AnilPreparationTest {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         for (byte[] part : parts) out.write(part, 0, part.length);
         return out.toByteArray();
+    }
+
+    /** An update brings a new profile to a copy prepared by an older version. */
+    private static void refreshedProfile(File prepared) throws Exception {
+        check(AnilPreparation.refreshProfile(prepared, profile()) == 0, "same profile leaves the copy alone");
+        AnilPreparation.Profile newer = profile();
+        newer.androidRb = "# android, seconds".getBytes(StandardCharsets.UTF_8);
+        check(AnilPreparation.refreshProfile(prepared, newer) == 1, "only the changed file is rewritten");
+        check(new String(Files.readAllBytes(new File(prepared, "indigo-android.rb").toPath()), StandardCharsets.UTF_8)
+                .equals("# android, seconds"), "new profile in place");
+        check(!new File(prepared, ".indigo-android.rb.new").exists(), "no temporary file left");
+        new File(prepared, "indigo-ruby/socket.rb").delete();
+        check(AnilPreparation.refreshProfile(prepared, newer) == 1, "missing file restored");
+        check(new File(prepared, "indigo-ruby/socket.rb").isFile(), "socket.rb back");
+        check(AnilPreparation.refreshProfile(prepared, profile()) == 1, "back to the older profile");
     }
 
     private static AnilPreparation.Profile profile() {

@@ -66,6 +66,21 @@ public final class AnilGame {
                 && new File(folder, AnilPreparation.MARKER).isFile();
     }
 
+    /**
+     * Rewrites the prepared copy's Android profile where this version of the
+     * app ships a different one. A failure leaves the old profile and the game
+     * still starts. Call off the main thread and only while the game is closed.
+     */
+    static void refreshProfile(Context context, File folder) {
+        try {
+            int changed = AnilPreparation.refreshProfile(folder, profile(context));
+            if (changed > 0)
+                android.util.Log.i("IndigoHome", "Updated " + changed + " profile files of the prepared copy");
+        } catch (IOException failure) {
+            android.util.Log.w("IndigoHome", "Could not update the prepared copy's profile", failure);
+        }
+    }
+
     static Intent launchIntent(Context context, File folder) {
         GameInfo info = GameInfo.detect(folder, GameInfo.Source.INTERNAL);
         Intent intent = new Intent(context, MainActivity.class);

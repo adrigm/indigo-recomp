@@ -16,7 +16,7 @@ Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el 
 
 ## Arranque e importación
 
-`HomeActivity` es el icono de la app. Si existe la copia preparada en `files/games/anil`, abre el juego en sus pantallas. Si no, el asistente pide el ZIP o la carpeta del juego con el selector de Android. `AnilPreparation` copia los recursos que el juego necesita y `AnilBundles` transforma los bundles de scripts: retira el actualizador y Discord y verifica el resultado con los digests fijados en `bundle-lock.json`. El original no se modifica. Las partidas viven aparte, en `files/saves/indigo-anil`, y sobreviven a una reimportación y a las actualizaciones.
+`HomeActivity` es el icono de la app. Si existe la copia preparada en `files/games/anil`, abre el juego en sus pantallas. Si no, el asistente pide el ZIP o la carpeta del juego con el selector de Android. `AnilPreparation` copia los recursos que el juego necesita y `AnilBundles` transforma los bundles de scripts: retira el actualizador y Discord y verifica el resultado con los digests fijados en `bundle-lock.json`. El original no se modifica. La copia lleva además el perfil Android de la app (`mkxp.json`, `indigo-android.rb`, que pasa los relojes del motor a segundos, y dos bibliotecas de Ruby); antes de cada arranque la app lo reescribe si la versión instalada trae otro. Las partidas viven aparte, en `files/saves/indigo-anil`, y sobreviven a una reimportación y a las actualizaciones.
 
 ## Pantallas y entrada
 

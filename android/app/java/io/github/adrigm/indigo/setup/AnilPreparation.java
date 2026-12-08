@@ -3,6 +3,7 @@ package io.github.adrigm.indigo.setup;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -410,6 +411,48 @@ public final class AnilPreparation {
             total += count;
         }
         return total;
+    }
+
+    /**
+     * Brings a prepared copy's Android profile up to the app's. The copy keeps
+     * the profile it was prepared with, and an update can change it (the clock
+     * conversion of indigo-android.rb, for one). Only files that differ are
+     * rewritten, each through a temporary file. Returns how many changed.
+     */
+    public static int refreshProfile(File prepared, Profile profile) throws IOException {
+        int changed = 0;
+        changed += refresh(prepared, "mkxp.json", profile.mkxpJson);
+        changed += refresh(prepared, "indigo-android.rb", profile.androidRb);
+        changed += refresh(prepared, "indigo-ruby/socket.rb", profile.socketRb);
+        changed += refresh(prepared, "indigo-ruby/ipaddr.rb", profile.ipaddrRb);
+        return changed;
+    }
+
+    private static int refresh(File root, String relative, byte[] content) throws IOException {
+        if (content == null) throw new IOException("Falta un archivo del perfil Android: " + relative);
+        File target = safeChild(root, relative);
+        if (target.isFile() && target.length() == content.length && Arrays.equals(readFile(target), content))
+            return 0;
+        File folder = target.getParentFile();
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+        File temporary = new File(folder, "." + target.getName() + ".new");
+        try (FileOutputStream out = new FileOutputStream(temporary)) {
+            out.write(content);
+            out.getFD().sync();
+        }
+        if (!temporary.renameTo(target)) {
+            temporary.delete();
+            throw new IOException("No se pudo actualizar " + relative);
+        }
+        return 1;
+    }
+
+    private static byte[] readFile(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(file.length(), 1 << 20));
+            copy(in, out);
+            return out.toByteArray();
+        }
     }
 
     private static void write(File root, String relative, byte[] content) throws IOException {

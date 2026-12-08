@@ -8,7 +8,7 @@ La app de distribución tiene el paquete `io.github.adrigm.indigo`. La versión 
 2. El canal estable se usa por defecto. Marca **Incluir versiones preliminares** si quieres recibir betas en esa consulta. La app consulta las releases públicas del repositorio y ofrece el mayor `versionCode` compatible.
 3. Al confirmar la descarga se verifica la APK, incluido su tamaño, SHA-256, ABI, SDK mínimo, paquete y `versionCode`. El certificado de firma efectiva de la APK debe coincidir con el de la app instalada.
 4. Si Android lo pide, permite instalar desde Indigo y vuelve a Ajustes. La instalación se confirma en el instalador del sistema. La app exige que el juego esté cerrado antes de entregarle la APK.
-5. La nueva versión conserva el juego importado, las partidas y los ajustes. La versión instalada aparece al pie de **Ajustes**.
+5. La nueva versión conserva el juego importado, las partidas y los ajustes. Al abrir el juego pone al día el perfil Android de la copia (los ajustes del motor que trae la app), sin volver a importarla. La versión instalada aparece al pie de **Ajustes**.
 
 Una consulta sin publicaciones compatibles o un fallo de red permiten seguir usando el juego. La app ofrece abrir la página oficial para la instalación manual. Los archivos temporales de descarga viven en caché privada. [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases).
 
