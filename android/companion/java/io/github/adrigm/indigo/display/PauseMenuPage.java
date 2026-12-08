@@ -77,6 +77,9 @@ final class PauseMenuPage extends LinearLayout {
 
         note = IndigoTheme.text(context, "", 12, IndigoTheme.MUTED, false);
         note.setGravity(Gravity.CENTER);
+        // One line, always reserved: the grid keeps its size when the note comes and goes.
+        note.setSingleLine(true);
+        note.setEllipsize(TextUtils.TruncateAt.END);
         LayoutParams noteParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         noteParams.topMargin = dp(6);
         addView(note, noteParams);
@@ -110,7 +113,7 @@ final class PauseMenuPage extends LinearLayout {
             note.setText(usable ? "" : "El menú se puede usar cuando vuelvas a moverte por el mapa.");
             if (art != null) art.load(MenuArt.MENU, next.night ? "moon" : "sun", daytime);
         }
-        note.setVisibility(note.length() == 0 ? GONE : VISIBLE);
+        note.setVisibility(note.length() == 0 ? INVISIBLE : VISIBLE);
         refresh();
     }
 
