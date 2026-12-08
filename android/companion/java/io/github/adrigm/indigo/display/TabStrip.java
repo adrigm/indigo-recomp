@@ -62,7 +62,7 @@ final class TabStrip extends PixelView {
         int width = pixelWidth();
         Pixels.Font font = PanelStyle.font(art);
         Pixels.Font small = PanelStyle.smallFont(art);
-        pixels.clear(PanelStyle.backgroundDark());
+        pixels.clear(PanelStyle.BACKGROUND_DARK);
         String focusLabel = panelFocus ? "Mando: panel" : "Mando: juego";
         focusWidth = Math.max(pixels.measure(small, "Mando: panel"), pixels.measure(small, "Mando: juego")) + 20;
         closeWidth = pixels.measure(small, closeLabel) + 20;
@@ -80,9 +80,10 @@ final class TabStrip extends PixelView {
                         PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
                 if (panelFocus) PanelStyle.cursor(pixels, left, 2, tabWidth, HEIGHT - 4);
             } else {
-                boolean dark = PanelStyle.chip(pixels, left, 5, tabWidth, HEIGHT - 10, false);
+                pixels.rect(left, 5, tabWidth, HEIGHT - 10, PanelStyle.BACKGROUND);
+                pixels.outline(left, 5, tabWidth, HEIGHT - 10, PanelStyle.HIGHLIGHT);
                 pixels.text(font, labels[index], left + 4, 5, tabWidth - 8, HEIGHT - 10, Pixels.CENTER,
-                        PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));
+                        PanelStyle.LIGHT_DISABLED, PanelStyle.LIGHT_DISABLED_SHADOW);
             }
         }
         button(pixels, small, focusLeft, focusWidth, focusLabel, panelFocus);
@@ -91,10 +92,10 @@ final class TabStrip extends PixelView {
 
     /** A small flat button; lit in the cursor colour while the panel has the controller. */
     private void button(Pixels pixels, Pixels.Font font, int left, int width, String label, boolean lit) {
-        boolean dark = PanelStyle.chip(pixels, left, 6, width, HEIGHT - 12, lit);
+        pixels.rect(left, 6, width, HEIGHT - 12, lit ? PanelStyle.CURSOR : PanelStyle.BACKGROUND);
+        pixels.outline(left, 6, width, HEIGHT - 12, lit ? PanelStyle.LIGHT_BASE : PanelStyle.HIGHLIGHT);
         pixels.text(font, label, left + 2, 6, width - 4, HEIGHT - 12, Pixels.CENTER,
-                lit ? PanelStyle.onCursor() : PanelStyle.base(dark, true),
-                lit ? PanelStyle.onCursorShadow() : PanelStyle.shadow(dark, true));
+                PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
     }
 
     @Override protected boolean tap(int x, int y) {

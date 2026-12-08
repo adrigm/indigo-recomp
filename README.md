@@ -13,7 +13,6 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 - **Mapa** de la región con tu posición. Con el Pokérider marca los destinos de vuelo y puedes volar desde abajo.
 - **Tarjeta** de entrenador (las dos caras), **Pokédex** sin desvelar especies no vistas y **reglas del desafío** Nuzlocke.
 - **Combate**: la pantalla de abajo muestra las órdenes con la disposición de la 4.ª generación.
-- **Cuatro temas** para el panel, en Ajustes: Añil (el del juego), Nítido (letra limpia), Moderno (claro y plano) y Retro (pastel y marcos gruesos).
 - Lo que el panel no dibuja (Opciones, Guardar, Salir, el PC…) abre la escena original arriba. Ninguna acción del panel escribe la partida por su cuenta: todas pasan por el juego.
 
 ## Instalar
@@ -22,7 +21,7 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14**. La preparación tarda unos minutos.
 3. Cuando diga «Juego preparado», juega. Desde entonces la app abre directamente el juego.
 
-Para cambiar las pantallas, los botones del mando, qué hace B en el mapa, los sonidos o el tema del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.
+Para cambiar las pantallas, los botones del mando, qué hace B en el mapa o los sonidos del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.
 
 ## Controles
 

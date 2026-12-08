@@ -103,14 +103,9 @@ final class CardPage extends PixelView {
 
     // ------------------------------------------------------------------ drawing
 
-    /** It copies one of the game's screens. */
-    @Override protected boolean keepsGameLook() {
-        return true;
-    }
-
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth(), height = pixelHeight();
-        pixels.clear(PanelStyle.background());
+        pixels.clear(PanelStyle.BACKGROUND);
         int x0 = Math.max(0, (width - SCREEN_WIDTH) / 2), y0 = TOP;
         cardBox = new int[]{x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT};
         Pixels.Font font = PanelStyle.font(art);
@@ -125,7 +120,7 @@ final class CardPage extends PixelView {
                     pixels.imageScaled(tile, 0, 0, Math.min(tile.getWidth(), (SCREEN_WIDTH - x + 1) / 2),
                             Math.min(tile.getHeight(), (SCREEN_HEIGHT - y + 1) / 2), x0 + x, y0 + y, 2);
         } else {
-            pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.surface());
+            pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.SURFACE);
         }
         if (s == null) {
             pixels.text(font, connected ? "Cargando…" : "En pausa", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER,

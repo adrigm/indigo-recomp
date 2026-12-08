@@ -81,8 +81,6 @@ final class BagPage extends PixelView {
     private static final int MALE = Color.rgb(116, 162, 237), FEMALE = Color.rgb(237, 116, 140);
     private static final int GENDER_OUTLINE = Color.rgb(0, 0, 0);
     private static final int STATUS_WIDTH = 44, STATUS_HEIGHT = 16;
-    // The list's window in the themes that draw their own Bag, its slider rail beside it.
-    private static final int OWN_LIST_X = 220, OWN_LIST_Y = 52, OWN_LIST_WIDTH = 276, OWN_LIST_HEIGHT = 238;
 
     private static final int KEEP = 0, FIRST = 1, LAST = 2;
     /** The Bag's last row, after the last item of a pocket. */
@@ -114,8 +112,6 @@ final class BagPage extends PixelView {
     private boolean commands;
     private int command;
     private String commandItem;
-    /** Whether the list's and the foot's windows are dark, in the themes that draw their own Bag. */
-    private boolean listDark, footDark;
 
     BagPage(Context context, Listener listener) {
         super(context);
@@ -445,12 +441,6 @@ final class BagPage extends PixelView {
      * them sideways. Then the slots' shadows and the list and foot frames.
      */
     private void background(Pixels pixels, int x0, int y0, int width, int height, int[] colors) {
-        if (PanelStyle.ownScreens()) {
-            // The theme's page, with a band in the pocket's colour behind the pocket's name.
-            PanelStyle.paintBackground(pixels, width, height);
-            pixels.roundRect(x0 + 2, y0 + 2, SCREEN_WIDTH - 4, 46, 12, (colors[2] & 0xffffff) | 0x59000000);
-            return;
-        }
         pixels.clear(colors[0]);
         Bitmap gradient = image(BAG, "grad");
         if (gradient != null) {
@@ -471,12 +461,6 @@ final class BagPage extends PixelView {
 
     /** ui1 (the slots' shadows) and ui2 (list box, slider rail and the foot bar), the bar carried to the page's edges. */
     private void frames(Pixels pixels, int x0, int y0, int width, int height) {
-        if (PanelStyle.ownScreens()) {
-            listDark = PanelStyle.window(pixels, art, x0 + OWN_LIST_X, y0 + OWN_LIST_Y, OWN_LIST_WIDTH, OWN_LIST_HEIGHT);
-            footDark = PanelStyle.window(pixels, art, x0 + 2, y0 + FOOT_TOP + 2, SCREEN_WIDTH - 4,
-                    SCREEN_HEIGHT - FOOT_TOP - 2);
-            return;
-        }
         pixels.image(image(BAG, "ui1"), x0, y0);
         Bitmap frames = image(BAG, "ui2");
         if (frames == null) return;
@@ -490,14 +474,8 @@ final class BagPage extends PixelView {
 
     /** The pocket's name and the eight pocket icons, zigzagging as in the game. */
     private void pockets(Pixels pixels, Pixels.Font font, int x0, int y0) {
-        if (PanelStyle.ownScreens()) {
-            boolean dark = PanelStyle.chip(pixels, x0 + 226, y0 + 8, 142, 36, false);
-            pixels.text(font, pocketName(pocket), x0 + 230, y0 + 8, 134, 36, Pixels.CENTER, PanelStyle.base(dark, true),
-                    PanelStyle.shadow(dark, true));
-        } else {
-            pixels.outlinedAt(font, pocketName(pocket), x0 + POCKET_NAME_X, y0 + POCKET_NAME_Y, Pixels.CENTER,
-                    POCKET_NAME, POCKET_NAME_OUTLINE);
-        }
+        pixels.outlinedAt(font, pocketName(pocket), x0 + POCKET_NAME_X, y0 + POCKET_NAME_Y, Pixels.CENTER,
+                POCKET_NAME, POCKET_NAME_OUTLINE);
         Bitmap icons = image(BAG, "icon_pocket");
         int total = Math.min(POCKET_ICON_X.length, pockets.isEmpty() ? 8 : pockets.size());
         for (int i = 0; i < total; i++) {
@@ -513,10 +491,7 @@ final class BagPage extends PixelView {
 
     private void list(Pixels pixels, Pixels.Font font, int x0, int y0) {
         pixels.canvas().save();
-        boolean own = PanelStyle.ownScreens();
-        if (own) pixels.canvas().clipRect(x0 + OWN_LIST_X + 4, y0 + OWN_LIST_Y + 4, x0 + OWN_LIST_X + OWN_LIST_WIDTH - 4,
-                y0 + OWN_LIST_Y + OWN_LIST_HEIGHT - 4);
-        else pixels.canvas().clipRect(x0 + CURSOR_X, y0 + LIST_TOP, x0 + CURSOR_X + CURSOR_WIDTH, y0 + LIST_BOTTOM);
+        pixels.canvas().clipRect(x0 + CURSOR_X, y0 + LIST_TOP, x0 + CURSOR_X + CURSOR_WIDTH, y0 + LIST_BOTTOM);
         Bitmap cursor = image(BAG, "cursor");
         Bitmap register = image(BAG, "icon_register");
         for (int row = 0; row <= ROWS && top + row < rows(); row++) {
@@ -524,16 +499,11 @@ final class BagPage extends PixelView {
             int rowY = y0 + ROW_TOP + row * ROW;
             boolean chosen = index == selected;
             rowBoxes.add(new int[]{x0 + LIST_LEFT, rowY + 20, LIST_RIGHT - LIST_LEFT, ROW, index});
-            int base = chosen ? CHOSEN_BASE : ROW_BASE, shadow = chosen ? CHOSEN_SHADOW : ROW_SHADOW;
-            if (own) {
-                if (chosen) PanelStyle.selection(pixels, x0 + LIST_LEFT - 2, rowY + 21, QUANTITY_RIGHT + 6 - LIST_LEFT, 30);
-                boolean dark = chosen ? PanelStyle.selectionDark() : listDark;
-                base = PanelStyle.base(dark, true);
-                shadow = PanelStyle.shadow(dark, true);
-            } else if (chosen) {
+            if (chosen) {
                 if (cursor != null) pixels.image(cursor, x0 + CURSOR_X, rowY);
                 else pixels.rect(x0 + LIST_LEFT + 4, rowY + 20, LIST_RIGHT - LIST_LEFT - 8, 32, ROW_BASE);
             }
+            int base = chosen ? CHOSEN_BASE : ROW_BASE, shadow = chosen ? CHOSEN_SHADOW : ROW_SHADOW;
             if (index >= items.size()) {
                 pixels.textAt(font, CLOSE, x0 + NAME_X, rowY + NAME_DY, Pixels.LEFT, base, shadow);
                 continue;
@@ -578,11 +548,7 @@ final class BagPage extends PixelView {
         box = Math.max(box, SLIDER_MIN);
         int y = y0 + SLIDER_TOP + (SLIDER_HEIGHT - box) * Math.min(first, total - ROWS) / (total - ROWS);
         Bitmap slider = image(BAG, "icon_slider");
-        if (PanelStyle.ownScreens()) {
-            int x = x0 + OWN_LIST_X + OWN_LIST_WIDTH + 4;
-            pixels.roundRect(x, y0 + SLIDER_TOP, 8, SLIDER_HEIGHT, 4, (PanelStyle.surfaceBorder() & 0xffffff) | 0x80000000);
-            pixels.roundRect(x, y, 8, box, 4, PanelStyle.cursorColor());
-        } else if (slider != null && slider.getWidth() >= 72 && slider.getHeight() >= 38) {
+        if (slider != null && slider.getWidth() >= 72 && slider.getHeight() >= 38) {
             int x = x0 + SLIDER_X;
             pixels.image(slider, 36, 0, 36, 4, x, y);
             for (int i = 0; i * 16 < box - 4 - 18; i++)
@@ -605,12 +571,9 @@ final class BagPage extends PixelView {
         String text = item == null ? "Cerrar Mochila."
                 : commands ? "¿Qué quieres hacer con " + item.name + "?" : item.description;
         List<String> lines = pixels.wrap(font, text, TEXT_WIDTH, TEXT_LINES);
-        boolean own = PanelStyle.ownScreens();
-        int base = own ? PanelStyle.base(footDark, true) : TEXT, shadow = own ? PanelStyle.shadow(footDark, true) : TEXT_SHADOW;
-        int textY = own ? TEXT_Y + 4 : TEXT_Y;
         for (int i = 0; i < lines.size(); i++)
-            pixels.text(font, lines.get(i), x0 + TEXT_X, y0 + textY + i * ROW, TEXT_WIDTH, ROW, Pixels.LEFT,
-                    base, shadow);
+            pixels.text(font, lines.get(i), x0 + TEXT_X, y0 + TEXT_Y + i * ROW, TEXT_WIDTH, ROW, Pixels.LEFT,
+                    TEXT, TEXT_SHADOW);
     }
 
     /** "Usar / Cancelar", in the player's menu frame at the bottom right, as the game's Bag asks. */
@@ -636,25 +599,19 @@ final class BagPage extends PixelView {
 
     /** One party member's panel, as the Bag's party lane draws it. */
     private void slot(Pixels pixels, Pixels.Font small, int index, int x, int y) {
-        boolean own = PanelStyle.ownScreens();
         if (index >= party.size()) {
-            if (own) PanelStyle.emptyCard(pixels, x + 2, y + 2, SLOT_WIDTH - 6, SLOT_HEIGHT - 8);
-            else pixels.image(image(BAG, "ptpanel_blank"), x, y);
+            pixels.image(image(BAG, "ptpanel_blank"), x, y);
             return;
         }
         TeamSnapshot.Member member = party.get(index);
         boolean fainted = !member.egg && member.hp <= 0;
-        if (own) {
-            ownSlot(pixels, small, member, fainted, x, y);
-            return;
-        }
         String shape = index == 0 ? "ptpanel_round_" : "ptpanel_rect_";
         Bitmap panel = image(BAG, shape + (fainted ? "faint" : "desel"));
         if (panel == null) panel = image(BAG, shape + "desel");
         if (panel != null) pixels.image(panel, x, y);
         else {
-            pixels.rect(x + 2, y + 2, SLOT_WIDTH - 4, SLOT_HEIGHT - 4, PanelStyle.surface());
-            pixels.outline(x + 2, y + 2, SLOT_WIDTH - 4, SLOT_HEIGHT - 4, PanelStyle.surfaceBorder());
+            pixels.rect(x + 2, y + 2, SLOT_WIDTH - 4, SLOT_HEIGHT - 4, PanelStyle.SURFACE);
+            pixels.outline(x + 2, y + 2, SLOT_WIDTH - 4, SLOT_HEIGHT - 4, PanelStyle.SURFACE_BORDER);
         }
         String[] where = GameFiles.picture(member.iconPath);
         Bitmap sheet = where == null ? null : image(where[0], where[1]);
@@ -686,31 +643,6 @@ final class BagPage extends PixelView {
         if (statuses != null && statuses.getHeight() >= (member.statusIcon + 1) * STATUS_HEIGHT)
             pixels.image(statuses, 0, member.statusIcon * STATUS_HEIGHT, Math.min(STATUS_WIDTH, statuses.getWidth()),
                     STATUS_HEIGHT, x + 48, y + 26);
-        if (member.shiny) pixels.image(image(BAG, "shiny"), x + 84, y + 44);
-    }
-
-    /** A party member's card in the theme's own look, its parts where the game's panel has them. */
-    private void ownSlot(Pixels pixels, Pixels.Font small, TeamSnapshot.Member member, boolean fainted, int x, int y) {
-        boolean dark = PanelStyle.card(pixels, x + 2, y + 2, SLOT_WIDTH - 6, SLOT_HEIGHT - 8, false,
-                fainted ? PanelStyle.FAINTED : -1);
-        int base = PanelStyle.base(dark, true), shadow = PanelStyle.shadow(dark, true);
-        String[] where = GameFiles.picture(member.iconPath);
-        Bitmap sheet = where == null ? null : image(where[0], where[1]);
-        if (sheet != null) {
-            int size = sheet.getHeight();
-            pixels.image(sheet, 0, 0, Math.min(size, sheet.getWidth()), size, x + 32 - size / 2, y + 36 - size / 2);
-        }
-        if (member.itemId != null) pixels.image(image(TeamPage.PARTY, "icon_item"), x + 76, y + 40);
-        if (member.egg) return;
-        pixels.textAt(small, "Nv." + member.level, x + 50, y + 8, Pixels.LEFT, base, shadow);
-        if (member.gender == 0) pixels.textAt(small, "♂", x + 92, y + 30, Pixels.LEFT, MALE, 0);
-        else if (member.gender == 1) pixels.textAt(small, "♀", x + 92, y + 30, Pixels.LEFT, FEMALE, 0);
-        PanelStyle.hpBar(pixels, x + 10, y + 64, HP_WIDTH - 6, 6, member.hp, member.maxHp);
-        pixels.textAt(small, member.hp + "/" + member.maxHp, x + 54, y + 74, Pixels.CENTER, base, shadow);
-        Bitmap statuses = member.statusIcon >= 0 ? image(GameFiles.UI, "statuses") : null;
-        if (statuses != null && statuses.getHeight() >= (member.statusIcon + 1) * STATUS_HEIGHT)
-            pixels.image(statuses, 0, member.statusIcon * STATUS_HEIGHT, Math.min(STATUS_WIDTH, statuses.getWidth()),
-                    STATUS_HEIGHT, x + 56, y + 34);
         if (member.shiny) pixels.image(image(BAG, "shiny"), x + 84, y + 44);
     }
 

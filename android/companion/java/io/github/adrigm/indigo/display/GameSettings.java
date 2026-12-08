@@ -17,8 +17,6 @@ public final class GameSettings {
     public static final String B_OPENS_PANEL = "indigo_b_opens_panel";
     /** The companion plays the game's cursor, choose and back sounds. */
     public static final String PANEL_SOUNDS = "indigo_panel_sounds";
-    /** The bottom panel's look: one of {@link #panelThemeIds}. */
-    public static final String PANEL_THEME = "indigo_panel_theme";
 
     private GameSettings() {}
 
@@ -37,22 +35,5 @@ public final class GameSettings {
 
     public static boolean panelSounds(Context context) {
         return read(context).getBoolean(PANEL_SOUNDS, true);
-    }
-
-    /** The chosen panel theme's id; Añil's when none was chosen or it is unknown. */
-    public static String panelTheme(Context context) {
-        return PanelTheme.byId(read(context).getString(PANEL_THEME, PanelTheme.ANIL)).id;
-    }
-
-    public static String[] panelThemeIds() {
-        return PanelTheme.ids();
-    }
-
-    public static String panelThemeName(String id) {
-        return PanelTheme.byId(id).name;
-    }
-
-    public static String panelThemeDescription(String id) {
-        return PanelTheme.byId(id).description;
     }
 }

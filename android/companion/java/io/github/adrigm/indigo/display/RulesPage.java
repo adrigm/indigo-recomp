@@ -127,7 +127,7 @@ final class RulesPage extends PixelView {
 
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth(), height = pixelHeight();
-        PanelStyle.paintBackground(pixels, width, height);
+        pixels.clear(PanelStyle.BACKGROUND);
         Pixels.Font font = PanelStyle.font(art), small = PanelStyle.smallFont(art);
         int windowHeight = height - 2 - STRIP - ScreenStrip.GAP;
         boolean dark = PanelStyle.window(pixels, art, MARGIN, 2, width - 2 * MARGIN, windowHeight);

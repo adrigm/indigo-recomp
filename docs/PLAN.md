@@ -111,4 +111,4 @@ Tras la beta, el objetivo pasó a ser un companion con estilo Pokémon e integra
 
 - **F0** base técnica: parches del runtime como archivos propios. **F1** una sola app que arranca directo al juego e importa la copia sin PC. **F2** B en el mapa abre el menú de pausa abajo. **F3** el panel con el aspecto del juego. **F4** companion completo: resumen, Pokédex, tarjeta, reglas Nuzlocke y vuelo.
 - **F5** release 0.2.0-beta.1: guías nuevas, banco de capturas, prueba larga con fps, temperatura y memoria, y release firmada. El [registro de la 0.2](RELEASE-0.2.md) recoge las pruebas.
-- **F6** temas del panel: Añil, Nítido (fuente limpia), Moderno (claro y plano) y Retro (pastel, marcos gruesos, al estilo de la 4.ª generación). Se eligen en Ajustes › Tema del panel; la [arquitectura](ARCHITECTURE.md) explica cómo se dibujan.
+- **F6** temas del panel (4.ª generación, moderno, fuente limpia y el de Añil). Empieza cuando todo lo anterior esté terminado y probado.

@@ -3,6 +3,7 @@ package io.github.adrigm.indigo.display;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.SystemClock;
 import android.view.KeyEvent;
@@ -46,8 +47,6 @@ final class TeamPage extends PixelView {
     private static final int FEMALE = Color.rgb(232, 32, 16), FEMALE_SHADOW = Color.rgb(248, 168, 184);
     private static final int HP_BAR_WIDTH = 96, STATUS_WIDTH = 44, STATUS_HEIGHT = 16;
     private static final int TYPE_WIDTH = 64, TYPE_HEIGHT = 28;
-    /** A card of the themes that draw their own party: inset in the game's panel box. */
-    private static final int CARD_INSET = 4, CARD_TOP = 4, CARD_HEIGHT = 88;
     /** The party screen's blue, behind everything when its background is missing. */
     private static final int PARTY_BLUE = Color.rgb(0x2d, 0x50, 0x8b);
     /** PokemonIconSprite: one cycle of a full-health icon, in milliseconds. */
@@ -427,27 +426,19 @@ final class TeamPage extends PixelView {
 
     // ------------------------------------------------------------------ drawing
 
-    @Override void themeChanged() {
-        layersDirty = true;
-        super.themeChanged();
-    }
-
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth();
         int height = pixelHeight();
-        Bitmap below = layer(under), above = layer(over);
-        if (layersDirty || below != under || above != over) {
-            under = below;
-            over = above;
+        if (layersDirty || under == null || under.getWidth() != width || under.getHeight() != height) {
             layers(width, height);
             layersDirty = false;
         }
-        pixels.layer(under, width, height);
+        pixels.image(under, 0, 0);
         if (message == null)
             for (int index = 0; index < members.size() && index < 6; index++)
                 if (icons[index] != null && index != dragIndex)
                     icon(pixels, members.get(index), index == selected, icons[index][0], icons[index][1]);
-        pixels.layer(over, width, height);
+        pixels.image(over, 0, 0);
         // The Pokémon being dragged follows the finger, over everything.
         if (message == null && dragIndex >= 0 && dragIndex < members.size())
             icon(pixels, members.get(dragIndex), true, dragX, dragY);
@@ -455,14 +446,17 @@ final class TeamPage extends PixelView {
     }
 
     private void layers(int width, int height) {
-        under.eraseColor(0);
+        if (under == null || under.getWidth() != width || under.getHeight() != height) {
+            if (under != null) under.recycle();
+            if (over != null) over.recycle();
+            under = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            over = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        }
         over.eraseColor(0);
-        Pixels below = pixelsOn(under);
-        Pixels above = pixelsOn(over);
+        Pixels below = new Pixels(new Canvas(under));
+        Pixels above = new Pixels(new Canvas(over));
         int gridX = Math.max(0, (width - GRID_WIDTH) / 2);
-        boolean own = PanelStyle.ownScreens();
-        if (own) PanelStyle.paintBackground(below, width, height);
-        else below.backdrop(image(PARTY, "bg"), gridX, TOP, width, height, PARTY_BLUE);
+        below.backdrop(image(PARTY, "bg"), gridX, TOP, width, height, PARTY_BLUE);
         for (int i = 0; i < boxes.length; i++) {
             boxes[i] = null;
             icons[i] = null;
@@ -485,8 +479,6 @@ final class TeamPage extends PixelView {
                 boxes[index] = new int[]{x, y, PANEL_WIDTH, PANEL_HEIGHT};
                 icons[index] = new int[]{x + 60, y + 40};
                 panel(below, above, font, small, members.get(index), index, x, y);
-            } else if (own) {
-                PanelStyle.emptyCard(below, x + CARD_INSET, y + CARD_TOP, PANEL_WIDTH - 2 * CARD_INSET, CARD_HEIGHT);
             } else {
                 Bitmap blank = image(PARTY, "panel_blank");
                 if (blank != null) below.image(blank, x, y);
@@ -529,11 +521,6 @@ final class TeamPage extends PixelView {
         boolean picked = member.id.equals(swapId) || index == dragIndex;
         boolean switching = swapId != null || dragging;
         boolean fainted = fainted(member);
-        if (PanelStyle.ownScreens()) {
-            ownPanel(pixels, above, font, small, member, x, y, chosen,
-                    picked ? PanelStyle.PICKED : fainted ? PanelStyle.FAINTED : -1);
-            return;
-        }
         String shape = index == 0 ? "panel_round" : "panel_rect";
         String state;
         if (chosen) state = picked ? "_swap_sel2" : switching ? "_swap_sel" : fainted ? "_faint_sel" : "_sel";
@@ -542,9 +529,8 @@ final class TeamPage extends PixelView {
         if (background == null) background = image(PARTY, shape);
         if (background != null) pixels.image(background, x, y);
         else {
-            pixels.rect(x + 2, y + 2, PANEL_WIDTH - 4, PANEL_HEIGHT - 4, PanelStyle.surface());
-            pixels.outline(x + 2, y + 2, PANEL_WIDTH - 4, PANEL_HEIGHT - 4,
-                    chosen ? PanelStyle.cursorColor() : PanelStyle.surfaceBorder());
+            pixels.rect(x + 2, y + 2, PANEL_WIDTH - 4, PANEL_HEIGHT - 4, PanelStyle.SURFACE);
+            pixels.outline(x + 2, y + 2, PANEL_WIDTH - 4, PANEL_HEIGHT - 4, chosen ? PanelStyle.CURSOR : PanelStyle.SURFACE_BORDER);
         }
         if (!member.egg) {
             String hp = picked || chosen && switching ? "_swap" : fainted ? "_faint" : "";
@@ -589,42 +575,6 @@ final class TeamPage extends PixelView {
     }
 
     /**
-     * A member's card in the theme's own look, for the themes that draw their
-     * own screens: the parts where the game's party panel has them, so the
-     * icon, the drag and the taps stay where they are.
-     */
-    private void ownPanel(Pixels below, Pixels above, Pixels.Font font, Pixels.Font small, TeamSnapshot.Member member,
-            int x, int y, boolean chosen, int tone) {
-        boolean dark = PanelStyle.card(below, x + CARD_INSET, y + CARD_TOP, PANEL_WIDTH - 2 * CARD_INSET, CARD_HEIGHT,
-                chosen, tone);
-        int base = PanelStyle.base(dark, true), shadow = PanelStyle.shadow(dark, true);
-        if (!member.egg) {
-            above.text(small, "PS", x + 98, y + 48, 26, 16, Pixels.LEFT, base, shadow);
-            PanelStyle.hpBar(below, x + 128, y + 52, HP_BAR_WIDTH, 8, member.hp, member.maxHp);
-        }
-        Pixels pixels = above;
-        if (member.itemId != null) pixels.image(image(PARTY, "icon_item"), x + 62, y + 48);
-        pixels.textAt(font, name(member), x + 96, y + 22, Pixels.LEFT, base, shadow);
-        if (member.egg) return;
-        pixels.textAt(small, "Nv. " + member.level, x + 18, y + 68, Pixels.LEFT, base, shadow);
-        boolean flat = shadow == 0;
-        if (member.gender == 0)
-            pixels.textAt(font, "♂", x + 224, y + 22, Pixels.LEFT, MALE, flat ? 0 : MALE_SHADOW);
-        else if (member.gender == 1)
-            pixels.textAt(font, "♀", x + 224, y + 22, Pixels.LEFT, FEMALE, flat ? 0 : FEMALE_SHADOW);
-        pixels.textAt(small, member.hp + " / " + member.maxHp, x + 232, y + 66, Pixels.RIGHT, base, shadow);
-        Bitmap statuses = member.statusIcon >= 0 ? image(GameFiles.UI, "statuses") : null;
-        if (statuses != null && statuses.getHeight() >= (member.statusIcon + 1) * STATUS_HEIGHT)
-            pixels.image(statuses, 0, member.statusIcon * STATUS_HEIGHT, Math.min(STATUS_WIDTH, statuses.getWidth()),
-                    STATUS_HEIGHT, x + 96, y + 68);
-        if (member.shiny) {
-            Bitmap shiny = image(GameFiles.UI, "shiny");
-            if (shiny != null) pixels.image(shiny, 0, 0, Math.min(16, shiny.getWidth()), Math.min(16, shiny.getHeight()),
-                    x + 80, y + 48);
-        }
-    }
-
-    /**
      * The Pokémon's icon centred on (x, y), moving as in the party screen: two
      * frames every quarter second, slower with less HP, still when fainted,
      * and hopping while chosen.
@@ -661,7 +611,7 @@ final class TeamPage extends PixelView {
         int body = height - 16 - hintHeight;
         if (!hint.isEmpty())
             pixels.text(small, hint, left, y + height - 8 - hintHeight, inner, hintHeight, Pixels.CENTER,
-                    swapId != null ? PanelStyle.cursorColor() : muted, mutedShadow);
+                    swapId != null ? PanelStyle.CURSOR : muted, mutedShadow);
 
         // Left: name, level and species, types, held item.
         int column = Math.min(224, inner / 2 - 8);

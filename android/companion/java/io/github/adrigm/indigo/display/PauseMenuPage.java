@@ -189,7 +189,7 @@ final class PauseMenuPage extends PixelView {
         int height = pixelHeight();
         Pixels.Font font = PanelStyle.font(art);
         Pixels.Font small = PanelStyle.smallFont(art);
-        PanelStyle.paintBackground(pixels, width, height);
+        pixels.clear(PanelStyle.BACKGROUND);
         boxes.clear();
 
         // Status line: day or night, level cap and lives.
@@ -241,7 +241,7 @@ final class PauseMenuPage extends PixelView {
         }
         if (!foot.isEmpty())
             pixels.text(small, foot, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
-                    PanelStyle.onBackground(true), PanelStyle.onBackgroundShadow(true));
+                    PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
     }
 
     private void entry(Pixels pixels, Pixels.Font font, PauseMenuState.Choice choice, int index,
@@ -249,10 +249,7 @@ final class PauseMenuPage extends PixelView {
         boolean selected = index == cursor;
         boxes.add(new int[]{x, y, width, height});
         boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
-        if (selected && focused) {
-            PanelStyle.selection(pixels, x + 4, y + 4, width - 8, height - 8);
-            dark = PanelStyle.selectionDark();
-        }
+        if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
         Bitmap icon = icon(choice, selected);
         // Every entry keeps the same icon column, so the labels line up.
         int column = height - 8;
@@ -265,7 +262,8 @@ final class PauseMenuPage extends PixelView {
             pixels.alpha(255);
         }
         pixels.text(font, choice.label, textLeft, y, x + width - 8 - textLeft, height, Pixels.LEFT,
-                PanelStyle.base(dark, available(choice.id)), PanelStyle.shadow(dark, available(choice.id)));
+                PanelStyle.base(dark || selected && focused, available(choice.id)),
+                PanelStyle.shadow(dark || selected && focused, available(choice.id)));
         if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
     }
 
@@ -274,10 +272,7 @@ final class PauseMenuPage extends PixelView {
         boolean selected = index == cursor;
         boxes.add(new int[]{x, y, width, height});
         boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
-        if (selected && focused) {
-            PanelStyle.selection(pixels, x + 4, y + 4, width - 8, height - 8);
-            dark = PanelStyle.selectionDark();
-        }
+        if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
         Bitmap icon = icon(choice, selected);
         int labelTop = y + 4;
         if (icon != null) {
@@ -289,7 +284,8 @@ final class PauseMenuPage extends PixelView {
         }
         String label = "repel".equals(choice.id) ? choice.label + (choice.on ? " ON" : " OFF") : choice.label;
         pixels.text(font, label, x + 4, labelTop, width - 8, y + height - 4 - labelTop, Pixels.CENTER,
-                PanelStyle.base(dark, usable), PanelStyle.shadow(dark, usable));
+                PanelStyle.base(dark || selected && focused, usable),
+                PanelStyle.shadow(dark || selected && focused, usable));
         if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
     }
 

@@ -299,7 +299,7 @@ final class MapPage extends PixelView {
         int height = pixelHeight();
         int left = Math.max(0, (width - SCREEN_WIDTH) / 2);
         Bitmap background = image(TOWN_MAP, "bg");
-        pixels.backdrop(background, left, TOP, width, height, PanelStyle.backgroundDark());
+        pixels.backdrop(background, left, TOP, width, height, PanelStyle.BACKGROUND_DARK);
         screen = new int[]{left, TOP, Math.min(SCREEN_WIDTH, width), SCREEN_HEIGHT};
         Pixels.Font font = PanelStyle.font(art);
         Pixels.Font small = PanelStyle.smallFont(art);

@@ -35,8 +35,6 @@ El panel no escribe la partida ni accede a objetos Ruby. Una orden con una revis
 
 Cada página dibuja en píxeles del juego y se amplía por un factor entero sin suavizado: en la pantalla de abajo de la Thor (1240×1080) es ×2. Las fuentes, marcos de ventana, iconos, sprites y sonidos se leen en ejecución de la copia importada (`GameFiles`, `GameArt`). Si falta un recurso, el panel usa una paleta índigo propia. Nada del juego va en el repositorio ni en la APK.
 
-El panel tiene cuatro temas (`PanelTheme`), que se eligen en Ajustes › Tema del panel y se aplican al volver al juego. **Añil** usa las fuentes y los marcos de la copia. **Nítido** cambia la letra por una fuente limpia del sistema, con las mayúsculas a la altura de las del juego y sobre las mismas líneas base, y dibuja la página a la resolución de la pantalla (`PixelView` con un lienzo escalado) para que la letra salga nítida sin mover la maquetación. **Moderno** es claro y plano, con tarjetas redondeadas y la letra limpia. **Retro** usa colores pastel, marcos gruesos redondeados y la letra de píxeles del juego. Moderno y Retro dibujan también el equipo y la Bolsa con sus propias tarjetas y barras de PS (`PanelStyle.ownScreens`). El resumen, la Pokédex y la tarjeta copian pantallas del juego y conservan siempre el aspecto de Añil. Ningún tema copia imágenes de otros juegos: todo se dibuja en el panel.
-
 ## Actualizaciones
 
 La app tiene identidad, firma y canal de releases propios, definidos en [project.json](../project.json). Una actualización sustituye la app, el runtime y los adaptadores, y conserva el juego importado y las partidas. Los pasos están en [actualizaciones propias](UPDATES.md).

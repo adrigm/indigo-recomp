@@ -277,14 +277,9 @@ final class DexPage extends PixelView {
 
     // ------------------------------------------------------------------ drawing
 
-    /** It copies one of the game's screens. */
-    @Override protected boolean keepsGameLook() {
-        return true;
-    }
-
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth(), height = pixelHeight();
-        pixels.clear(PanelStyle.background());
+        pixels.clear(PanelStyle.BACKGROUND);
         rowBoxes.clear();
         int x0 = Math.max(0, (width - SCREEN_WIDTH) / 2), y0 = TOP;
         Pixels.Font font = PanelStyle.font(art);
@@ -292,7 +287,7 @@ final class DexPage extends PixelView {
         String background = mode == CHOOSE ? "bg_menu" : mode == LIST ? "bg_list" : "bg_info";
         Bitmap bg = image(DEX, background);
         if (bg != null) pixels.image(bg, x0, y0);
-        else pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.surface());
+        else pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.SURFACE);
         String[] labels;
         boolean[] enabled;
         if (!connected || mode == CHOOSE && waiting) {

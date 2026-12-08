@@ -3,27 +3,17 @@ package io.github.adrigm.indigo.display;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.Typeface;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Draws on a companion page in the game's own pixels: pictures at their
  * size, text in the game's fonts with its drop shadow, and window frames cut
  * from its windowskins. The page is then scaled up whole, without smoothing.
- *
- * <p>A smooth page ({@link #Pixels(Canvas, boolean)}) is laid out in the same
- * game pixels but drawn at the screen's resolution: pictures stay sharp and
- * unsmoothed, while text in a clean font ({@link Font#clean}) and the shapes
- * are drawn with smooth edges.
  */
 final class Pixels {
     static final int LEFT = 0, CENTER = 1, RIGHT = 2;
@@ -36,38 +26,11 @@ final class Pixels {
         final Typeface typeface;
         final int size;
         final int yOffset;
-        /** The game font whose place this clean font takes, or null for a game font. */
-        final Font reference;
 
         Font(Typeface typeface, int size, int yOffset) {
-            this(typeface, size, yOffset, null);
-        }
-
-        private Font(Typeface typeface, int size, int yOffset, Font reference) {
             this.typeface = typeface != null ? typeface : Typeface.MONOSPACE;
             this.size = size;
             this.yOffset = yOffset;
-            this.reference = reference;
-        }
-
-        /**
-         * A clean font in place of a game font: its capitals as tall as the
-         * game font's and its lines on the same baselines, so the layouts
-         * made for the game font still fit.
-         */
-        static Font clean(Typeface typeface, Font game) {
-            return new Font(typeface, game.size, game.yOffset, game);
-        }
-
-        boolean smooth() {
-            return reference != null;
-        }
-
-        /** The same font {@code factor} times as large. */
-        Font times(int factor) {
-            Font game = reference != null ? reference : this;
-            Font larger = new Font(game.typeface, game.size * factor, game.yOffset * factor);
-            return reference != null ? clean(typeface, larger) : larger;
         }
 
         /** mkxp-z opens a font at 90% of the size the scripts ask for, cut to whole pixels. */
@@ -76,42 +39,23 @@ final class Pixels {
         }
     }
 
-    /** Sizes of clean fonts, by the game font they stand for. */
-    private static final Map<String, Float> CLEAN_SIZES = new HashMap<>();
-    /** Capital height of a clean font at a size of 100. */
-    private static final Map<Typeface, Float> CLEAN_CAPITALS = new HashMap<>();
-
     private final Canvas canvas;
-    private final boolean smooth;
     private final Paint image = new Paint();
     private final Paint text = new Paint();
     private final Paint fill = new Paint();
-    /** The game font a clean font stands for, measured for baselines. */
-    private final Paint reference = new Paint();
-    private Font current;
     private final Rect source = new Rect();
     private final Rect target = new Rect();
     private final Rect bounds = new Rect();
     private final RectF round = new RectF();
 
     Pixels(Canvas canvas) {
-        this(canvas, false);
-    }
-
-    /** {@code smooth}: the canvas is at the screen's resolution and already scaled to game pixels. */
-    Pixels(Canvas canvas, boolean smooth) {
         this.canvas = canvas;
-        this.smooth = smooth;
         image.setFilterBitmap(false);
         image.setAntiAlias(false);
         // The game's fonts are pixel fonts: at their own size they need no smoothing.
         text.setAntiAlias(false);
         text.setSubpixelText(false);
-        fill.setAntiAlias(smooth);
-    }
-
-    boolean smooth() {
-        return smooth;
+        fill.setAntiAlias(false);
     }
 
     Canvas canvas() {
@@ -127,7 +71,7 @@ final class Pixels {
         canvas.drawRect(x, y, x + width, y + height, fill);
     }
 
-    /** A filled box with rounded corners, stepped as pixel art draws them (smooth on a smooth page). */
+    /** A filled box with rounded corners, stepped as pixel art draws them (no smoothing). */
     void roundRect(int x, int y, int width, int height, int radius, int color) {
         if (width <= 0 || height <= 0) return;
         int r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
@@ -144,42 +88,6 @@ final class Pixels {
         fill.setStrokeWidth(thickness);
         canvas.drawCircle(cx, cy, radius - thickness / 2f, fill);
         fill.setStyle(Paint.Style.FILL);
-    }
-
-    /** A rounded outline of the given thickness inside the box. */
-    void roundOutline(int x, int y, int width, int height, int radius, int thickness, int color) {
-        if (width <= 0 || height <= 0 || thickness <= 0) return;
-        float half = thickness / 2f;
-        float r = Math.max(0, Math.min(radius, Math.min(width, height) / 2f) - half);
-        fill.setColor(color);
-        fill.setStyle(Paint.Style.STROKE);
-        fill.setStrokeWidth(thickness);
-        round.set(x + half, y + half, x + width - half, y + height - half);
-        canvas.drawRoundRect(round, r, r, fill);
-        fill.setStyle(Paint.Style.FILL);
-    }
-
-    /** A box filled from {@code top} at its top edge to {@code bottom} at its bottom edge. */
-    void gradient(int x, int y, int width, int height, int top, int bottom) {
-        if (width <= 0 || height <= 0) return;
-        fill.setShader(new LinearGradient(0, y, 0, y + height, top, bottom, Shader.TileMode.CLAMP));
-        fill.setColor(0xff000000);
-        canvas.drawRect(x, y, x + width, y + height, fill);
-        fill.setShader(null);
-    }
-
-    /** A filled circle (smooth on a smooth page). */
-    void circle(float cx, float cy, float radius, int color) {
-        fill.setColor(color);
-        canvas.drawCircle(cx, cy, radius, fill);
-    }
-
-    /** Another page's layer, made by {@link PixelView#layer}, drawn over the whole page. */
-    void layer(Bitmap layer, int width, int height) {
-        if (layer == null) return;
-        source.set(0, 0, layer.getWidth(), layer.getHeight());
-        target.set(0, 0, width, height);
-        canvas.drawBitmap(layer, source, target, image);
     }
 
     /** A one-pixel outline inside the given box. */
@@ -294,7 +202,8 @@ final class Pixels {
         apply(font);
         int drawn = advance(value, 0, value.length());
         int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
-        draw(value, left, y - font.yOffset - ascent(), base, shadow);
+        Paint.FontMetricsInt metrics = text.getFontMetricsInt();
+        draw(value, left, y - font.yOffset - metrics.ascent, base, shadow);
     }
 
     /**
@@ -306,7 +215,8 @@ final class Pixels {
         apply(font);
         int drawn = advance(value, 0, value.length());
         int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
-        drawOutlined(value, left, y - font.yOffset - ascent(), base, outline);
+        int baseline = y - font.yOffset - text.getFontMetricsInt().ascent;
+        drawOutlined(value, left, baseline, base, outline);
     }
 
     /**
@@ -326,18 +236,6 @@ final class Pixels {
     }
 
     private void drawOutlined(String line, int left, int baseline, int base, int outline) {
-        if (current != null && current.smooth()) {
-            // A clean font takes a smooth stroke around its letters instead.
-            text.setColor(outline);
-            text.setStyle(Paint.Style.STROKE);
-            text.setStrokeJoin(Paint.Join.ROUND);
-            text.setStrokeWidth(3);
-            glyphs(line, left, baseline);
-            text.setStyle(Paint.Style.FILL);
-            text.setColor(base);
-            glyphs(line, left, baseline);
-            return;
-        }
         text.setColor(outline);
         for (int dy = -2; dy <= 2; dy += 2)
             for (int dx = -2; dx <= 2; dx += 2)
@@ -347,11 +245,7 @@ final class Pixels {
     }
 
     private void draw(String line, int left, int baseline, int base, int shadow) {
-        if (shadow != 0 && current != null && current.smooth()) {
-            // One soft step for a clean font.
-            text.setColor(shadow);
-            glyphs(line, left + 1, baseline + 1);
-        } else if (shadow != 0) {
+        if (shadow != 0) {
             text.setColor(shadow);
             glyphs(line, left + 2, baseline);
             glyphs(line, left, baseline + 2);
@@ -368,10 +262,6 @@ final class Pixels {
      * them unevenly ("Nive l").
      */
     private void glyphs(String line, int left, int baseline) {
-        if (current != null && current.smooth()) {
-            canvas.drawText(line, left, baseline, text);
-            return;
-        }
         int x = left;
         for (int i = 0; i < line.length(); ) {
             int next = line.offsetByCodePoints(i, 1);
@@ -383,7 +273,6 @@ final class Pixels {
 
     /** Width of part of a line with whole-pixel advances, as {@link #glyphs} lays it out. */
     private int advance(String value, int start, int end) {
-        if (current != null && current.smooth()) return (int) Math.ceil(text.measureText(value, start, end));
         int width = 0;
         for (int i = start; i < end; ) {
             int next = value.offsetByCodePoints(i, 1);
@@ -438,46 +327,8 @@ final class Pixels {
     }
 
     private void apply(Font font) {
-        current = font;
         text.setTypeface(font.typeface);
-        if (font.smooth()) {
-            reference.setTypeface(font.reference.typeface);
-            reference.setTextSize(font.reference.pixelSize());
-            text.setTextSize(cleanSize(font));
-            text.setAntiAlias(true);
-            text.setSubpixelText(true);
-        } else {
-            text.setTextSize(font.pixelSize());
-            text.setAntiAlias(false);
-            text.setSubpixelText(false);
-        }
-    }
-
-    /** How far above its line's top a line's baseline lies: the game font's, also for a clean font in its place. */
-    private int ascent() {
-        return (current != null && current.smooth() ? reference : text).getFontMetricsInt().ascent;
-    }
-
-    /** The size at which a clean font's capitals are as tall as its game font's. */
-    private float cleanSize(Font font) {
-        String key = System.identityHashCode(font.typeface) + "/" + System.identityHashCode(font.reference.typeface)
-                + "/" + font.reference.pixelSize();
-        Float size = CLEAN_SIZES.get(key);
-        if (size != null) return size;
-        reference.getTextBounds("H", 0, 1, bounds);
-        int capital = Math.max(1, -bounds.top);
-        Float at100 = CLEAN_CAPITALS.get(font.typeface);
-        if (at100 == null) {
-            Paint probe = new Paint();
-            probe.setTypeface(font.typeface);
-            probe.setTextSize(100);
-            probe.getTextBounds("H", 0, 1, bounds);
-            at100 = (float) Math.max(1, -bounds.top);
-            CLEAN_CAPITALS.put(font.typeface, at100);
-        }
-        size = 100f * capital / at100;
-        CLEAN_SIZES.put(key, size);
-        return size;
+        text.setTextSize(font.pixelSize());
     }
 
     /**
