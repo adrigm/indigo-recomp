@@ -8,8 +8,6 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
-import com.hatkid.mkxpz.Prefs;
-
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLControllerManager;
 
@@ -104,7 +102,7 @@ final class PanelInput {
 
         int mappedCode = held == null ? code : held.getKeyCode();
         if (held == null && (code == KeyEvent.KEYCODE_BUTTON_A || code == KeyEvent.KEYCODE_BUTTON_B)
-                && Prefs.get(SDLActivity.getContext()).getBoolean("indigo_swap_ab", false)) {
+                && GameSettings.swapAB(SDLActivity.getContext())) {
             mappedCode = code == KeyEvent.KEYCODE_BUTTON_A
                     ? KeyEvent.KEYCODE_BUTTON_B : KeyEvent.KEYCODE_BUTTON_A;
         }

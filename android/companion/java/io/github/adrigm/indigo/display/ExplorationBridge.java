@@ -24,7 +24,7 @@ final class ExplorationBridge {
     private static final byte[] OK = {'o', 'k'};
     private static boolean panelActive;
     private static boolean secondaryPanel;
-    private static String selection = ":team:0:0";
+    private static String selection = ":home:0:0";
     private static long commandId;
     private static Request request;
 
@@ -36,13 +36,19 @@ final class ExplorationBridge {
         if (!active && request != null && !request.started) {
             finish(request, "cancelled");
         }
-        selection = ":team:0:0";
+        selection = ":home:0:0";
     }
 
     static synchronized void selectSection(String tab, int pocket, int page) {
         if (pocket < 0 || pocket > 64 || page < 0 || page > 999) return;
-        if ("team".equals(tab) || "map".equals(tab) || "bag".equals(tab) || "battle".equals(tab))
+        if ("home".equals(tab) || "team".equals(tab) || "map".equals(tab) || "bag".equals(tab)
+                || "battle".equals(tab))
             selection = ":" + tab + ":" + pocket + ":" + page;
+    }
+
+    /** True while the panel is open on a screen of its own, where it can stand in for the pause menu. */
+    static synchronized boolean secondaryPanelActive() {
+        return panelActive && secondaryPanel;
     }
 
     static synchronized String selection() {
@@ -68,6 +74,9 @@ final class ExplorationBridge {
             }
         } else if (!snapshot.explorationReady || !snapshot.capabilities.contains(action)) {
             return false;
+        } else if ("pause_menu".equals(action)
+                && (snapshot.menu == null || snapshot.menu.find(arguments.get(0)) == null)) {
+            return false;
         }
         long id = ++commandId;
         String header = id + "|" + snapshot.sessionId + "|" + snapshot.revision + "|" + action;
@@ -88,6 +97,9 @@ final class ExplorationBridge {
                 break;
             case "use_item":
                 if (arguments.isEmpty() || arguments.size() > 2) return false;
+                break;
+            case "pause_menu":
+                if (arguments.size() != 1) return false;
                 break;
             case "battle_choose":
                 if (arguments.size() != 5) return false;

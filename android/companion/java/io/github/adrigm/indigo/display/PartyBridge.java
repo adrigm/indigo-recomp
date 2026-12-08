@@ -12,6 +12,7 @@ public final class PartyBridge {
     private static final byte[] MEASURE_OFF = {'-', '2'};
     private static final byte[] OK = {'o', 'k'};
     private static final byte[] RETRY = {'r', 'e', 't', 'r', 'y'};
+    private static final byte[] NO = {'n', 'o'};
     private static final Pattern METRICS = Pattern.compile(
             "(?:[A-Za-z][A-Za-z0-9]*=[0-9]+)(?: [A-Za-z][A-Za-z0-9]*=[0-9]+){1,13}");
     private static volatile boolean benchmark;
@@ -35,6 +36,9 @@ public final class PartyBridge {
             return ExplorationBridge.take();
         if ("indigo.explore.result".equals(command))
             return ExplorationBridge.respond(data);
+        // B on the map: "ok" when the bottom-screen panel shows the pause menu instead.
+        if ("indigo.menu.request".equals(command))
+            return GameDisplays.requestPauseMenu() ? OK : NO;
         if ("indigo.party.metrics".equals(command)) {
             if (benchmark && data != null && data.length <= 240) {
                 String metrics = new String(data, StandardCharsets.US_ASCII);

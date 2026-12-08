@@ -19,7 +19,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
 
-import com.hatkid.mkxpz.Prefs;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -36,7 +35,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
 
     private static final String EXTRA_SESSION = "indigo.panel_session";
     private static int nextSession;
-    private static GameDisplays active;
+    private static volatile GameDisplays active;
 
     private final int session = ++nextSession;
     private final Activity game;
@@ -48,6 +47,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final String preferredPanel;
     private final PartyIcons icons;
     private final MapArtwork mapArtwork;
+    private final MenuArt menuArt;
     private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private final Set<Long> panelKeys = new HashSet<>();
     private boolean visible;
@@ -75,6 +75,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
         icons = partyRoot == null ? null : new PartyIcons(partyRoot);
         mapArtwork = partyRoot == null ? null : new MapArtwork(partyRoot);
+        menuArt = partyRoot == null ? null : new MenuArt(partyRoot);
     }
 
     public void start() {
@@ -311,9 +312,14 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                     @Override public void requestBattleCancel() {
                         runBattleAction("battle_cancel", null);
                     }
+
+                    @Override public void requestPauseMenu(String entry) {
+                        runAction("pause_menu", Collections.singletonList(entry));
+                    }
                 });
         panel.setIconLoader(icons);
         panel.setMapLoader(mapArtwork);
+        panel.setMenuArt(menuArt);
         return panel;
     }
 
@@ -341,6 +347,28 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
 
     void releasePanelFocus() {
         setPanelFocus(false);
+    }
+
+    /**
+     * B on the map, asked from the game thread before the pause menu opens.
+     * Returns true when the panel on the other screen takes the menu's place:
+     * it then shows Inicio and takes the controller, and the game skips its
+     * own menu. Otherwise the game opens the original menu as usual.
+     */
+    public static boolean requestPauseMenu() {
+        GameDisplays owner = active;
+        if (owner == null || owner.icons == null || !ExplorationBridge.secondaryPanelActive()
+                || !GameSettings.bOpensPanel(owner.game))
+            return false;
+        owner.handler.post(owner::showPauseMenu);
+        return true;
+    }
+
+    private void showPauseMenu() {
+        if (!visible || !(view instanceof ExplorationPanel) || targetId == Display.INVALID_DISPLAY)
+            return;
+        ((ExplorationPanel) view).showPauseMenu();
+        setPanelFocus(true);
     }
 
     private void togglePanelFocus() {
@@ -401,7 +429,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private KeyEvent toPanelKey(KeyEvent event) {
         int key = event.getKeyCode();
         if ((key != KeyEvent.KEYCODE_BUTTON_A && key != KeyEvent.KEYCODE_BUTTON_B)
-                || !Prefs.get(game).getBoolean("indigo_swap_ab", false))
+                || !GameSettings.swapAB(game))
             return event;
         return new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(),
                 key == KeyEvent.KEYCODE_BUTTON_A ? KeyEvent.KEYCODE_BUTTON_B : KeyEvent.KEYCODE_BUTTON_A,
@@ -464,18 +492,29 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (!(view instanceof ExplorationPanel) || !renderer.isRunning()) return;
         ExplorationPanel panel = (ExplorationPanel) view;
         boolean battle = action.startsWith("battle_");
+        boolean menu = "pause_menu".equals(action);
         if (ExplorationBridge.submit(action, arguments, renderedSnapshot, code -> {
             if ("started".equals(code)) {
                 if (handOff && view == panel) {
-                    if (targetId == Display.INVALID_DISPLAY) closeFromPanel();
-                    else releasePanelFocus();
+                    if (targetId == Display.INVALID_DISPLAY) {
+                        closeFromPanel();
+                    } else {
+                        // The game screen is now on top; "Aplicando…" would sit there until it closes.
+                        panel.showActionResult(null);
+                        releasePanelFocus();
+                    }
                 }
                 return;
             }
-            String message = battle && "ok".equals(code) ? null : resultMessage(code, action);
+            // The game already says how a menu entry went; the panel only speaks when it failed.
+            boolean quiet = (battle && "ok".equals(code))
+                    || (menu && ("ok".equals(code) || "opened".equals(code) || "no_effect".equals(code)));
+            String message = quiet ? null : resultMessage(code, action);
             if (view == panel) {
                 panel.setActionPending(false);
                 panel.showActionResult(message);
+                // Like the original menu, Inicio stays open after a screen that returns to it.
+                if (menu && "opened".equals(code) && targetId != Display.INVALID_DISPLAY) setPanelFocus(true);
             } else if (active == this && message != null && !"cancelled".equals(code)) {
                 Toast.makeText(game, message, Toast.LENGTH_SHORT).show();
             }

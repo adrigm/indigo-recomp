@@ -1,6 +1,6 @@
 # Protocolo del panel
 
-La versión 1 usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. M4 introdujo la consulta del equipo, M5 añadió exploración y M6 incorporó las decisiones de combate.
+La versión 1 usa JSON UTF-8 por el enlace JNI existente de `Android.bridge`. M4 introdujo la consulta del equipo, M5 añadió exploración, M6 incorporó las decisiones de combate y F2 trajo el menú de pausa a la pestaña **Inicio**.
 
 ## Estado publicado
 
@@ -25,6 +25,8 @@ Cada miembro incluye identidad de sesión, nombre, especie, nivel, PS actuales y
 
 Cuando se abre **Mapa**, el snapshot añade `map` con zona, región, celda y coordenadas del marcador sobre el PNG original. La ruta de la imagen y las capas dependen del progreso real del juego. `positionSource` indica si la posición procede de los metadatos de la zona o del último mapa visitado con coordenadas. **Bolsa** añade `bag` con bolsillos, una página de hasta 40 objetos, cantidades y descripciones. El bolsillo 0 agrupa todos los objetos y las páginas empiezan en 0.
 
+Cuando se abre **Inicio**, el snapshot añade `menu` con lo que mostraría el menú de pausa de Añil en ese momento: `entries` (Pokédex, Pokémon, Bolsa, tarjeta con el nombre del jugador, Guardar, Opciones y Salir, cada una solo si el juego la muestra), `shortcuts` (Volar, Vial con sus cargas, Radar y Repelente infinito, según los objetos de la bolsa; `on` indica si el vial tiene cargas o si el repelente está activo), `levelCap`, `lives` (solo en el modo de vidas), `night` y `gender`. Cada opción es `{ "id", "label", "on"? }`. Los iconos se leen de `Graphics/Pictures/DP Pause Menu` y `Graphics/Items` en la copia importada, sin distinguir mayúsculas.
+
 El adaptador se ejecuta en el hilo Ruby y comprueba cambios cada 200 ms en exploración y 100 ms en combate. Consulta el mapa o la bolsa cuando la pestaña correspondiente está abierta y deja de consultar el juego al cerrar el panel. El puente admite hasta 64 KiB, seis miembros, cuatro tipos por miembro y ocho movimientos por miembro. JNI recibe un mensaje y conserva como máximo uno pendiente. Android comprueba la versión y las revisiones en un hilo de análisis y entrega el modelo inmutable a la interfaz.
 
 ## Comandos de exploración
@@ -37,8 +39,15 @@ El estado `explorationReady` y las capacidades del snapshot habilitan los contro
 | `open_bag` | Ninguno | Abre la bolsa original |
 | `reorder_party` | Identificadores de la permutación completa | Usa la operación de intercambio del equipo del juego |
 | `use_item` | Identificador del objeto y miembro opcional | Usa el flujo de bolsa del juego y deja allí la elección del objetivo cuando corresponde |
+| `pause_menu` | Identificador de una opción de `menu` | Ejecuta esa opción del menú de pausa con las mismas funciones del juego |
 
 Ruby recibe la petición durante el muestreo y la ejecuta desde la actualización exterior de `Scene_Map`. Revalida sesión, revisión, contexto y estado antes de aceptar. La primera respuesta `id|started` confirma que empieza el flujo y devuelve el mando al juego. La respuesta terminal `id|resultado` informa del éxito, la salida de un menú, la falta de efecto o el rechazo. El siguiente snapshot refleja el nuevo estado. Cerrar el panel invalida las peticiones que seguían en cola.
+
+`pause_menu` responde `opened` cuando el menú original seguiría abierto después (Pokédex, equipo o bolsa sin elegir nada, tarjeta, opciones, guardado cancelado, atajos): el panel recupera entonces el mando con **Inicio** a la vista. Responde `ok` cuando el menú se cerraría (partida guardada, movimiento de campo, objeto clave, vuelo o vuelta al título) y `no_effect` cuando el juego no deja volar; en ese caso el propio juego explica el motivo.
+
+### B en el mapa
+
+El adaptador antepone `call_menu` a `Scene_Map`. Si el panel está abierto en otra pantalla, Ruby pregunta a Android con `indigo.menu.request`. Android responde `ok` cuando el ajuste **Botón B en el mapa** está en «Menú en la pantalla de abajo» (valor por defecto) y el panel sigue en otra pantalla; entonces muestra **Inicio** con el foco del mando y el juego solo reproduce el sonido de apertura. Con cualquier otra respuesta, sin segunda pantalla o con el panel cerrado, se abre el menú original. B o Select en el panel devuelven el mando al juego.
 
 ## Comandos de combate
 
@@ -53,6 +62,7 @@ Durante un combate, `battle` describe la decisión que admite el menú original.
 | M4 | Equipo y ficha de miembro | Navegar en el panel |
 | M5 | Posición, mapa y bolsa | Abrir menús, ordenar o usar objetos tras validación |
 | M6 | Fase de combate y opciones legales | Elegir comando, movimiento, objetivo, cambio o cancelación |
+| F2 | Menú de pausa, nivel máximo y vidas | Abrir cada opción y atajo del menú de pausa; B en el mapa abre **Inicio** |
 
 ## Límites a comprobar
 

@@ -33,6 +33,7 @@ public final class TeamSnapshot {
     public final ExplorationState.Bag bag;
     public final boolean explorationReady;
     public final BattleState battle;
+    public final PauseMenuState menu;
 
     private TeamSnapshot(String sessionId, long revision, String scene,
             List<String> capabilities, List<Member> party, JSONObject root) throws JSONException {
@@ -46,6 +47,7 @@ public final class TeamSnapshot {
         bag = ExplorationState.Bag.parse(root);
         explorationReady = root.has("explorationReady") && flag(root, "explorationReady");
         battle = BattleState.parse(root);
+        menu = PauseMenuState.parse(root);
     }
 
     public static final class Member {

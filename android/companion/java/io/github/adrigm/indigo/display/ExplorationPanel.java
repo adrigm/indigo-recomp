@@ -39,6 +39,7 @@ public final class ExplorationPanel extends LinearLayout {
         void requestPartyOrder(List<String> memberIds);
         void requestBattleChoice(String token);
         void requestBattleCancel();
+        void requestPauseMenu(String entry);
     }
 
     public interface MapLoader {
@@ -56,20 +57,25 @@ public final class ExplorationPanel extends LinearLayout {
     private static final int MUTED = IndigoTheme.MUTED;
     private static final int ACCENT = IndigoTheme.RED;
     private static final int SELECTED = IndigoTheme.SELECTED;
-    private static final String[] SECTIONS = {"team", "map", "bag", "battle"};
+    // Page indices. HOME is drawn first in the header; the others keep their old positions.
+    private static final int TEAM = 0, MAP = 1, BAG = 2, BATTLE = 3, HOME = 4;
+    private static final String[] SECTIONS = {"team", "map", "bag", "battle", "home"};
+    /** Tab order for L/R and the header, outside battle. */
+    private static final int[] NAVIGATION = {HOME, TEAM, MAP, BAG};
     private static final int ITEMS = 0, FILTERS = 1, DETAILS = 2, PAGES = 3;
 
     private final boolean embedded;
     private final Runnable toggleFocus;
     private final Actions actions;
-    private final Button[] tabs = new Button[4];
+    private final Button[] tabs = new Button[5];
     private final Button focusButton;
     private final View battleHeaderSpacer;
     private final TextView feedback;
     private final FrameLayout content;
-    private final View[] pages = new View[4];
+    private final View[] pages = new View[5];
     private final PartyPanel party;
     private final BattlePanel battle;
+    private final PauseMenuPage home;
     private final ScrollView mapScroll;
     private final RegionalMapView regionalMap;
     private final TextView mapArea;
@@ -143,16 +149,16 @@ public final class ExplorationPanel extends LinearLayout {
         LinearLayout header = row();
         header.setBaselineAligned(false);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        String[] names = {"Equipo", "Mapa", "Bolsa", "Combate"};
-        for (int index = 0; index < tabs.length; index++) {
-            final int section = index;
-            tabs[index] = button(names[index], false);
-            tabs[index].setOnClickListener(v -> selectTab(section, true));
+        String[] names = {"Equipo", "Mapa", "Bolsa", "Combate", "Inicio"};
+        int[] order = {HOME, TEAM, MAP, BAG, BATTLE};
+        for (int section : order) {
+            tabs[section] = button(names[section], false);
+            tabs[section].setOnClickListener(v -> selectTab(section, true));
             LayoutParams params = new LayoutParams(0, dp(46), 1);
             params.rightMargin = dp(5);
-            header.addView(tabs[index], params);
+            header.addView(tabs[section], params);
         }
-        tabs[3].setVisibility(GONE);
+        tabs[BATTLE].setVisibility(GONE);
         battleHeaderSpacer = new View(context);
         battleHeaderSpacer.setVisibility(GONE);
         header.addView(battleHeaderSpacer, new LayoutParams(0, 1, 1));
@@ -179,7 +185,7 @@ public final class ExplorationPanel extends LinearLayout {
         party = new PartyPanel(context, embedded, close, toggleFocus);
         party.setHeaderVisible(false);
         teamPage.addView(party, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-        pages[0] = teamPage;
+        pages[TEAM] = teamPage;
 
         mapScroll = new ScrollView(context);
         mapScroll.setFillViewport(true);
@@ -198,7 +204,7 @@ public final class ExplorationPanel extends LinearLayout {
         mapOpen.setOnClickListener(v -> openOriginalMenu("map"));
         mapPage.addView(mapOpen, full(10));
         mapScroll.addView(mapPage, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        pages[1] = mapScroll;
+        pages[MAP] = mapScroll;
 
         LinearLayout bagPage = column();
         pocketScroll = new HorizontalScrollView(context);
@@ -262,7 +268,7 @@ public final class ExplorationPanel extends LinearLayout {
         pageControls.addView(pageNumber, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         pageControls.addView(nextPage, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)));
         bagPage.addView(pageControls, full(7));
-        pages[2] = bagPage;
+        pages[BAG] = bagPage;
         battle = new BattlePanel(context, new BattlePanel.Actions() {
             @Override public void requestBattleChoice(String token) {
                 if (ExplorationPanel.this.actions != null && !actionPending) ExplorationPanel.this.actions.requestBattleChoice(token);
@@ -271,7 +277,12 @@ public final class ExplorationPanel extends LinearLayout {
                 if (ExplorationPanel.this.actions != null && !actionPending) ExplorationPanel.this.actions.requestBattleCancel();
             }
         });
-        pages[3] = battle;
+        pages[BATTLE] = battle;
+        home = new PauseMenuPage(context, entry -> {
+            if (canAct("pause_menu")) sendAction(() -> this.actions.requestPauseMenu(entry));
+            else showActionResult("El menú se puede usar cuando vuelvas a moverte por el mapa.");
+        });
+        pages[HOME] = home;
         for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         promptOverlay = column();
@@ -308,18 +319,29 @@ public final class ExplorationPanel extends LinearLayout {
         feedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         feedback.setVisibility(GONE);
         addView(feedback, full(6));
-        selectTab(0, false);
+        selectTab(HOME, false);
         updateActions();
     }
 
     public void setIconLoader(PartyPanel.IconLoader loader) { party.setIconLoader(loader); }
+
+    void setMenuArt(PauseMenuPage.ArtLoader loader) { home.setArtLoader(loader); }
+
+    /** B on the map: Inicio stands in for the pause menu, with the first entry selected. */
+    public void showPauseMenu() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { post(this::showPauseMenu); return; }
+        if (battleMode) return;
+        dismissPrompt();
+        home.resetCursor();
+        selectTab(HOME, true);
+    }
 
     public void setMapLoader(MapLoader loader) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setMapLoader(loader)); return; }
         mapLoader = loader;
         mapKey = null;
         mapGeneration++;
-        if (tab == 1) renderMap();
+        if (tab == MAP) renderMap();
     }
 
     public void render(TeamSnapshot next, boolean connected) {
@@ -331,14 +353,17 @@ public final class ExplorationPanel extends LinearLayout {
         if ((!connected || !ready()) && promptOverlay.getVisibility() == VISIBLE) dismissPrompt();
         party.render(next, connected);
         battle.render(next == null ? null : next.battle, connected);
+        home.render(next == null ? null : next.menu,
+                connected && next != null && next.explorationReady && next.capabilities.contains("pause_menu"), connected,
+                next != null && next.capabilities.contains("view_party"));
         if (connected && next != null) {
             BattleState currentBattle = next.battle;
             boolean inBattle = currentBattle != null || "battle".equals(next.scene);
             if (currentBattle != null) activeBattleId = currentBattle.battleId;
             if (inBattle != battleMode) setBattleMode(inBattle);
         }
-        if (tab == 1) renderMap();
-        if (tab == 2) renderBag();
+        if (tab == MAP) renderMap();
+        if (tab == BAG) renderBag();
         updateActions();
     }
 
@@ -347,11 +372,12 @@ public final class ExplorationPanel extends LinearLayout {
         panelFocus = focused;
         focusButton.setText(focused ? "Mando: panel" : "Mando: juego");
         focusButton.setActivated(focused);
-        party.setPanelFocus(focused && tab == 0);
-        battle.setPanelFocus(focused && tab == 3);
+        party.setPanelFocus(focused && tab == TEAM);
+        battle.setPanelFocus(focused && tab == BATTLE);
+        home.setPanelFocus(focused && tab == HOME);
         setFocusable(focused);
         setFocusableInTouchMode(focused);
-        if (focused && tab != 0) requestFocus();
+        if (focused && tab != TEAM) requestFocus();
         updateNavigationStyle();
     }
 
@@ -382,7 +408,7 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     public boolean handleBattleCancel() {
-        return tab == 3 && battle.handleBattleCancel();
+        return tab == BATTLE && battle.handleBattleCancel();
     }
 
     public boolean handlePanelKey(KeyEvent event) {
@@ -408,20 +434,25 @@ public final class ExplorationPanel extends LinearLayout {
         if (promptOverlay.getVisibility() == VISIBLE) { handlePromptKey(event); return true; }
         if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
             if (battleMode) return true;
-            int count = 3;
-            if (event.getRepeatCount() == 0) selectTab((tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? count - 1 : 1)) % count, true);
+            if (event.getRepeatCount() == 0) {
+                int position = 0;
+                for (int i = 0; i < NAVIGATION.length; i++) if (NAVIGATION[i] == tab) position = i;
+                int step = key == KeyEvent.KEYCODE_BUTTON_L1 ? NAVIGATION.length - 1 : 1;
+                selectTab(NAVIGATION[(position + step) % NAVIGATION.length], true);
+            }
             return true;
         }
-        if (tab == 3) return battle.handlePanelKey(event) || panelKey(key);
+        if (tab == BATTLE) return battle.handlePanelKey(event) || panelKey(key);
+        if (tab == HOME) return home.handlePanelKey(event) || panelKey(key);
         if (key == KeyEvent.KEYCODE_BUTTON_X) {
-            if (event.getRepeatCount() == 0) { if (tab == 0) openPartyOrder(); else openOriginalMenu(tab == 1 ? "map" : "bag"); }
+            if (event.getRepeatCount() == 0) { if (tab == TEAM) openPartyOrder(); else openOriginalMenu(tab == MAP ? "map" : "bag"); }
             return true;
         }
-        if (tab == 0) return party.handlePanelKey(event) || panelKey(key);
-        if (tab == 1) {
+        if (tab == TEAM) return party.handlePanelKey(event) || panelKey(key);
+        if (tab == MAP) {
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) mapScroll.smoothScrollBy(0, dp(45) * (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1));
-            else if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(0, true);
-            else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) selectTab(2, true);
+            else if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(TEAM, true);
+            else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) selectTab(BAG, true);
             else if (acceptKey(key) && event.getRepeatCount() == 0) openOriginalMenu("map");
         } else handleBagKey(event);
         return true;
@@ -437,14 +468,15 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void selectTab(int next, boolean notify) {
-        if (battleMode && next != 3) return;
+        if (battleMode && next != BATTLE) return;
         dismissPrompt();
-        tab = battleMode ? 3 : Math.max(0, Math.min(2, next));
+        tab = battleMode ? BATTLE : (next == HOME || next == TEAM || next == MAP || next == BAG ? next : HOME);
         for (int index = 0; index < pages.length; index++) { pages[index].setVisibility(index == tab ? VISIBLE : GONE); tabs[index].setSelected(index == tab); }
-        party.setPanelFocus(panelFocus && tab == 0);
-        battle.setPanelFocus(panelFocus && tab == 3);
-        if (tab == 1) renderMap();
-        if (tab == 2) renderBag();
+        party.setPanelFocus(panelFocus && tab == TEAM);
+        battle.setPanelFocus(panelFocus && tab == BATTLE);
+        home.setPanelFocus(panelFocus && tab == HOME);
+        if (tab == MAP) renderMap();
+        if (tab == BAG) renderBag();
         if (notify && actions != null) actions.selectSection(SECTIONS[tab], currentPocket, currentPage);
         updateActions();
         updateNavigationStyle();
@@ -452,11 +484,11 @@ public final class ExplorationPanel extends LinearLayout {
 
     private void setBattleMode(boolean enabled) {
         if (enabled == battleMode) return;
-        if (enabled) beforeBattleTab = tab < 3 ? tab : 0;
+        if (enabled) beforeBattleTab = tab != BATTLE ? tab : HOME;
         battleMode = enabled;
-        for (int index = 0; index < tabs.length; index++) tabs[index].setVisibility(!enabled && index < 3 ? VISIBLE : GONE);
+        for (int index = 0; index < tabs.length; index++) tabs[index].setVisibility(!enabled && index != BATTLE ? VISIBLE : GONE);
         battleHeaderSpacer.setVisibility(enabled ? VISIBLE : GONE);
-        if (enabled) selectTab(3, false);
+        if (enabled) selectTab(BATTLE, false);
         else {
             activeBattleId = null;
             selectTab(beforeBattleTab, true);
@@ -731,10 +763,10 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void updateNavigationStyle() {
-        for(int index=0;index<pocketButtons.size();index++) { Button button=pocketButtons.get(index); button.setSelected(pocketChoices.get(index).id==currentPocket); button.setActivated(panelFocus&&tab==2&&bagZone==FILTERS&&index==pocketCursor); }
-        itemDetails.setBackground(shape(SURFACE,panelFocus&&tab==2&&bagZone==DETAILS?ACCENT:BORDER,panelFocus&&tab==2&&bagZone==DETAILS?2:1));
-        previousPage.setActivated(panelFocus&&tab==2&&bagZone==PAGES&&pageCursor==0);
-        nextPage.setActivated(panelFocus&&tab==2&&bagZone==PAGES&&pageCursor==1);
+        for(int index=0;index<pocketButtons.size();index++) { Button button=pocketButtons.get(index); button.setSelected(pocketChoices.get(index).id==currentPocket); button.setActivated(panelFocus&&tab==BAG&&bagZone==FILTERS&&index==pocketCursor); }
+        itemDetails.setBackground(shape(SURFACE,panelFocus&&tab==BAG&&bagZone==DETAILS?ACCENT:BORDER,panelFocus&&tab==BAG&&bagZone==DETAILS?2:1));
+        previousPage.setActivated(panelFocus&&tab==BAG&&bagZone==PAGES&&pageCursor==0);
+        nextPage.setActivated(panelFocus&&tab==BAG&&bagZone==PAGES&&pageCursor==1);
         itemAdapter.notifyDataSetChanged();
         updatePromptStyle();
     }

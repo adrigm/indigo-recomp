@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/hatkid/mkxpz/MainActivity.java b/app/src/main/java/com/hatkid/mkxpz/MainActivity.java
-index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c15626d1e20dd 100644
+index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..06fd1a9b17a0067db47fba9326111bc64fdd66ae 100644
 --- a/app/src/main/java/com/hatkid/mkxpz/MainActivity.java
 +++ b/app/src/main/java/com/hatkid/mkxpz/MainActivity.java
 @@ -34,6 +34,9 @@ import com.hatkid.mkxpz.ui.BackHandler;
@@ -28,15 +28,16 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
      private SideDrawer mDrawer;
      private ImageButton mMenuButton;
      private BackHandler mBack;
-@@ -129,6 +135,7 @@ public class MainActivity extends SDLActivity
+@@ -127,6 +133,8 @@ public class MainActivity extends SDLActivity
+     @Override
+     protected void onCreate(Bundle savedInstanceState)
      {
++        // Ajustes may have changed it while this process stayed alive.
++        mSwapControllerButtons = io.github.adrigm.indigo.display.GameSettings.swapAB(this);
          // Everything the native side reads at startup must be ready before
          // SDLActivity.onCreate() (which loads the libraries).
-+        mSwapControllerButtons = Prefs.get(this).getBoolean("indigo_swap_ab", false);
          prepareLaunch(getIntent());
- 
-         super.onCreate(savedInstanceState);
-@@ -186,6 +193,8 @@ public class MainActivity extends SDLActivity
+@@ -186,6 +194,8 @@ public class MainActivity extends SDLActivity
          if (!mGamepadWanted || mGamepadInvisible)
              mTouch.setVisibility(android.view.View.GONE);
  
@@ -45,7 +46,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
          buildOverlay();
  
          if (mIsOneShot) {
-@@ -275,6 +284,23 @@ public class MainActivity extends SDLActivity
+@@ -275,6 +285,25 @@ public class MainActivity extends SDLActivity
                  if (script != null)
                      preload.put(script.getAbsolutePath());
              }
@@ -55,11 +56,13 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
 +                    && new File(gameRoot, "Data/PluginScripts.rxdata").isFile()) {
 +                File data = extractAsset("indigo_exploration.rb", "indigo_exploration.rb");
 +                File commands = extractAsset("indigo_exploration_commands.rb", "indigo_exploration_commands.rb");
++                File menu = extractAsset("indigo_pause_menu.rb", "indigo_pause_menu.rb");
 +                File party = extractAsset("indigo_party.rb", "indigo_party.rb");
 +                File battle = extractAsset("indigo_battle.rb", "indigo_battle.rb");
-+                if (data != null && commands != null && party != null && battle != null) {
++                if (data != null && commands != null && menu != null && party != null && battle != null) {
 +                    preload.put(data.getAbsolutePath());
 +                    preload.put(commands.getAbsolutePath());
++                    preload.put(menu.getAbsolutePath());
 +                    preload.put(battle.getAbsolutePath());
 +                    preload.put(party.getAbsolutePath());
 +                    mIndigoPartyRoot = gameRoot;
@@ -69,7 +72,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
              if (preload.length() > 0)
                  conf.put("preloadScript", preload);
  
-@@ -403,6 +429,8 @@ public class MainActivity extends SDLActivity
+@@ -403,8 +432,54 @@ public class MainActivity extends SDLActivity
      public void onWindowFocusChanged(boolean hasFocus)
      {
          super.onWindowFocusChanged(hasFocus);
@@ -77,8 +80,54 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
 +            mIndigoDisplays.queueRefresh();
          if (hasFocus)
              preferSixtyHertz();
++        if (hasFocus && mFullscreenModeActive)
++            restoreImmersive();
++    }
++
++    /**
++     * Android shows the system bars again while the game is in the background,
++     * and SDL hides them only when the game asks for fullscreen. Hide them
++     * again whenever the game window gets focus back.
++     */
++    private void restoreImmersive()
++    {
++        android.view.Window window = getWindow();
++        if (window == null)
++            return;
++        layOutUnderSystemBars(window);
++        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
++        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++            android.view.WindowInsetsController controller = window.getInsetsController();
++            if (controller != null) {
++                controller.setSystemBarsBehavior(
++                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
++                controller.hide(android.view.WindowInsets.Type.systemBars());
++            }
++        }
++        window.getDecorView().setSystemUiVisibility(
++            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
++            | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
++            | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
++            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
++            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
++            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
++    }
++
++    /**
++     * Keeps the game's surface the size of the whole screen while Android
++     * shows the system bars for a moment, as when coming back from HOME.
++     * Otherwise the surface shrinks and grows again and mkxp-z sometimes
++     * keeps the smaller size, leaving black bands above and below the game.
++     */
++    private static void layOutUnderSystemBars(android.view.Window window)
++    {
++        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
++            window.setDecorFitsSystemWindows(false);
      }
-@@ -458,6 +486,10 @@ public class MainActivity extends SDLActivity
+ 
+     private void buildOverlay()
+@@ -458,6 +533,10 @@ public class MainActivity extends SDLActivity
          mDrawer.clearItems();
          mDrawer.addHeader(mGameTitle, getString(R.string.ingame_subtitle));
          mDrawer.addItem(R.drawable.ic_play, getString(R.string.resume), () -> {});
@@ -89,7 +138,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
          mDrawer.addItem(R.drawable.ic_gamepad, getString(mGamepadWanted ? R.string.hide_gamepad : R.string.show_gamepad),
              () -> {
                  mGamepadWanted = !mGamepadWanted;
-@@ -591,6 +623,16 @@ public class MainActivity extends SDLActivity
+@@ -591,6 +670,18 @@ public class MainActivity extends SDLActivity
          } else {
              runSDLThread();
          }
@@ -103,10 +152,12 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
 +        super.onStop();
 +        if (mIndigoDisplays != null)
 +            mIndigoDisplays.stop();
++        if (mFullscreenModeActive)
++            layOutUnderSystemBars(getWindow());
      }
  
      @Override
-@@ -618,9 +660,18 @@ public class MainActivity extends SDLActivity
+@@ -618,9 +709,18 @@ public class MainActivity extends SDLActivity
              super.onBackPressed();
      }
  
@@ -125,7 +176,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
          int code = evt.getKeyCode();
          if (code == KeyEvent.KEYCODE_BACK) {
              // Pre-Android 13 back key: open the in-game menu instead of quitting
-@@ -638,9 +689,12 @@ public class MainActivity extends SDLActivity
+@@ -638,9 +738,12 @@ public class MainActivity extends SDLActivity
              }
          }
  
@@ -141,7 +192,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..a8f4592cd876467d1f890a9bfa1c1562
          return super.dispatchKeyEvent(evt);
      }
  
-@@ -700,6 +754,9 @@ public class MainActivity extends SDLActivity
+@@ -700,6 +803,9 @@ public class MainActivity extends SDLActivity
      @SuppressWarnings("unused")
      public static byte[] bridge(String cmd, byte[] arg)
      {

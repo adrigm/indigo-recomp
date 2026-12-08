@@ -142,7 +142,7 @@ module IndigoAndroid
       }
     end
 
-    def self.sample(selection = ["team", 0, 0])
+    def self.sample(selection = ["home", 0, 0])
       scene = scene_name
       player = loaded_player(scene)
       session_for(player)
@@ -156,6 +156,7 @@ module IndigoAndroid
         ready = scene == "overworld" && !!ExplorationCommands.ready?
         state["explorationReady"] = ready
         state["map"] = Exploration.map if section == "map" && scene != "battle"
+        state["menu"] = PauseMenu.state(player) if section == "home" && scene != "battle" && defined?(PauseMenu)
         if section == "bag" && scene != "battle"
           state["bag"] = Exploration.bag(pocket, page)
           state["bag"]["items"].each do |item|
@@ -167,6 +168,7 @@ module IndigoAndroid
           state["capabilities"] << "open_map" if state["map"] && state["map"]["mapUnlocked"]
           state["capabilities"] << "reorder_party" if state["party"].length > 1
           state["capabilities"] << "use_item" if state["bag"]
+          state["capabilities"] << "pause_menu" if state["menu"]
         end
       end
       state["battle"] = BattleAdapter.snapshot if player && scene == "battle" && defined?(BattleAdapter)
@@ -283,6 +285,11 @@ module IndigoAndroid
         finish_command(id, "unavailable")
         return
       end
+      if action == "pause_menu" &&
+         !(defined?(PauseMenu) && PauseMenu.choices(@accepted_state["menu"]).include?(args["entry"]))
+        finish_command(id, "unavailable")
+        return
+      end
       if action == "use_item" && !@accepted_state["bag"]["items"].any? { |item|
         item["id"] == args["itemId"] && item["usable"]
       }
@@ -301,6 +308,8 @@ module IndigoAndroid
         { "memberIds" => arguments } if arguments.length.between?(2, 6)
       when "use_item"
         { "itemId" => arguments[0], "memberId" => arguments[1] } if arguments.length.between?(1, 2)
+      when "pause_menu"
+        { "entry" => arguments[0] } if arguments.length == 1
       end
     end
 
@@ -326,6 +335,11 @@ module IndigoAndroid
     end
 
     def self.battle_companion_visible?
+      @battle_companion_visible == true
+    end
+
+    # The panel is open on a screen of its own, so it can stand in for the pause menu.
+    def self.companion_on_second_screen?
       @battle_companion_visible == true
     end
 
@@ -378,7 +392,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(team|map|bag|battle):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|team|map|bag|battle):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0
@@ -436,6 +450,7 @@ module IndigoAndroid
         Graphics.singleton_class.prepend(GraphicsHook)
       end
       ExplorationCommands.install! if defined?(ExplorationCommands)
+      PauseMenu.install! if defined?(PauseMenu)
       BattleAdapter.install! if defined?(BattleAdapter)
     end
 
