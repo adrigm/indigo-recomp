@@ -33,6 +33,11 @@ public final class ExplorationState {
         public final boolean visited;
         public final boolean mapUnlocked;
         public final String positionSource;
+        /** The player's marker in Graphics/UI/Town Map, or null. */
+        public final String playerIcon;
+        /** The Town Map's names for the player's square: the place and its point of interest, or null. */
+        public final String place;
+        public final String details;
 
         private MapPosition(JSONObject data) throws JSONException {
             area = string(data, "area", 120, true);
@@ -52,6 +57,9 @@ public final class ExplorationState {
             visited = flag(data, "visited");
             mapUnlocked = flag(data, "mapUnlocked");
             positionSource = string(data, "positionSource", 32, false);
+            playerIcon = data.has("playerIcon") ? nullableString(data, "playerIcon", 512) : null;
+            place = data.has("place") ? nullableString(data, "place", 128) : null;
+            details = data.has("details") ? nullableString(data, "details", 128) : null;
         }
 
         static MapPosition parse(JSONObject root) throws JSONException {
@@ -72,16 +80,21 @@ public final class ExplorationState {
     }
 
     public static final class Bag {
+        /** Items in one page of a pocket, as the game sends them (Exploration::PAGE_SIZE). */
+        public static final int PAGE_SIZE = 40;
         public final List<Pocket> pockets;
         public final int pocket;
         public final int page;
         public final int pageCount;
+        /** Items in the whole pocket, over all its pages. */
+        public final int count;
         public final List<Item> items;
 
         private Bag(JSONObject data) throws JSONException {
             pocket = integer(data, "pocket", 0, 64);
             pageCount = integer(data, "pageCount", 1, 1000);
             page = integer(data, "page", 0, pageCount - 1);
+            count = data.has("count") ? integer(data, "count", 0, 1000 * PAGE_SIZE) : -1;
             JSONArray sections = array(data, "pockets", 64);
             List<Pocket> parsedPockets = new ArrayList<>(sections.length());
             for (int i = 0; i < sections.length(); i++) {
@@ -118,6 +131,10 @@ public final class ExplorationState {
         public final int quantity;
         public final String description;
         public final boolean usable;
+        /** Whether the Bag writes the quantity; key items show {@link #register} instead. */
+        public final boolean showQuantity;
+        /** 2: registered for the Ready Menu, 1: could be, 0: neither. */
+        public final int register;
 
         private Item(JSONObject data) throws JSONException {
             id = string(data, "id", 96, false);
@@ -126,6 +143,8 @@ public final class ExplorationState {
             quantity = integer(data, "quantity", 1, Integer.MAX_VALUE);
             description = string(data, "description", 640, true);
             usable = data.has("usable") && flag(data, "usable");
+            showQuantity = !data.has("showQuantity") || flag(data, "showQuantity");
+            register = data.has("register") ? integer(data, "register", 0, 2) : 0;
         }
     }
 

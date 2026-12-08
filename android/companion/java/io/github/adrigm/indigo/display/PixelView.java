@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.adrigm.indigo.display;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.os.Build;
+import android.view.MotionEvent;
+import android.view.View;
+
+/**
+ * A companion view drawn in game pixels on a small bitmap and shown scaled by
+ * a whole factor without smoothing, like the game on the screen above.
+ *
+ * <p>Subclasses lay out in {@link #pixelWidth()} by {@link #pixelHeight()}
+ * pixels and draw in {@link #paint}; {@link #redraw} asks for a new frame.
+ * A tap arrives in the same pixels through {@link #tap}.
+ */
+abstract class PixelView extends View implements GameArt.Listener {
+    /**
+     * Smallest panel the layouts are made for, in game pixels: the game's
+     * 512-wide party grid with room around it. The Thor's bottom screen
+     * (1240x1080) and the panel over the game on one screen both get x2.
+     */
+    static final int MIN_WIDTH = 560, MIN_HEIGHT = 480;
+
+    private final Paint blit = new Paint();
+    private Bitmap frame;
+    private Canvas frameCanvas;
+    private boolean dirty = true;
+    private int fixedScale;
+    private int scale = 1;
+    private int offsetX, offsetY;
+    protected GameArt art;
+
+    PixelView(Context context) {
+        super(context);
+        blit.setFilterBitmap(false);
+        blit.setAntiAlias(false);
+        if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
+    }
+
+    /** The whole factor the panel chose for all its parts, so they match; 0 picks one from this view's size. */
+    void setPixelScale(int value) {
+        if (fixedScale == value) return;
+        fixedScale = value;
+        resize(getWidth(), getHeight());
+    }
+
+    /** The factor that fits a page of at least {@code MIN_WIDTH} by {@code MIN_HEIGHT} game pixels. */
+    static int scaleFor(int width, int height) {
+        return Math.max(1, Math.min(width / MIN_WIDTH, height / MIN_HEIGHT));
+    }
+
+    void setArt(GameArt value) {
+        if (art == value) return;
+        if (art != null && isAttachedToWindow()) art.removeListener(this);
+        art = value;
+        if (art != null && isAttachedToWindow()) art.addListener(this);
+        redraw();
+    }
+
+    @Override public void artChanged() {
+        redraw();
+    }
+
+    int pixelWidth() {
+        return frame == null ? 0 : frame.getWidth();
+    }
+
+    int pixelHeight() {
+        return frame == null ? 0 : frame.getHeight();
+    }
+
+    int pixelScale() {
+        return scale;
+    }
+
+    final void redraw() {
+        dirty = true;
+        invalidate();
+    }
+
+    /** Draws the page; the bitmap starts cleared to transparent. */
+    protected abstract void paint(Pixels pixels);
+
+    /** A tap at game pixel (x, y). Returns true when it did something. */
+    protected boolean tap(int x, int y) {
+        return false;
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (art != null) art.addListener(this);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (art != null) art.removeListener(this);
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        resize(width, height);
+    }
+
+    private void resize(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        scale = fixedScale > 0 ? fixedScale : scaleFor(width, height);
+        int pixelsWide = Math.max(1, width / scale);
+        int pixelsHigh = Math.max(1, height / scale);
+        offsetX = (width - pixelsWide * scale) / 2;
+        offsetY = (height - pixelsHigh * scale) / 2;
+        if (frame == null || frame.getWidth() != pixelsWide || frame.getHeight() != pixelsHigh) {
+            if (frame != null) frame.recycle();
+            frame = Bitmap.createBitmap(pixelsWide, pixelsHigh, Bitmap.Config.ARGB_8888);
+            frameCanvas = new Canvas(frame);
+        }
+        redraw();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (frame == null) return;
+        if (dirty) {
+            dirty = false;
+            frame.eraseColor(0);
+            paint(new Pixels(frameCanvas));
+        }
+        canvas.save();
+        canvas.translate(offsetX, offsetY);
+        canvas.scale(scale, scale);
+        canvas.drawBitmap(frame, 0, 0, blit);
+        canvas.restore();
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) return isEnabled();
+        if (event.getActionMasked() != MotionEvent.ACTION_UP || frame == null) return super.onTouchEvent(event);
+        int x = (int) ((event.getX() - offsetX) / scale);
+        int y = (int) ((event.getY() - offsetY) / scale);
+        if (x < 0 || y < 0 || x >= frame.getWidth() || y >= frame.getHeight()) return false;
+        boolean handled = tap(x, y);
+        if (handled) performClick();
+        return handled;
+    }
+
+    @Override public boolean performClick() {
+        return super.performClick();
+    }
+}

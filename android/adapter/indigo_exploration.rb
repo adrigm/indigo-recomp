@@ -88,10 +88,27 @@ module IndigoAndroid
         name = text(read(data, :display_name, read(data, :name)), 96)
         { "id" => id, "name" => name.empty? ? id : name,
           "pocket" => actual_pocket, "quantity" => quantity,
-          "description" => text(read(data, :description), 384) }
+          "description" => text(read(data, :description), 384),
+          "showQuantity" => show_quantity?(data), "register" => register_state(data) }
       end
       { "pockets" => pockets, "pocket" => requested, "page" => selected_page,
-        "pageCount" => page_count, "items" => items, "truncated" => truncated }
+        "pageCount" => page_count, "count" => counts.length, "items" => items, "truncated" => truncated }
+    end
+
+    # The Bag writes "x 3" for most items; key items show their register mark instead.
+    def self.show_quantity?(data)
+      data.respond_to?(:show_quantity?) ? !!data.show_quantity? : true
+    rescue StandardError
+      true
+    end
+
+    # 2: registered for the Ready Menu, 1: could be, 0: neither (the Bag's icon_register rows).
+    def self.register_state(data)
+      return 0 unless data.respond_to?(:is_important?) && data.is_important?
+      return 2 if $bag.respond_to?(:registered?) && $bag.registered?(data.id)
+      defined?(pbCanRegisterItem?) && pbCanRegisterItem?(data.id) ? 1 : 0
+    rescue StandardError
+      0
     end
 
     def self.metadata(id)
@@ -221,8 +238,10 @@ module IndigoAndroid
       end
       allowed = map_unlocked?
       path = allowed && region ? image_path(read(region, :filename)) : nil
+      place, details = region ? town_map_names(region, location[1], location[2]) : [nil, nil]
       {
         "area" => area_name(current, meta),
+        "place" => place, "details" => details,
         "region" => region ? text(read(region, :name), 128) : nil,
         "regionId" => location ? location[0] : nil,
         "x" => location ? location[1] : nil, "y" => location ? location[2] : nil,
@@ -234,8 +253,54 @@ module IndigoAndroid
         "visited" => map_id.is_a?(Integer) && visited?(map_id),
         "positionSource" => location ? location[3] : "unavailable",
         "outdoors" => !!read(meta, :outdoor_map, false),
-        "mapUnlocked" => allowed
+        "mapUnlocked" => allowed,
+        "playerIcon" => path ? player_icon : nil
       }
+    end
+
+    # The Town Map's own names for a square, as its screen writes them under the
+    # map: the place and its point of interest (pbGetMapLocation, pbGetMapDetails).
+    def self.town_map_names(region, x, y)
+      points = read(region, :point, [])
+      return [nil, nil] unless points.is_a?(Array)
+      points.first(4096).each do |point|
+        next unless point.is_a?(Array) && point[0] == x && point[1] == y
+        switch = point[7]
+        if switch
+          on = switch.to_i > 0 && defined?($game_switches) && $game_switches && $game_switches[switch.to_i]
+          next unless on
+        end
+        return [translated(:REGION_LOCATION_NAMES, point[2]), translated(:REGION_LOCATION_DESCRIPTIONS, point[3])]
+      end
+      [nil, nil]
+    rescue StandardError
+      [nil, nil]
+    end
+
+    def self.translated(kind, value)
+      return nil if value.nil? || value.to_s.empty?
+      if defined?(MessageTypes) && MessageTypes.const_defined?(kind) && defined?(pbGetMessageFromHash)
+        value = pbGetMessageFromHash(MessageTypes.const_get(kind), value)
+      end
+      result = text(value, 128)
+      result.empty? ? nil : result
+    rescue StandardError
+      nil
+    end
+
+    # The player's marker on the Town Map, as the game's own map screen draws it.
+    def self.player_icon
+      return nil unless defined?($player) && $player && defined?(GameData::TrainerType) &&
+                        GameData::TrainerType.respond_to?(:player_map_icon_filename)
+      key = [read($player, :trainer_type), read($player, :outfit, 0)]
+      return @player_icon[1] if @player_icon && @player_icon[0] == key
+      name = GameData::TrainerType.player_map_icon_filename(key[0])
+      name = name.is_a?(String) ? name.tr("\\", "/") : ""
+      path = name.start_with?(IMAGE_ROOT) ? image_path(name[IMAGE_ROOT.length..]) : nil
+      @player_icon = [key, path]
+      path
+    rescue StandardError
+      nil
     end
   end
 end

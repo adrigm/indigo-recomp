@@ -92,8 +92,13 @@ module IndigoAndroid
       end
     end
 
-    def self.open_bag
+    def self.open_bag(arguments = {})
       return "unavailable" unless defined?($bag) && $bag && defined?(PokemonBagScreen) && defined?(PokemonBag_Scene)
+      pocket = arguments["pocket"]
+      if pocket.is_a?(Integer) && pocket >= 1 && $bag.respond_to?(:last_viewed_pocket=) &&
+         (!defined?(PokemonBag) || !PokemonBag.respond_to?(:pocket_count) || pocket <= PokemonBag.pocket_count)
+        $bag.last_viewed_pocket = pocket
+      end
       selected = nil
       with_menu do
         pbFadeOutIn do
@@ -187,12 +192,13 @@ module IndigoAndroid
       return "busy" unless @inside_frame && @game_thread.equal?(Thread.current) && !$scene.nil? && $scene.equal?(@frame_scene)
       return "busy" unless ready?
       return "invalid" unless player && player.equal?($player)
-      return "invalid" if %w[open_map open_bag].include?(action) && !arguments.empty?
+      return "invalid" if action == "open_map" && !arguments.empty?
+      return "invalid" if action == "open_bag" && !(arguments.keys - ["pocket"]).empty?
       @executing = true
       entered = true
       case action
       when "open_map" then open_map(player)
-      when "open_bag" then open_bag
+      when "open_bag" then open_bag(arguments)
       when "reorder_party" then reorder_party(arguments, player)
       when "use_item" then use_item(arguments, player)
       when "pause_menu"

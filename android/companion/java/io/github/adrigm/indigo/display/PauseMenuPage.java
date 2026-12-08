@@ -2,93 +2,44 @@
 package io.github.adrigm.indigo.display;
 
 import android.content.Context;
-import android.graphics.drawable.Drawable;
-import android.os.Build;
-import android.text.TextUtils;
-import android.view.Gravity;
+import android.graphics.Bitmap;
 import android.view.KeyEvent;
-import android.view.View;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Inicio: Añil's pause menu on the bottom screen. It lists the entries and
- * shortcuts the game reports, in the game's order, with the game's icons,
- * and hands each choice back to the game, which runs it as its own menu does.
+ * Inicio: Añil's pause menu on the bottom screen, drawn in game pixels. It
+ * lists the entries and shortcuts the game reports, in the game's order, with
+ * the game's icons, and hands each choice back to the game, which runs it as
+ * its own menu does.
  */
-final class PauseMenuPage extends LinearLayout {
-    interface ArtLoader {
-        void load(String folder, String name, ImageView target);
-    }
-
+final class PauseMenuPage extends PixelView {
     interface Listener {
         void choose(String id);
     }
 
+    private static final int MARGIN = 6, STATUS = 40, NOTE = 22, SHORTCUTS = 58, GAP = 4;
+
     private final Listener listener;
-    private final ImageView daytime;
-    private final TextView status;
-    private final LinearLayout grid;
-    private final LinearLayout shortcutRow;
-    private final TextView note;
-    private final List<Cell> cells = new ArrayList<>();
-    private ArtLoader art;
+    private final List<PauseMenuState.Choice> cells = new ArrayList<>();
+    private final List<int[]> boxes = new ArrayList<>();
+    private MenuSounds sounds;
     private PauseMenuState state;
-    private String layoutKey = "";
     private int entryCount;
     private int cursor;
     private boolean focused;
     private boolean usable;
+    private String note = "";
 
     PauseMenuPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setOrientation(VERTICAL);
-
-        LinearLayout statusRow = new LinearLayout(context);
-        statusRow.setOrientation(HORIZONTAL);
-        statusRow.setGravity(Gravity.CENTER_VERTICAL);
-        daytime = new ImageView(context);
-        daytime.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        statusRow.addView(daytime, new LayoutParams(dp(26), dp(26)));
-        status = IndigoTheme.text(context, "", 14, IndigoTheme.TEXT, true);
-        status.setSingleLine(true);
-        status.setEllipsize(TextUtils.TruncateAt.END);
-        LayoutParams statusParams = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
-        statusParams.leftMargin = dp(8);
-        statusRow.addView(status, statusParams);
-        addView(statusRow, new LayoutParams(LayoutParams.MATCH_PARENT, dp(30)));
-
-        grid = new LinearLayout(context);
-        grid.setOrientation(VERTICAL);
-        LayoutParams gridParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-        gridParams.topMargin = dp(6);
-        addView(grid, gridParams);
-
-        shortcutRow = new LinearLayout(context);
-        shortcutRow.setOrientation(HORIZONTAL);
-        LayoutParams shortcutParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(64));
-        shortcutParams.topMargin = dp(8);
-        addView(shortcutRow, shortcutParams);
-
-        note = IndigoTheme.text(context, "", 12, IndigoTheme.MUTED, false);
-        note.setGravity(Gravity.CENTER);
-        // One line, always reserved: the grid keeps its size when the note comes and goes.
-        note.setSingleLine(true);
-        note.setEllipsize(TextUtils.TruncateAt.END);
-        LayoutParams noteParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        noteParams.topMargin = dp(6);
-        addView(note, noteParams);
+        setContentDescription("Inicio");
     }
 
-    void setArtLoader(ArtLoader loader) {
-        art = loader;
-        layoutKey = "";
-        render(state, usable, true, true);
+    void setSounds(MenuSounds value) {
+        sounds = value;
     }
 
     /**
@@ -96,36 +47,33 @@ final class PauseMenuPage extends LinearLayout {
      * moment after Inicio is selected, and there is nothing to explain meanwhile.
      */
     void render(PauseMenuState next, boolean canUse, boolean connected, boolean playing) {
+        String selected = cursor < cells.size() ? cells.get(cursor).id : null;
         state = next;
         usable = canUse && next != null;
-        String key = key(next);
-        if (!key.equals(layoutKey)) rebuild(next, key);
-        if (next == null) {
-            status.setText("");
-            daytime.setTag(null);
-            daytime.setImageDrawable(null);
-            note.setText(!connected ? "En pausa" : playing ? "" : "Carga una partida para ver el menú.");
-        } else {
-            StringBuilder line = new StringBuilder();
-            if (next.levelCap != null) line.append("Nivel máx. ").append(next.levelCap);
-            if (next.lives != null) line.append(line.length() > 0 ? "  ·  " : "").append("Vidas: ").append(next.lives);
-            status.setText(line);
-            note.setText(usable ? "" : "El menú se puede usar cuando vuelvas a moverte por el mapa.");
-            if (art != null) art.load(MenuArt.MENU, next.night ? "moon" : "sun", daytime);
+        cells.clear();
+        entryCount = 0;
+        if (next != null) {
+            cells.addAll(next.entries);
+            entryCount = next.entries.size();
+            cells.addAll(next.shortcuts);
         }
-        note.setVisibility(note.length() == 0 ? INVISIBLE : VISIBLE);
-        refresh();
+        cursor = 0;
+        for (int i = 0; i < cells.size(); i++) if (cells.get(i).id.equals(selected)) cursor = i;
+        if (next == null) note = !connected ? "En pausa" : playing ? "" : "Carga una partida para ver el menú.";
+        else note = usable ? "" : "Podrás usar el menú al volver al mapa.";
+        redraw();
     }
 
-    void setPanelFocus(boolean focused) {
-        this.focused = focused;
-        refresh();
+    void setPanelFocus(boolean value) {
+        if (focused == value) return;
+        focused = value;
+        redraw();
     }
 
     /** Selects the first entry, as the game's menu does when it opens without a remembered choice. */
     void resetCursor() {
         cursor = 0;
-        refresh();
+        redraw();
     }
 
     boolean handlePanelKey(KeyEvent event) {
@@ -158,7 +106,8 @@ final class PauseMenuPage extends LinearLayout {
         }
         if (next != cursor) {
             cursor = next;
-            refresh();
+            if (sounds != null) sounds.play(MenuSounds.CURSOR);
+            redraw();
         }
         return true;
     }
@@ -170,150 +119,137 @@ final class PauseMenuPage extends LinearLayout {
 
     private void choose(int index) {
         if (!usable || index < 0 || index >= cells.size()) return;
+        if (sounds != null) sounds.play(MenuSounds.DECISION);
         listener.choose(cells.get(index).id);
     }
 
-    private static String key(PauseMenuState menu) {
-        if (menu == null) return "none";
-        StringBuilder key = new StringBuilder().append(menu.gender);
-        for (PauseMenuState.Choice choice : menu.entries) key.append('|').append(choice.id).append('=').append(choice.label);
-        key.append("||");
-        for (PauseMenuState.Choice choice : menu.shortcuts)
-            key.append('|').append(choice.id).append('=').append(choice.label).append(choice.on);
-        return key.toString();
-    }
-
-    private void rebuild(PauseMenuState menu, String key) {
-        String selected = cursor < cells.size() ? cells.get(cursor).id : null;
-        layoutKey = key;
-        cells.clear();
-        grid.removeAllViews();
-        shortcutRow.removeAllViews();
-        entryCount = 0;
-        if (menu == null) return;
-        LinearLayout row = null;
-        for (PauseMenuState.Choice choice : menu.entries) {
-            if (entryCount % 2 == 0) {
-                row = new LinearLayout(getContext());
-                row.setOrientation(HORIZONTAL);
-                LayoutParams rowParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-                if (entryCount > 0) rowParams.topMargin = dp(6);
-                grid.addView(row, rowParams);
-            }
-            Cell cell = new Cell(choice, false, menu.gender);
-            LayoutParams params = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-            if (entryCount % 2 == 1) params.leftMargin = dp(6);
-            row.addView(cell.view, params);
-            cells.add(cell);
-            entryCount++;
-        }
-        if (entryCount % 2 == 1 && row != null) row.addView(new View(getContext()), new LayoutParams(0, 1, 1));
-        // Keep at least four grid rows tall so a short list does not stretch into huge buttons.
-        for (int rows = (entryCount + 1) / 2; rows < 4; rows++) {
-            LayoutParams filler = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-            filler.topMargin = dp(6);
-            grid.addView(new View(getContext()), filler);
-        }
-        for (PauseMenuState.Choice choice : menu.shortcuts) {
-            Cell cell = new Cell(choice, true, menu.gender);
-            LayoutParams params = new LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-            if (cells.size() > entryCount) params.leftMargin = dp(6);
-            shortcutRow.addView(cell.view, params);
-            cells.add(cell);
-        }
-        shortcutRow.setVisibility(cells.size() > entryCount ? VISIBLE : GONE);
-        cursor = 0;
-        for (int i = 0; i < cells.size(); i++) if (cells.get(i).id.equals(selected)) cursor = i;
-    }
-
-    private void refresh() {
-        for (int i = 0; i < cells.size(); i++) cells.get(i).show(i == cursor, focused, usable);
-    }
-
-    private int dp(int value) {
-        return IndigoTheme.dp(getContext(), value);
-    }
-
-    private final class Cell {
-        final String id;
-        final boolean shortcut;
-        final boolean on;
-        final int gender;
-        final LinearLayout view;
-        final ImageView icon;
-        final TextView label;
-        final TextView detail;
-        Boolean shownSelected;
-
-        Cell(PauseMenuState.Choice choice, boolean shortcut, int gender) {
-            id = choice.id;
-            this.shortcut = shortcut;
-            on = choice.on;
-            this.gender = gender;
-            Context context = getContext();
-            view = new LinearLayout(context);
-            view.setOrientation(shortcut ? VERTICAL : HORIZONTAL);
-            view.setGravity(Gravity.CENTER);
-            view.setPadding(dp(8), dp(4), dp(8), dp(4));
-            view.setClickable(true);
-            view.setContentDescription(choice.label);
-            if (Build.VERSION.SDK_INT >= 26) view.setDefaultFocusHighlightEnabled(false);
-            icon = new ImageView(context);
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int size = dp(shortcut ? 28 : 44);
-            view.addView(icon, new LayoutParams(size, size));
-            label = IndigoTheme.text(context, choice.label, shortcut ? 13 : 19, IndigoTheme.TEXT, true);
-            label.setSingleLine(true);
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            LayoutParams labelParams = shortcut
-                    ? new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-                    : new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
-            if (shortcut) labelParams.topMargin = dp(3);
-            else labelParams.leftMargin = dp(10);
-            view.addView(label, labelParams);
-            detail = "repel".equals(id) ? IndigoTheme.text(context, on ? "Activado" : "Desactivado", 11,
-                    on ? IndigoTheme.TEAL : IndigoTheme.MUTED, false) : null;
-            if (detail != null) view.addView(detail);
-            view.setOnClickListener(v -> {
-                int index = cells.indexOf(this);
-                if (index >= 0) {
-                    cursor = index;
-                    refresh();
-                    choose(index);
-                }
-            });
-        }
-
-        void show(boolean selected, boolean focused, boolean usable) {
-            boolean highlight = selected && focused;
-            view.setBackground(IndigoTheme.shape(getContext(),
-                    highlight ? IndigoTheme.SELECTED : IndigoTheme.SURFACE,
-                    highlight ? IndigoTheme.RED : IndigoTheme.BORDER, highlight ? 2 : 1));
-            view.setAlpha(usable ? 1f : 0.5f);
-            view.setEnabled(usable);
-            if (shownSelected == null || shownSelected != selected) {
-                shownSelected = selected;
-                loadIcon(selected);
+    @Override protected boolean tap(int x, int y) {
+        for (int index = 0; index < boxes.size() && index < cells.size(); index++) {
+            int[] box = boxes.get(index);
+            if (x >= box[0] && y >= box[1] && x < box[0] + box[2] && y < box[1] + box[3]) {
+                cursor = index;
+                redraw();
+                choose(index);
+                return true;
             }
         }
+        return false;
+    }
 
-        private void loadIcon(boolean selected) {
-            if (art == null) return;
-            String base = entryArt(id);
-            if (base != null) {
-                String variant = selected ? "B" + (("bag".equals(id) || "save".equals(id)) ? (gender == 1 ? "f" : "m") : "") : "A";
-                art.load(MenuArt.MENU, base + variant, icon);
-            } else if ("rider".equals(id)) {
-                art.load(MenuArt.MENU, "rider", icon);
-            } else if ("vial".equals(id)) {
-                art.load(MenuArt.ITEMS, on ? "VIAL" : "EMPTYVIAL", icon);
-            } else if ("radar".equals(id)) {
-                art.load(MenuArt.ITEMS, "RADAR", icon);
-            } else if ("repel".equals(id)) {
-                art.load(MenuArt.ITEMS, on ? "INFREPEL" : "INFREPELOFF", icon);
+    // ------------------------------------------------------------------ drawing
+
+    @Override protected void paint(Pixels pixels) {
+        int width = pixelWidth();
+        int height = pixelHeight();
+        Pixels.Font font = PanelStyle.font(art);
+        Pixels.Font small = PanelStyle.smallFont(art);
+        pixels.clear(PanelStyle.BACKGROUND);
+        boxes.clear();
+
+        // Status line: day or night, level cap and lives.
+        boolean statusDark = PanelStyle.window(pixels, art, MARGIN, 2, width - 2 * MARGIN, STATUS);
+        if (state != null) {
+            Bitmap daytime = art == null ? null : art.image(GameFiles.PAUSE_MENU, state.night ? "moon" : "sun");
+            int textLeft = MARGIN + 10;
+            if (daytime != null) {
+                int size = Math.min(daytime.getHeight(), STATUS - 12);
+                pixels.image(daytime, 0, 0, Math.min(daytime.getWidth(), size), size,
+                        MARGIN + 8, 2 + (STATUS - size) / 2);
+                textLeft = MARGIN + 14 + size;
             }
-            Drawable drawable = icon.getDrawable();
-            if (drawable != null) drawable.setFilterBitmap(false);
+            StringBuilder line = new StringBuilder();
+            if (state.levelCap != null) line.append("Nivel máx. ").append(state.levelCap);
+            if (state.lives != null) line.append(line.length() > 0 ? "   " : "").append("Vidas: ").append(state.lives);
+            pixels.text(font, line.toString(), textLeft, 2, width - MARGIN - 10 - textLeft, STATUS, Pixels.LEFT,
+                    PanelStyle.base(statusDark, true), PanelStyle.shadow(statusDark, true));
+        }
+
+        // Entries in two columns, then the shortcuts in one row.
+        int shortcutCount = cells.size() - entryCount;
+        int bottom = height - NOTE - (shortcutCount > 0 ? SHORTCUTS + GAP : 0);
+        int top = 2 + STATUS + GAP;
+        int rows = Math.max(4, (entryCount + 1) / 2);
+        int cellWidth = (width - 2 * MARGIN - GAP) / 2;
+        int cellHeight = Math.min(64, (bottom - top - GAP * (rows - 1)) / rows);
+        for (int index = 0; index < entryCount; index++) {
+            int x = MARGIN + (index % 2) * (cellWidth + GAP);
+            int y = top + (index / 2) * (cellHeight + GAP);
+            entry(pixels, font, cells.get(index), index, x, y, cellWidth, cellHeight);
+        }
+        if (shortcutCount > 0) {
+            int y = height - NOTE - SHORTCUTS;
+            int shortcutWidth = (width - 2 * MARGIN - GAP * (shortcutCount - 1)) / shortcutCount;
+            for (int i = 0; i < shortcutCount; i++) {
+                int index = entryCount + i;
+                shortcut(pixels, small, cells.get(index), index, MARGIN + i * (shortcutWidth + GAP), y,
+                        shortcutWidth, SHORTCUTS);
+            }
+        }
+        if (!note.isEmpty())
+            pixels.text(small, note, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
+                    PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
+    }
+
+    private void entry(Pixels pixels, Pixels.Font font, PauseMenuState.Choice choice, int index,
+            int x, int y, int width, int height) {
+        boolean selected = index == cursor;
+        boxes.add(new int[]{x, y, width, height});
+        boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
+        if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
+        Bitmap icon = icon(choice, selected);
+        // Every entry keeps the same icon column, so the labels line up.
+        int column = height - 8;
+        int textLeft = x + 14 + column;
+        if (icon != null) {
+            int size = Math.min(icon.getHeight(), column);
+            int wide = Math.min(icon.getWidth(), column);
+            pixels.alpha(usable ? 255 : 128);
+            pixels.image(icon, 0, 0, wide, size, x + 8 + (column - wide) / 2, y + (height - size) / 2);
+            pixels.alpha(255);
+        }
+        pixels.text(font, choice.label, textLeft, y, x + width - 8 - textLeft, height, Pixels.LEFT,
+                PanelStyle.base(dark || selected && focused, usable),
+                PanelStyle.shadow(dark || selected && focused, usable));
+        if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
+    }
+
+    private void shortcut(Pixels pixels, Pixels.Font font, PauseMenuState.Choice choice, int index,
+            int x, int y, int width, int height) {
+        boolean selected = index == cursor;
+        boxes.add(new int[]{x, y, width, height});
+        boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
+        if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
+        Bitmap icon = icon(choice, selected);
+        int labelTop = y + 4;
+        if (icon != null) {
+            int size = Math.min(icon.getHeight(), height - 26);
+            pixels.alpha(usable ? 255 : 128);
+            pixels.image(icon, 0, 0, Math.min(icon.getWidth(), size), size, x + (width - size) / 2, y + 4);
+            pixels.alpha(255);
+            labelTop = y + 4 + size;
+        }
+        String label = "repel".equals(choice.id) ? choice.label + (choice.on ? " ON" : " OFF") : choice.label;
+        pixels.text(font, label, x + 4, labelTop, width - 8, y + height - 4 - labelTop, Pixels.CENTER,
+                PanelStyle.base(dark || selected && focused, usable),
+                PanelStyle.shadow(dark || selected && focused, usable));
+        if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
+    }
+
+    /** The game's icon for a choice: its "A" picture, or "B" while selected. */
+    private Bitmap icon(PauseMenuState.Choice choice, boolean selected) {
+        if (art == null || state == null) return null;
+        String base = entryArt(choice.id);
+        if (base != null) {
+            String variant = selected ? "B" + (("bag".equals(choice.id) || "save".equals(choice.id))
+                    ? (state.gender == 1 ? "f" : "m") : "") : "A";
+            return art.image(GameFiles.PAUSE_MENU, base + variant);
+        }
+        switch (choice.id) {
+            case "rider": return art.image(GameFiles.PAUSE_MENU, "rider");
+            case "vial": return art.image(GameFiles.ITEMS, choice.on ? "VIAL" : "EMPTYVIAL");
+            case "radar": return art.image(GameFiles.ITEMS, "RADAR");
+            case "repel": return art.image(GameFiles.ITEMS, choice.on ? "INFREPEL" : "INFREPELOFF");
+            default: return null;
         }
     }
 

@@ -2,13 +2,18 @@
 package io.github.adrigm.indigo.display;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.Application;
 import android.app.Dialog;
 import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
@@ -43,14 +48,28 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final Renderer renderer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::refresh;
+    private final Runnable reclaim = this::reclaimFocus;
+    /** How long a lost focus may stay lost before the game takes it back, and how often it may. */
+    private static final long RECLAIM_DELAY = 400, RECLAIM_WINDOW = 10_000;
+    private static final int RECLAIMS = 3;
     private final boolean dualEnabled;
     private final String preferredPanel;
-    private final PartyIcons icons;
     private final MapArtwork mapArtwork;
-    private final MenuArt menuArt;
+    private final GameArt gameArt;
+    private MenuSounds sounds;
     private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private final Set<Long> panelKeys = new HashSet<>();
     private boolean visible;
+    /** Whether the game is Android's top resumed activity, the one the controller's keys go to. */
+    private boolean topResumed = true;
+    /**
+     * Whether the game's activity is resumed. SDL pauses the game only when
+     * it stops (multi-window), so the renderer still runs for a moment after
+     * HOME; a paused activity left on purpose and is never brought back.
+     */
+    private boolean resumed = true;
+    private long reclaimSince;
+    private int reclaims;
     private boolean closedByPlayer;
     private boolean panelFocus;
     private boolean focusOnAttach;
@@ -73,9 +92,25 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         manager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         dualEnabled = intent == null || intent.getBooleanExtra(DisplayRouting.EXTRA_PANEL_ENABLED, true);
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
-        icons = partyRoot == null ? null : new PartyIcons(partyRoot);
         mapArtwork = partyRoot == null ? null : new MapArtwork(partyRoot);
-        menuArt = partyRoot == null ? null : new MenuArt(partyRoot);
+        gameArt = partyRoot == null ? null : new GameArt(partyRoot);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            game.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityResumed(Activity activity) {
+                    resumed = true;
+                }
+
+                @Override public void onActivityPaused(Activity activity) {
+                    resumed = false;
+                    handler.removeCallbacks(reclaim);
+                }
+
+                @Override public void onActivityCreated(Activity activity, Bundle state) {}
+                @Override public void onActivityStarted(Activity activity) {}
+                @Override public void onActivityStopped(Activity activity) {}
+                @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+                @Override public void onActivityDestroyed(Activity activity) {}
+            });
     }
 
     public void start() {
@@ -281,7 +316,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     View createContents(Context context, boolean embedded) {
-        if (icons == null)
+        if (gameArt == null)
             return new PanelView(context, embedded, this::closeFromPanel);
         ExplorationPanel panel = new ExplorationPanel(context, embedded, this::closeFromPanel,
                 this::togglePanelFocus, new ExplorationPanel.Actions() {
@@ -289,9 +324,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                         ExplorationBridge.selectSection(tab, pocket, page);
                     }
 
-                    @Override public void requestOpenGameMenu(String menu) {
+                    @Override public void requestOpenGameMenu(String menu, int pocket) {
                         if ("map".equals(menu)) runAction("open_map", Collections.emptyList());
-                        if ("bag".equals(menu)) runAction("open_bag", Collections.emptyList());
+                        if ("bag".equals(menu)) runAction("open_bag", pocket >= 1 && pocket <= 99
+                                ? Collections.singletonList(Integer.toString(pocket)) : Collections.emptyList());
                     }
 
                     @Override public void requestUseItem(String item, String member) {
@@ -302,7 +338,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                     }
 
                     @Override public void requestPartyOrder(List<String> members) {
-                        runAction("reorder_party", members);
+                        // The swap needs nothing from the player, so the controller stays on the panel.
+                        runAction("reorder_party", members, false);
                     }
 
                     @Override public void requestBattleChoice(String token) {
@@ -317,9 +354,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                         runAction("pause_menu", Collections.singletonList(entry));
                     }
                 });
-        panel.setIconLoader(icons);
         panel.setMapLoader(mapArtwork);
-        panel.setMenuArt(menuArt);
+        if (gameArt != null && sounds == null) sounds = new MenuSounds(game, gameArt.files());
+        panel.setGameArt(gameArt, sounds);
         return panel;
     }
 
@@ -357,7 +394,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
      */
     public static boolean requestPauseMenu() {
         GameDisplays owner = active;
-        if (owner == null || owner.icons == null || !ExplorationBridge.secondaryPanelActive()
+        if (owner == null || owner.gameArt == null || !ExplorationBridge.secondaryPanelActive()
                 || !GameSettings.bOpensPanel(owner.game))
             return false;
         owner.handler.post(owner::showPauseMenu);
@@ -383,14 +420,55 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
             companion.releaseForwardedInput();
         panelFocus = focused;
         hatX = hatY = 0;
-        if (dialog instanceof Presentation) {
-            Window window = dialog.getWindow();
-            if (focused)
-                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-            else
-                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-        }
+        // The presentation stays unfocusable even while it has the controller:
+        // keys reach it through the game's window, and a touch on a window that
+        // cannot take focus leaves the game's screen as Android's focused display.
+        // A focusable panel let a tap move that focus to the bottom screen, and
+        // the game got no keys after the controller went back to it.
         ((ExplorationPanel) view).setPanelFocus(focused);
+    }
+
+    /**
+     * The game's activity gained or lost Android's top resumed place. While
+     * the panel is a presentation it covers the whole bottom screen, so
+     * losing that place there means a tap reached another window on that
+     * screen (the launcher behind the panel, as the panel opened): Android
+     * then sends the controller to that screen, and neither the game nor the
+     * panel gets it. The game takes its screen back, at most a few times in a
+     * row so as never to fight the system.
+     */
+    public void topResumedChanged(boolean top) {
+        topResumed = top;
+        handler.removeCallbacks(reclaim);
+        if (!top && resumed && visible)
+            handler.postDelayed(reclaim, RECLAIM_DELAY);
+    }
+
+    private void reclaimFocus() {
+        if (topResumed || !resumed || !visible || !renderer.isRunning() || !(dialog instanceof Presentation)
+                || !dialog.isShowing() || targetId == Display.INVALID_DISPLAY)
+            return;
+        long now = SystemClock.uptimeMillis();
+        if (now - reclaimSince > RECLAIM_WINDOW) {
+            reclaimSince = now;
+            reclaims = 0;
+        }
+        if (++reclaims > RECLAIMS)
+            return;
+        try {
+            ActivityManager activities = game.getSystemService(ActivityManager.class);
+            for (ActivityManager.AppTask task : activities.getAppTasks()) {
+                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                int id = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? info.taskId : info.id;
+                if (id != game.getTaskId())
+                    continue;
+                task.moveToFront();
+                Log.i(DisplayRouting.TAG, "focus-reclaimed display=" + DisplayRouting.currentId(game));
+                return;
+            }
+        } catch (RuntimeException error) {
+            Log.w(DisplayRouting.TAG, "focus-reclaim-failed reason=" + error.getClass().getSimpleName());
+        }
     }
 
     public boolean dispatchPanelKey(KeyEvent event) {
@@ -404,7 +482,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (event.getRepeatCount() > 0 && !panelKeys.contains(identity)) return false;
-        if (key == KeyEvent.KEYCODE_BUTTON_SELECT && visible && icons != null) {
+        if (key == KeyEvent.KEYCODE_BUTTON_SELECT && visible && gameArt != null) {
             if (event.getRepeatCount() == 0) {
                 panelKeys.add(identity);
                 if (view == null) {
@@ -441,8 +519,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         ExplorationPanel panel = (ExplorationPanel) view;
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) {
-            if (event.getRepeatCount() == 0 && !panel.dismissPrompt() && !panel.handleBattleCancel())
+            if (event.getRepeatCount() == 0 && !panel.back()) {
+                if (sounds != null) sounds.play(MenuSounds.CANCEL);
                 togglePanelFocus();
+            }
             return true;
         }
         return panel.handlePanelKey(event) || KeyEvent.isGamepadButton(key)
@@ -507,8 +587,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                 return;
             }
             // The game already says how a menu entry went; the panel only speaks when it failed.
-            boolean quiet = (battle && "ok".equals(code))
-                    || (menu && ("ok".equals(code) || "opened".equals(code) || "no_effect".equals(code)));
+            // Coming back from a game screen needs no note: the panel is simply there again.
+            boolean quiet = (battle && "ok".equals(code)) || ("reorder_party".equals(action) && "ok".equals(code))
+                    || "opened".equals(code) || (menu && ("ok".equals(code) || "no_effect".equals(code)));
             String message = quiet ? null : resultMessage(code, action);
             if (view == panel) {
                 panel.setActionPending(false);

@@ -224,9 +224,19 @@ module IndigoAndroid
       (@contexts || []).each { |root| root[:cover][:sprite].visible = false if root[:cover] }
     end
 
-    def self.row(label, action, detail = "", enabled = true, delegate = false)
+    # `art` carries what the companion needs to draw a choice as the game
+    # does: a move's type row in the type pictures and its PP.
+    def self.row(label, action, detail = "", enabled = true, delegate = false, art = nil)
       { label: text(label, 128), detail: text(detail), enabled: !!enabled,
-        delegate: !!delegate, action: action }
+        delegate: !!delegate, action: action, art: art }
+    end
+
+    def self.move_art(move, battler)
+      type = move.respond_to?(:display_type) ? move.display_type(battler) : read(move, :type)
+      { "typeIcon" => PartyAdapter.icon_row(GameData::Type, type),
+        "pp" => read(move, :pp, 0).to_i, "maxPp" => read(move, :total_pp, 0).to_i }
+    rescue StandardError
+      nil
     end
 
     def self.rows(entry)
@@ -244,7 +254,8 @@ module IndigoAndroid
           next unless move && read(move, :id)
           allowed = @battle.pbCanChooseMove?(entry[:actor], index, false)
           detail = "PP #{read(move, :pp, 0)}/#{read(move, :total_pp, 0)}"
-          result << row(read(move, :name), [:cursor, index, read(move, :id)], detail, allowed)
+          result << row(read(move, :name), [:cursor, index, read(move, :id)], detail, allowed, false,
+                        move_art(move, battler))
         end
         if entry[:special] && read(entry[:window], :mode, 0).to_i > 0
           label = entry[:special] == :mega ? "Megaevolución" : "Mecánica especial"
@@ -304,12 +315,33 @@ module IndigoAndroid
       result
     end
 
+    # The pocket's name as the Bag shows it (Settings.bag_pocket_names is 1-based by pocket).
+    def self.pocket_name(pocket)
+      return nil unless pocket > 0 && defined?(Settings) && Settings.respond_to?(:bag_pocket_names)
+      name = Settings.bag_pocket_names[pocket - 1]
+      name ? text(name, 40) : nil
+    rescue StandardError
+      nil
+    end
+
+    # Where the battler stands in the player's party, for the panel to show its icon; nil when it is not the player's.
+    def self.party_slot(battler)
+      pokemon = battler ? read(battler, :pokemon) : nil
+      party = defined?($player) && $player ? read($player, :party, []) : []
+      return nil unless pokemon && party.is_a?(Array)
+      slot = party.index { |member| member.equal?(pokemon) }
+      slot && slot < 6 ? slot : nil
+    rescue StandardError
+      nil
+    end
+
     def self.busy_snapshot(entry = context)
       actor = entry ? entry[:actor].to_i : -1
       battler = actor >= 0 ? read(@battle, :battlers, [])[actor] : nil
       { "battleId" => @battle_id, "decisionId" => nil, "phase" => "busy",
         "turn" => [read(@battle, :turnCount, 0).to_i, 0].max,
         "actorIndex" => actor, "actorName" => battler ? text(read(battler, :name), 128) : nil,
+        "actorParty" => party_slot(battler),
         "prompt" => "Continúa en la pantalla del juego.", "canCancel" => false,
         "cursorToken" => nil, "options" => [] }
     end
@@ -327,6 +359,11 @@ module IndigoAndroid
       base["phase"] = entry[:phase]
       base["prompt"] = text(entry[:prompt])
       base["canCancel"] = !!entry[:can_cancel]
+      base["mode"] = entry[:mode].to_i.clamp(0, 9) if entry[:kind] == :command
+      if entry[:kind] == :bag
+        pocket = pocket_name(read(entry[:window], :pocket, 0).to_i)
+        base["prompt"] = "#{pocket} · #{base["prompt"]}" if pocket
+      end
       # Do not retain `base`: its envelope/options are filled below. Holding the
       # mutable envelope would change this fingerprint after storing it.
       fingerprint = [base["phase"], base["turn"], base["actorIndex"], base["actorName"],
@@ -341,8 +378,9 @@ module IndigoAndroid
       base["options"] = choices.each_with_index.map do |choice, index|
         token = "#{entry[:decision_id]}-o#{index}"
         entry[:actions][token] = choice
-        { "token" => token, "label" => choice[:label], "enabled" => choice[:enabled],
-          "detail" => choice[:detail], "delegate" => choice[:delegate] }
+        option = { "token" => token, "label" => choice[:label], "enabled" => choice[:enabled],
+                   "detail" => choice[:detail], "delegate" => choice[:delegate] }
+        choice[:art] ? option.merge(choice[:art]) : option
       end
       cursor = if %i[party bag_party].include?(entry[:kind])
                  entry[:owner].instance_variable_get(:@activecmd)
@@ -527,7 +565,7 @@ module IndigoAndroid
 
       def pbCommandMenuEx(actor, labels, mode = 0, &block)
         IndigoAndroid::BattleAdapter.with_context(self, :command, "command", actor,
-          labels: labels.drop(1).first(4), prompt: labels[0], can_cancel: mode > 0) { super }
+          labels: labels.drop(1).first(4), prompt: labels[0], can_cancel: mode > 0, mode: mode) { super }
       end
 
       def pbFightMenu(actor, special = nil, &block)
@@ -608,7 +646,7 @@ module IndigoAndroid
         root = IndigoAndroid::BattleAdapter.family_root
         return super unless root && root[:kind] == :item_root
         IndigoAndroid::BattleAdapter.with_context(self, :bag, "item", root[:actor],
-          prompt: "Elige un objeto de este bolsillo.") { super }
+          prompt: "Elige un objeto.") { super }
       end
 
       def pbShowCommands(prompt, labels, index = 0, &block)

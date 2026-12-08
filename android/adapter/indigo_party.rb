@@ -55,6 +55,30 @@ module IndigoAndroid
       entry ? text(entry.name) : text(id)
     end
 
+    # The row of a registry entry in the game's icon sheets (types.png, statuses.png).
+    def self.icon_row(registry, id)
+      entry = id.nil? ? nil : registry.try_get(id)
+      row = entry && entry.respond_to?(:icon_position) ? entry.icon_position : nil
+      row.is_a?(Integer) && row.between?(0, 63) ? row : nil
+    rescue StandardError
+      nil
+    end
+
+    # The status icon the party screen shows: fainted, a status, or Pokérus,
+    # with the same rows the game uses in statuses.png.
+    def self.status_icon(copy, status_id)
+      return nil unless defined?(GameData::Status) && GameData::Status.respond_to?(:count)
+      if read(copy, :fainted?, false)
+        GameData::Status.count - 1
+      elsif status_id && status_id != :NONE
+        icon_row(GameData::Status, status_id)
+      elsif read(copy, :pokerusStage, 0) == 1
+        GameData::Status.count
+      end
+    rescue StandardError
+      nil
+    end
+
     def self.scene_name
       scene = defined?($scene) ? $scene : nil
       name = scene ? scene.class.name.to_s : ""
@@ -133,11 +157,18 @@ module IndigoAndroid
         "maxHp" => copy.totalhp.to_i,
         "status" => status_id && status_id != :NONE ? localized(GameData::Status, status_id) : nil,
         "item" => item ? text(item.name, 96) : nil,
+        "itemId" => item ? text(item.id, 64) : nil,
         "iconPath" => icon_path(copy),
+        "gender" => read(copy, :gender, 2).to_i.clamp(0, 2),
+        "shiny" => !!read(copy, :shiny?, false),
+        "egg" => !!read(copy, :egg?, false),
+        "statusIcon" => status_icon(copy, status_id),
         "types" => copy.types.first(4).map { |id| localized(GameData::Type, id) },
+        "typeIcons" => copy.types.first(4).map { |id| icon_row(GameData::Type, id) },
         "moves" => copy.moves.first(8).compact.map { |move|
           { "id" => text(move.id, 64), "name" => text(move.name, 80),
-            "pp" => move.pp.to_i, "maxPp" => move.total_pp.to_i }
+            "pp" => move.pp.to_i, "maxPp" => move.total_pp.to_i,
+            "typeIcon" => icon_row(GameData::Type, read(move, :type)) }
         }
       }
     end
@@ -151,6 +182,8 @@ module IndigoAndroid
         "capabilities" => player ? ["view_party"] : [],
         "party" => player ? player.party.first(6).compact.map { |pokemon| member(pokemon) } : []
       }
+      look = defined?(PauseMenu) ? PauseMenu.look : nil
+      state["look"] = look if look
       if player && defined?(Exploration) && defined?(ExplorationCommands)
         section, pocket, page = selection
         ready = scene == "overworld" && !!ExplorationCommands.ready?
@@ -302,8 +335,13 @@ module IndigoAndroid
     def self.command_arguments(action, arguments)
       return nil unless arguments.all? { |str| str.match?(/\A[A-Za-z0-9._-]{1,128}\z/) }
       case action
-      when "open_map", "open_bag"
+      when "open_map"
         arguments.empty? ? {} : nil
+      when "open_bag"
+        # Optionally the pocket the panel shows, so the game's Bag opens on it.
+        if arguments.empty? then {}
+        elsif arguments.length == 1 && arguments[0].match?(/\A[1-9][0-9]?\z/) then { "pocket" => arguments[0].to_i }
+        end
       when "reorder_party"
         { "memberIds" => arguments } if arguments.length.between?(2, 6)
       when "use_item"
@@ -438,8 +476,21 @@ module IndigoAndroid
         end
         result = super
         IndigoAndroid::PartyAdapter.tick
+        IndigoAndroid::PartyAdapter.report_fps
         result
       end
+    end
+
+    # The side menu's FPS counter shows what the game reports once a second.
+    def self.report_fps
+      return unless @bridge_supported
+      now = clock
+      return if @next_fps && now < @next_fps
+      @next_fps = now + 1.0
+      return unless Graphics.respond_to?(:average_frame_rate)
+      Android.bridge("fps", Graphics.average_frame_rate.round.to_s)
+    rescue StandardError
+      @next_fps = clock + 10.0
     end
 
     def self.install!

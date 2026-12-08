@@ -9,8 +9,12 @@ end
 
 module Android
   class << self
-    attr_accessor :answer, :asked
-    def bridge(command, _value)
+    attr_accessor :answer, :asked, :fps
+    def bridge(command, value)
+      if command == "fps"
+        (self.fps ||= []) << value
+        return ""
+      end
       raise "unexpected bridge method #{command}" unless command == "indigo.menu.request"
       self.asked += 1
       answer
@@ -316,6 +320,59 @@ $calls = []
 check([menu.run("vial", player), menu.run("radar", player), menu.run("repel", player)],
       %w[opened opened opened], "shortcuts keep the menu open")
 check($calls.map(&:first) - %i[straighten map_update], %i[vial radar repel], "shortcut functions")
+
+# The look the companion copies from the game's options.
+check(menu.look, nil, "no options loaded yet")
+module Settings
+  MENU_WINDOWSKINS = ["black", "choice 2", "../escape"].freeze
+end
+Struct.new("System", :frame, :sevolume)
+$PokemonSystem = Struct::System.new(1, 80)
+check(menu.look, { "menuSkin" => "choice 2", "seVolume" => 80 }, "menu frame and volume")
+$PokemonSystem = Struct::System.new(2, 140)
+check(menu.look, { "seVolume" => 100 }, "an unsafe frame name is left out and the volume capped")
+$PokemonSystem = Struct::System.new(9, nil)
+check(menu.look, {}, "a frame out of the list")
+
+# Icon rows for the party screen's status and type pictures.
+module GameData
+  Entry = Struct.new(:id, :icon_position)
+  module Status
+    ROWS = { SLEEP: 0, POISON: 1, BURN: 2, PARALYSIS: 3, FROZEN: 4 }.freeze
+    def self.try_get(id)
+      ROWS.key?(id) ? Entry.new(id, ROWS[id]) : nil
+    end
+    def self.count
+      6
+    end
+  end
+  module Type
+    def self.try_get(id)
+      { FIRE: Entry.new(:FIRE, 9), ODD: Entry.new(:ODD, "x") }[id]
+    end
+  end
+end
+Struct.new("Mon", :fainted?, :pokerusStage)
+party = IndigoAndroid::PartyAdapter
+check(party.status_icon(Struct::Mon.new(true, 0), :BURN), 5, "fainted wins over a status")
+check(party.status_icon(Struct::Mon.new(false, 0), :BURN), 2, "a status")
+check(party.status_icon(Struct::Mon.new(false, 1), :NONE), 6, "Pokérus with no status")
+check(party.status_icon(Struct::Mon.new(false, 0), :NONE), nil, "healthy")
+check([party.icon_row(GameData::Type, :FIRE), party.icon_row(GameData::Type, :ODD),
+       party.icon_row(GameData::Type, :NOPE)], [9, nil, nil], "type rows")
+
+# The side menu's FPS counter: once a second, rounded.
+module Graphics
+  def self.average_frame_rate
+    39.6
+  end
+end
+party.instance_variable_set(:@bridge_supported, true)
+3.times { party.report_fps }
+check(Android.fps, ["40"], "one report a second")
+party.instance_variable_set(:@next_fps, nil)
+party.report_fps
+check(Android.fps, %w[40 40], "the next second reports again")
 
 # B on the map.
 IndigoAndroid::PartyAdapter.instance_variable_set(:@battle_companion_visible, false)
