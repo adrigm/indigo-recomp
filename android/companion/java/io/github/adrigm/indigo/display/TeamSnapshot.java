@@ -121,12 +121,16 @@ public final class TeamSnapshot {
         public final String name;
         public final int pp;
         public final int maxPp;
+        /** Row of the move's type in Graphics/UI/types.png, or -1. */
+        public final int typeIcon;
 
         private Move(JSONObject object) throws JSONException {
             id = string(object, "id", 128, false);
             name = string(object, "name", 128, false);
             maxPp = integer(object, "maxPp", 0, Integer.MAX_VALUE);
             pp = integer(object, "pp", 0, maxPp);
+            typeIcon = object.has("typeIcon") && !object.isNull("typeIcon")
+                    ? integer(object, "typeIcon", 0, 63) : -1;
         }
     }
 

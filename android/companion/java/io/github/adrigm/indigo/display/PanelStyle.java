@@ -16,6 +16,8 @@ final class PanelStyle {
     static final String SMALL_FONT = "power green small";
     static final String NARROW_FONT = "power green narrow";
     static final int FONT_SIZE = 27, SMALL_FONT_SIZE = 21, NARROW_FONT_SIZE = 27;
+    /** MessageConfig's FONT_Y_OFFSET, the same for the three fonts. */
+    static final int FONT_Y_OFFSET = 8;
     /** Frame 0 of the game's menu frames, its default. */
     static final String DEFAULT_SKIN = "black";
 
@@ -39,15 +41,15 @@ final class PanelStyle {
     private PanelStyle() {}
 
     static Pixels.Font font(GameArt art) {
-        return new Pixels.Font(art == null ? null : art.font(FONT), FONT_SIZE, 0);
+        return new Pixels.Font(art == null ? null : art.font(FONT), FONT_SIZE, FONT_Y_OFFSET);
     }
 
     static Pixels.Font smallFont(GameArt art) {
-        return new Pixels.Font(art == null ? null : art.font(SMALL_FONT), SMALL_FONT_SIZE, 0);
+        return new Pixels.Font(art == null ? null : art.font(SMALL_FONT), SMALL_FONT_SIZE, FONT_Y_OFFSET);
     }
 
     static Pixels.Font narrowFont(GameArt art) {
-        return new Pixels.Font(art == null ? null : art.font(NARROW_FONT), NARROW_FONT_SIZE, 0);
+        return new Pixels.Font(art == null ? null : art.font(NARROW_FONT), NARROW_FONT_SIZE, FONT_Y_OFFSET);
     }
 
     /**

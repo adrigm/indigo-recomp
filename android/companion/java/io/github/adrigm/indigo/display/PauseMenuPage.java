@@ -60,7 +60,7 @@ final class PauseMenuPage extends PixelView {
         cursor = 0;
         for (int i = 0; i < cells.size(); i++) if (cells.get(i).id.equals(selected)) cursor = i;
         if (next == null) note = !connected ? "En pausa" : playing ? "" : "Carga una partida para ver el menú.";
-        else note = usable ? "" : "El menú se puede usar cuando vuelvas a moverte por el mapa.";
+        else note = usable ? "" : "Podrás usar el menú al volver al mapa.";
         redraw();
     }
 

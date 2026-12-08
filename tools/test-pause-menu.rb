@@ -9,8 +9,12 @@ end
 
 module Android
   class << self
-    attr_accessor :answer, :asked
-    def bridge(command, _value)
+    attr_accessor :answer, :asked, :fps
+    def bridge(command, value)
+      if command == "fps"
+        (self.fps ||= []) << value
+        return ""
+      end
       raise "unexpected bridge method #{command}" unless command == "indigo.menu.request"
       self.asked += 1
       answer
@@ -356,6 +360,19 @@ check(party.status_icon(Struct::Mon.new(false, 1), :NONE), 6, "Pokérus with no 
 check(party.status_icon(Struct::Mon.new(false, 0), :NONE), nil, "healthy")
 check([party.icon_row(GameData::Type, :FIRE), party.icon_row(GameData::Type, :ODD),
        party.icon_row(GameData::Type, :NOPE)], [9, nil, nil], "type rows")
+
+# The side menu's FPS counter: once a second, rounded.
+module Graphics
+  def self.average_frame_rate
+    39.6
+  end
+end
+party.instance_variable_set(:@bridge_supported, true)
+3.times { party.report_fps }
+check(Android.fps, ["40"], "one report a second")
+party.instance_variable_set(:@next_fps, nil)
+party.report_fps
+check(Android.fps, %w[40 40], "the next second reports again")
 
 # B on the map.
 IndigoAndroid::PartyAdapter.instance_variable_set(:@battle_companion_visible, false)

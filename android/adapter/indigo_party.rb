@@ -167,7 +167,8 @@ module IndigoAndroid
         "typeIcons" => copy.types.first(4).map { |id| icon_row(GameData::Type, id) },
         "moves" => copy.moves.first(8).compact.map { |move|
           { "id" => text(move.id, 64), "name" => text(move.name, 80),
-            "pp" => move.pp.to_i, "maxPp" => move.total_pp.to_i }
+            "pp" => move.pp.to_i, "maxPp" => move.total_pp.to_i,
+            "typeIcon" => icon_row(GameData::Type, read(move, :type)) }
         }
       }
     end
@@ -470,8 +471,21 @@ module IndigoAndroid
         end
         result = super
         IndigoAndroid::PartyAdapter.tick
+        IndigoAndroid::PartyAdapter.report_fps
         result
       end
+    end
+
+    # The side menu's FPS counter shows what the game reports once a second.
+    def self.report_fps
+      return unless @bridge_supported
+      now = clock
+      return if @next_fps && now < @next_fps
+      @next_fps = now + 1.0
+      return unless Graphics.respond_to?(:average_frame_rate)
+      Android.bridge("fps", Graphics.average_frame_rate.round.to_s)
+    rescue StandardError
+      @next_fps = clock + 10.0
     end
 
     def self.install!

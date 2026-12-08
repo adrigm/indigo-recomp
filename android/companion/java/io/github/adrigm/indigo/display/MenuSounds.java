@@ -8,14 +8,14 @@ import android.media.SoundPool;
 import java.io.File;
 
 /**
- * The game's own menu sounds for the companion: moving the cursor, choosing
- * and going back. Read from the imported copy; silent when the copy lacks
+ * The game's own menu sounds for the companion: moving the cursor, choosing,
+ * going back and refusing. Read from the imported copy; silent when the copy lacks
  * them or the player turned them off in Ajustes.
  */
 final class MenuSounds {
-    static final int CURSOR = 0, DECISION = 1, CANCEL = 2;
+    static final int CURSOR = 0, DECISION = 1, CANCEL = 2, BUZZER = 3;
     /** Essentials 21 names, in the order above. */
-    private static final String[] NAMES = {"GUI sel cursor", "GUI sel decision", "GUI sel cancel"};
+    private static final String[] NAMES = {"GUI sel cursor", "GUI sel decision", "GUI sel cancel", "GUI sel buzzer"};
     private static final long FILE_LIMIT = 1024L * 1024;
 
     private final Context context;

@@ -45,7 +45,6 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final Runnable refresh = this::refresh;
     private final boolean dualEnabled;
     private final String preferredPanel;
-    private final PartyIcons icons;
     private final MapArtwork mapArtwork;
     private final GameArt gameArt;
     private MenuSounds sounds;
@@ -74,7 +73,6 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         manager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         dualEnabled = intent == null || intent.getBooleanExtra(DisplayRouting.EXTRA_PANEL_ENABLED, true);
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
-        icons = partyRoot == null ? null : new PartyIcons(partyRoot);
         mapArtwork = partyRoot == null ? null : new MapArtwork(partyRoot);
         gameArt = partyRoot == null ? null : new GameArt(partyRoot);
     }
@@ -282,7 +280,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     }
 
     View createContents(Context context, boolean embedded) {
-        if (icons == null)
+        if (gameArt == null)
             return new PanelView(context, embedded, this::closeFromPanel);
         ExplorationPanel panel = new ExplorationPanel(context, embedded, this::closeFromPanel,
                 this::togglePanelFocus, new ExplorationPanel.Actions() {
@@ -318,7 +316,6 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                         runAction("pause_menu", Collections.singletonList(entry));
                     }
                 });
-        panel.setIconLoader(icons);
         panel.setMapLoader(mapArtwork);
         if (gameArt != null && sounds == null) sounds = new MenuSounds(game, gameArt.files());
         panel.setGameArt(gameArt, sounds);
@@ -359,7 +356,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
      */
     public static boolean requestPauseMenu() {
         GameDisplays owner = active;
-        if (owner == null || owner.icons == null || !ExplorationBridge.secondaryPanelActive()
+        if (owner == null || owner.gameArt == null || !ExplorationBridge.secondaryPanelActive()
                 || !GameSettings.bOpensPanel(owner.game))
             return false;
         owner.handler.post(owner::showPauseMenu);
@@ -406,7 +403,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (event.getRepeatCount() > 0 && !panelKeys.contains(identity)) return false;
-        if (key == KeyEvent.KEYCODE_BUTTON_SELECT && visible && icons != null) {
+        if (key == KeyEvent.KEYCODE_BUTTON_SELECT && visible && gameArt != null) {
             if (event.getRepeatCount() == 0) {
                 panelKeys.add(identity);
                 if (view == null) {

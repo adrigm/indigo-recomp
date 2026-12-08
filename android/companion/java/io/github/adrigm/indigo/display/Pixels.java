@@ -15,7 +15,10 @@ import android.graphics.Typeface;
 final class Pixels {
     static final int LEFT = 0, CENTER = 1, RIGHT = 2;
 
-    /** A font of the game at the size the game uses it, or a stand-in. */
+    /**
+     * A font of the game, or a stand-in, as the game sets it: its size in the
+     * scripts and how far Essentials lifts its text ({@code text_offset_y}).
+     */
     static final class Font {
         final Typeface typeface;
         final int size;
@@ -26,6 +29,11 @@ final class Pixels {
             this.size = size;
             this.yOffset = yOffset;
         }
+
+        /** mkxp-z opens a font at 90% of the size the scripts ask for, cut to whole pixels. */
+        int pixelSize() {
+            return Math.max(1, (int) (size * 0.90f));
+        }
     }
 
     private final Canvas canvas;
@@ -34,6 +42,7 @@ final class Pixels {
     private final Paint fill = new Paint();
     private final Rect source = new Rect();
     private final Rect target = new Rect();
+    private final Rect bounds = new Rect();
 
     Pixels(Canvas canvas) {
         this.canvas = canvas;
@@ -85,6 +94,14 @@ final class Pixels {
         canvas.drawBitmap(bitmap, source, target, image);
     }
 
+    /** Stretches part of a picture over a box, without smoothing: used to carry a background's edge outwards. */
+    void stretch(Bitmap bitmap, int sx, int sy, int sw, int sh, int x, int y, int width, int height) {
+        if (bitmap == null || width <= 0 || height <= 0) return;
+        source.set(sx, sy, sx + sw, sy + sh);
+        target.set(x, y, x + width, y + height);
+        canvas.drawBitmap(bitmap, source, target, image);
+    }
+
     void alpha(int alpha) {
         image.setAlpha(alpha);
     }
@@ -96,7 +113,7 @@ final class Pixels {
     }
 
     /**
-     * Writes one line inside a box, vertically centred like RGSS draw_text,
+     * Writes one line inside a box, its capitals centred in the box's height,
      * with the game's shadow: the shadow colour one step right, down and
      * diagonally (2 game pixels), then the base colour on top.
      */
@@ -106,9 +123,28 @@ final class Pixels {
         String line = fit(value, width);
         int drawn = Math.round(text.measureText(line));
         int left = align == CENTER ? x + (width - drawn) / 2 : align == RIGHT ? x + width - drawn : x;
+        // Pixel fonts keep a tall empty band over their letters, so the line's
+        // own height would sit them low: centre the capitals instead.
+        text.getTextBounds("H", 0, 1, bounds);
+        int capital = Math.max(1, -bounds.top);
+        draw(line, left, y + (height + capital) / 2, base, shadow);
+    }
+
+    /**
+     * Writes text where the game's scripts would with pbDrawTextPositions:
+     * {@code x} is the left, centre or right edge, and the line's top is
+     * {@code y} lifted by the font's offset, as Essentials' draw_text does.
+     */
+    void textAt(Font font, String value, int x, int y, int align, int base, int shadow) {
+        if (value == null || value.isEmpty()) return;
+        apply(font);
+        int drawn = Math.round(text.measureText(value));
+        int left = align == CENTER ? x - drawn / 2 : align == RIGHT ? x - drawn : x;
         Paint.FontMetricsInt metrics = text.getFontMetricsInt();
-        int lineHeight = metrics.descent - metrics.ascent;
-        int baseline = y + (height - lineHeight) / 2 - metrics.ascent + font.yOffset;
+        draw(value, left, y - font.yOffset - metrics.ascent, base, shadow);
+    }
+
+    private void draw(String line, int left, int baseline, int base, int shadow) {
         if (shadow != 0) {
             text.setColor(shadow);
             canvas.drawText(line, left + 2, baseline, text);
@@ -130,7 +166,7 @@ final class Pixels {
 
     private void apply(Font font) {
         text.setTypeface(font.typeface);
-        text.setTextSize(font.size);
+        text.setTextSize(font.pixelSize());
     }
 
     /**

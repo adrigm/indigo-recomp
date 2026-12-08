@@ -72,7 +72,7 @@ public final class ExplorationPanel extends LinearLayout {
     private final TextView feedback;
     private final FrameLayout content;
     private final View[] pages = new View[5];
-    private final PartyPanel party;
+    private final TeamPage team;
     private final BattlePanel battle;
     private final PauseMenuPage home;
     private final ScrollView mapScroll;
@@ -107,7 +107,6 @@ public final class ExplorationPanel extends LinearLayout {
     private final Button promptConfirm;
     private final Button promptCancel;
     private final HashSet<Integer> heldKeys = new HashSet<>();
-    private final ArrayList<TeamSnapshot.Member> orderedParty = new ArrayList<>();
     private TeamSnapshot snapshot;
     private boolean connected;
     private boolean panelFocus;
@@ -127,8 +126,6 @@ public final class ExplorationPanel extends LinearLayout {
     private boolean mapLoading;
     private Runnable promptAction;
     private boolean confirmSelected = true;
-    private boolean ordering;
-    private int orderCursor;
     private String activeBattleId;
     private int beforeBattleTab;
     private boolean battleMode;
@@ -158,11 +155,16 @@ public final class ExplorationPanel extends LinearLayout {
         content = new FrameLayout(context);
         addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
 
-        LinearLayout teamPage = column();
-        party = new PartyPanel(context, embedded, close, toggleFocus);
-        party.setHeaderVisible(false);
-        teamPage.addView(party, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-        pages[TEAM] = teamPage;
+        team = new TeamPage(context, new TeamPage.Listener() {
+            @Override public void reorder(List<String> memberIds) {
+                if (canAct("reorder_party")) sendAction(() -> ExplorationPanel.this.actions.requestPartyOrder(memberIds));
+                else showActionResult("Podrás cambiar el orden al volver al mapa.");
+            }
+            @Override public void reorderRefused() {
+                showActionResult("Podrás cambiar el orden al volver al mapa.");
+            }
+        });
+        pages[TEAM] = team;
 
         mapScroll = new ScrollView(context);
         mapScroll.setFillViewport(true);
@@ -307,13 +309,13 @@ public final class ExplorationPanel extends LinearLayout {
         updateActions();
     }
 
-    public void setIconLoader(PartyPanel.IconLoader loader) { party.setIconLoader(loader); }
-
     /** The game's look for the pixel-drawn parts: fonts, frames, icons and menu sounds. */
     void setGameArt(GameArt art, MenuSounds sounds) {
         tabStrip.setArt(art);
         home.setArt(art);
         home.setSounds(sounds);
+        team.setArt(art);
+        team.setSounds(sounds);
         this.art = art;
         this.sounds = sounds;
     }
@@ -352,7 +354,7 @@ public final class ExplorationPanel extends LinearLayout {
             if (art != null) art.setMenuSkin(next.menuSkin);
             if (sounds != null && next.seVolume >= 0) sounds.setGameVolume(next.seVolume);
         }
-        party.render(next, connected);
+        team.render(next, connected);
         battle.render(next == null ? null : next.battle, connected);
         home.render(next == null ? null : next.menu,
                 connected && next != null && next.explorationReady && next.capabilities.contains("pause_menu"), connected,
@@ -372,12 +374,12 @@ public final class ExplorationPanel extends LinearLayout {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setPanelFocus(focused)); return; }
         panelFocus = focused;
         tabStrip.setPanelFocus(focused);
-        party.setPanelFocus(focused && tab == TEAM);
+        team.setPanelFocus(focused && tab == TEAM);
         battle.setPanelFocus(focused && tab == BATTLE);
         home.setPanelFocus(focused && tab == HOME);
         setFocusable(focused);
         setFocusableInTouchMode(focused);
-        if (focused && tab != TEAM) requestFocus();
+        if (focused) requestFocus();
         updateNavigationStyle();
     }
 
@@ -401,8 +403,6 @@ public final class ExplorationPanel extends LinearLayout {
         if (promptOverlay.getVisibility() != VISIBLE) return false;
         promptOverlay.setVisibility(GONE);
         promptAction = null;
-        ordering = false;
-        orderedParty.clear();
         updateNavigationStyle();
         return true;
     }
@@ -415,9 +415,8 @@ public final class ExplorationPanel extends LinearLayout {
         if (event == null) return false;
         int key = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_UP) {
-            boolean childHandled = party.handlePanelKey(event);
             boolean battleHandled = battle.handlePanelKey(event);
-            return heldKeys.remove(key) || childHandled || battleHandled || (panelFocus && panelKey(key));
+            return heldKeys.remove(key) || battleHandled || (panelFocus && panelKey(key));
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (key == KeyEvent.KEYCODE_BUTTON_SELECT) {
@@ -428,7 +427,8 @@ public final class ExplorationPanel extends LinearLayout {
         if (!panelFocus || !panelKey(key)) return false;
         heldKeys.add(key);
         if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_ESCAPE) {
-            if (event.getRepeatCount() == 0 && !dismissPrompt() && !handleBattleCancel() && toggleFocus != null) toggleFocus.run();
+            if (event.getRepeatCount() == 0 && !dismissPrompt() && !(tab == TEAM && team.cancelSwap())
+                    && !handleBattleCancel() && toggleFocus != null) toggleFocus.run();
             return true;
         }
         if (promptOverlay.getVisibility() == VISIBLE) { handlePromptKey(event); return true; }
@@ -445,11 +445,11 @@ public final class ExplorationPanel extends LinearLayout {
         }
         if (tab == BATTLE) return battle.handlePanelKey(event) || panelKey(key);
         if (tab == HOME) return home.handlePanelKey(event) || panelKey(key);
+        if (tab == TEAM) return team.handlePanelKey(event) || panelKey(key);
         if (key == KeyEvent.KEYCODE_BUTTON_X) {
-            if (event.getRepeatCount() == 0) { if (tab == TEAM) openPartyOrder(); else openOriginalMenu(tab == MAP ? "map" : "bag"); }
+            if (event.getRepeatCount() == 0) openOriginalMenu(tab == MAP ? "map" : "bag");
             return true;
         }
-        if (tab == TEAM) return party.handlePanelKey(event) || panelKey(key);
         if (tab == MAP) {
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) mapScroll.smoothScrollBy(0, dp(45) * (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1));
             else if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(TEAM, true);
@@ -480,6 +480,7 @@ public final class ExplorationPanel extends LinearLayout {
         pixelScale = scale;
         tabStrip.setPixelScale(scale);
         home.setPixelScale(scale);
+        team.setPixelScale(scale);
         LayoutParams params = (LayoutParams) tabStrip.getLayoutParams();
         params.height = TabStrip.HEIGHT * scale;
         tabStrip.setLayoutParams(params);
@@ -491,7 +492,7 @@ public final class ExplorationPanel extends LinearLayout {
         tab = battleMode ? BATTLE : (next == HOME || next == TEAM || next == MAP || next == BAG ? next : HOME);
         for (int index = 0; index < pages.length; index++) pages[index].setVisibility(index == tab ? VISIBLE : GONE);
         tabStrip.setSelected(tab);
-        party.setPanelFocus(panelFocus && tab == TEAM);
+        team.setPanelFocus(panelFocus && tab == TEAM);
         battle.setPanelFocus(panelFocus && tab == BATTLE);
         home.setPanelFocus(panelFocus && tab == HOME);
         if (tab == MAP) renderMap();
@@ -685,76 +686,23 @@ public final class ExplorationPanel extends LinearLayout {
         sendAction(() -> actions.requestOpenGameMenu(menu));
     }
 
-    private void openPartyOrder() {
-        if(!canAct("reorder_party")||snapshot.party.size()<2) { showActionResult("No se puede cambiar el orden ahora."); return; }
-        orderedParty.clear(); orderedParty.addAll(snapshot.party); orderCursor=0;
-        ordering=true; promptAction=() -> {
-            if(!canAct("reorder_party")) return;
-            ArrayList<String> ids=new ArrayList<>();
-            for(TeamSnapshot.Member member:orderedParty) ids.add(member.id);
-            sendAction(() -> actions.requestPartyOrder(Collections.unmodifiableList(ids)));
-        };
-        promptTitle.setText("Ordenar equipo"); promptConfirm.setText("Aplicar orden");
-        confirmSelected=true; promptOverlay.setVisibility(VISIBLE);
-        rebuildOrderPrompt(); updatePromptStyle(); updateActions();
-    }
-
-    private void rebuildOrderPrompt() {
-        promptBody.removeAllViews();
-        for(int index=0;index<orderedParty.size();index++) {
-            final int slot=index;
-            Button label=button((index+1)+". "+orderedParty.get(index).name,false);
-            label.setActivated(index==orderCursor);
-            label.setOnClickListener(v -> { orderCursor=slot; rebuildOrderPrompt(); });
-            promptBody.addView(label,full(5));
-        }
-        LinearLayout moveButtons=row();
-        Button moveUp=button("↑ Subir",false);
-        moveUp.setEnabled(orderCursor>0);
-        moveUp.setOnClickListener(v -> moveOrderedMember(-1));
-        Button moveDown=button("Bajar ↓",false);
-        moveDown.setEnabled(orderCursor+1<orderedParty.size());
-        moveDown.setOnClickListener(v -> moveOrderedMember(1));
-        moveButtons.addView(moveUp,new LayoutParams(0,dp(40),1));
-        LayoutParams downParams=new LayoutParams(0,dp(40),1); downParams.leftMargin=dp(7);
-        moveButtons.addView(moveDown,downParams);
-        promptBody.addView(moveButtons,full(8));
-        if(orderCursor<promptBody.getChildCount()) promptBody.getChildAt(orderCursor).requestRectangleOnScreen(new android.graphics.Rect(0,0,promptBody.getChildAt(orderCursor).getWidth(),promptBody.getChildAt(orderCursor).getHeight()),false);
-    }
-
     private void showPrompt(String title,String message,Runnable action) {
-        ordering=false; promptAction=action; confirmSelected=true;
+        promptAction=action; confirmSelected=true;
         promptTitle.setText(title); promptBody.removeAllViews(); promptBody.addView(text(message,15,TEXT,false));
         promptConfirm.setText("Confirmar"); promptOverlay.setVisibility(VISIBLE); promptScroll.scrollTo(0,0); updatePromptStyle(); updateActions();
     }
 
-    private void moveOrderedMember(int direction) {
-        int next=orderCursor+direction;
-        if(next>=0&&next<orderedParty.size()) { Collections.swap(orderedParty,orderCursor,next); orderCursor=next; rebuildOrderPrompt(); }
-    }
-
     private void handlePromptKey(KeyEvent event) {
         int key=event.getKeyCode();
-        if(ordering) {
-            if(key==KeyEvent.KEYCODE_DPAD_UP) orderCursor=Math.max(0,orderCursor-1);
-            else if(key==KeyEvent.KEYCODE_DPAD_DOWN) orderCursor=Math.min(orderedParty.size()-1,orderCursor+1);
-            else if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT) {
-                int next=orderCursor+(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1);
-                if(next>=0&&next<orderedParty.size()) { Collections.swap(orderedParty,orderCursor,next); orderCursor=next; }
-            } else if(acceptKey(key)&&event.getRepeatCount()==0) { confirmPrompt(); return; }
-            rebuildOrderPrompt();
-        } else {
-            if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_UP) confirmSelected=true;
-            else if(key==KeyEvent.KEYCODE_DPAD_RIGHT||key==KeyEvent.KEYCODE_DPAD_DOWN) confirmSelected=false;
-            else if(acceptKey(key)&&event.getRepeatCount()==0) { if(confirmSelected) confirmPrompt(); else dismissPrompt(); }
-            updatePromptStyle();
-        }
+        if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_UP) confirmSelected=true;
+        else if(key==KeyEvent.KEYCODE_DPAD_RIGHT||key==KeyEvent.KEYCODE_DPAD_DOWN) confirmSelected=false;
+        else if(acceptKey(key)&&event.getRepeatCount()==0) { if(confirmSelected) confirmPrompt(); else dismissPrompt(); }
+        updatePromptStyle();
     }
 
     private void confirmPrompt() {
         if(actionPending||!ready()||promptAction==null) return;
         Runnable action=promptAction;
-        // Reorder callbacks read the private draft, so run before clearing it.
         action.run(); dismissPrompt();
     }
 
@@ -778,6 +726,7 @@ public final class ExplorationPanel extends LinearLayout {
         previousPage.setEnabled(connected&&actions!=null&&currentPage>0);
         nextPage.setEnabled(connected&&actions!=null&&currentPage+1<currentPageCount);
         promptConfirm.setEnabled(ready()&&!actionPending&&promptAction!=null);
+        team.setCanReorder(canAct("reorder_party")&&snapshot.party.size()>1);
     }
 
     private void updateNavigationStyle() {
