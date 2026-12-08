@@ -12,7 +12,7 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 - **Bolsa** por bolsillos, como la del juego, para usar objetos.
 - **Mapa** de la región con tu posición. Con el Pokérider marca los destinos de vuelo y puedes volar desde abajo.
 - **Tarjeta** de entrenador (las dos caras), **Pokédex** sin desvelar especies no vistas y **reglas del desafío** Nuzlocke.
-- **Combate**: la pantalla de abajo muestra las órdenes con la disposición de la 4.ª generación.
+- **Combate**: la pantalla de abajo muestra las órdenes con la disposición de la 4.ª generación y un marco dorado en la opción del cursor. La **Mochila** tiene un botón grande por bolsillo y los objetos en botones con su imagen, por páginas.
 - Lo que el panel no dibuja (Opciones, Guardar, Salir, el PC…) abre la escena original arriba. Ninguna acción del panel escribe la partida por su cuenta: todas pasan por el juego.
 
 ## Instalar
@@ -47,7 +47,7 @@ La carpeta local `Pokemon Anil v4.14/` y `.local/` están ignoradas por Git y so
 
 - Las compilaciones y la validación de PR se hacen en un PC con WSL2, sin GitHub Actions: [compilación local](docs/LOCAL-BUILDS.md).
 - Código: `android/app/` (la app, el asistente, ajustes, actualizaciones y copias), `android/companion/` (la pantalla de abajo y el puente), `android/adapter/` (adaptadores Ruby que se cargan con el juego) y `patches/runtime/` (cambios sobre el runtime mkxp-z fijado).
-- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb` y `tools/test-exploration-bridge.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
+- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb`, `tools/test-exploration-bridge.rb` y `tools/test-battle-panel.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
 - Documentos: [arquitectura](docs/ARCHITECTURE.md), [protocolo del panel](docs/bridge-protocol.md), [plan de pruebas](docs/TEST-PLAN.md) y [plan](docs/PLAN.md). El historial de los hitos M1 a M7 está en `docs/M*-STATUS.md`.
 
 ## Referencias

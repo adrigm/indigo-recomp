@@ -90,6 +90,36 @@ final class Pixels {
         fill.setStyle(Paint.Style.FILL);
     }
 
+    /** A rounded outline of the given thickness inside the box, stepped (no smoothing). */
+    void roundOutline(int x, int y, int width, int height, int radius, int thickness, int color) {
+        if (width <= 0 || height <= 0 || thickness <= 0) return;
+        float half = thickness / 2f;
+        float r = Math.max(0, Math.min(radius, Math.min(width, height) / 2f) - half);
+        fill.setColor(color);
+        fill.setStyle(Paint.Style.STROKE);
+        fill.setStrokeWidth(thickness);
+        round.set(x + half, y + half, x + width - half, y + height - half);
+        canvas.drawRoundRect(round, r, r, fill);
+        fill.setStyle(Paint.Style.FILL);
+    }
+
+    /** A filled triangle pointing left or right, its tip at the box's edge. */
+    void arrow(int x, int y, int width, int height, boolean right, int color) {
+        android.graphics.Path path = new android.graphics.Path();
+        if (right) {
+            path.moveTo(x, y);
+            path.lineTo(x + width, y + height / 2f);
+            path.lineTo(x, y + height);
+        } else {
+            path.moveTo(x + width, y);
+            path.lineTo(x, y + height / 2f);
+            path.lineTo(x + width, y + height);
+        }
+        path.close();
+        fill.setColor(color);
+        canvas.drawPath(path, fill);
+    }
+
     /** A one-pixel outline inside the given box. */
     void outline(int x, int y, int width, int height, int color) {
         rect(x, y, width, 1, color);

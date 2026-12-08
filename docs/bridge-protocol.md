@@ -66,6 +66,10 @@ Durante un combate, `battle` describe la decisión que admite el menú original.
 
 Para dibujar **Combate** con los botones del juego, el menú de comandos añade `mode` (el modo de `CommandMenu`: normal, con Cancelar, con Llamar, Zona Safari o concurso), que elige la fila de cada botón en `Graphics/UI/Battle/cursor_command.png`. Cada movimiento del menú de lucha añade `typeIcon` (la fila de su tipo, que también es la de su botón en `cursor_fight.png`), `pp` y `maxPp`.
 
+En la Bolsa del combate, cada objeto añade `item` (el nombre de su dibujo en `Graphics/Items`) y su cantidad como detalle. Detrás de los objetos llega una opción por bolsillo con algo que el filtro del juego deje usar, con `pocket` (su número, desde 1) y `current` (si es el que se ve). Elegir un bolsillo no lo cambia directamente: Ruby pulsa IZQUIERDA o DERECHA, una vez por fotograma y por el camino más corto, como haría el jugador, y responde a la petición al llegar. Así la Bolsa del juego actualiza su lista, su sonido y el último bolsillo visto por sus propios medios.
+
+Con el panel en otra pantalla y el mando en el juego, la cruceta del menú de comandos mueve el cursor del juego según la disposición del panel (Luchar arriba; Mochila, Huir y Pokémon debajo) y no por la rejilla de 2×2 del juego, para que el marco de selección se mueva como se ve.
+
 `battle_choose` envía los identificadores de batalla y decisión, el turno, el participante y el identificador de la opción. `battle_cancel` envía el mismo contexto sin opción. Ambas usan la sesión, revisión y confirmación de inicio del puente. Ruby comprueba que la decisión sigue abierta y que la opción sigue disponible antes de entregar una sola pulsación al selector que está ejecutando el juego. La siguiente decisión o una animación invalidan los identificadores anteriores.
 
 ## Primeras capacidades

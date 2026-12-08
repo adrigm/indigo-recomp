@@ -4,6 +4,10 @@
 module IndigoAndroid
   module BattleAdapter
     BAG_PAGE_SIZE = 120
+    # A pocket asked for by the panel is reached by pressing LEFT or RIGHT, as
+    # the player would; never more presses than this.
+    POCKET_STEPS = 16
+    COMMAND_KEYS = %i[LEFT RIGHT UP DOWN].freeze
 
     def self.read(object, method, fallback = nil)
       object && object.respond_to?(method) ? object.public_send(method) : fallback
@@ -68,6 +72,8 @@ module IndigoAndroid
         yield
       ensure
         clear_edge if @edge && @edge[:context].equal?(entry)
+        goal = entry.delete(:pocket_goal)
+        finish(goal[:id], "stale") if goal
         dispose_modal_cover(entry)
         @contexts.pop if context.equal?(entry)
         parent[:ready] = false if parent
@@ -306,13 +312,67 @@ module IndigoAndroid
         next unless item && item[1].to_i > 0
         data = GameData::Item.try_get(item[0])
         next unless data
-        row(data.name, [:bag, start + offset, pocket, source, item[0].to_s], "×#{item[1].to_i}")
+        row(data.name, [:bag, start + offset, pocket, source, item[0].to_s], "×#{item[1].to_i}", true, false,
+            { "item" => item[0].to_s })
       end
       result << row("Objetos anteriores", [:page, -1]) if entry[:page] > 0
       result << row("Más objetos", [:page, 1]) if entry[:page] + 1 < pages
-      result << row("Bolsillo anterior", [:key, :LEFT])
-      result << row("Bolsillo siguiente", [:key, :RIGHT])
+      result.concat(pocket_rows(pockets, filter, pocket))
       result
+    end
+
+    # One choice per pocket that has something the Bag lets the player choose
+    # now (its filter's, in battle), and the one shown.
+    def self.pocket_rows(pockets, filter, shown)
+      (1...pockets.length).filter_map do |number|
+        count = (filter ? filter[number] : pockets[number]).to_a.length
+        next if count <= 0 && number != shown
+        name = pocket_name(number) || "Bolsillo #{number}"
+        row(name, [:pocket, number], count.to_s, true, false, { "pocket" => number, "current" => number == shown })
+      end
+    end
+
+    # Which way round the pockets the asked-for one is nearer, counting only
+    # the pockets that LEFT and RIGHT stop at.
+    def self.pocket_key(entry, target)
+      bag = entry[:owner].instance_variable_get(:@bag)
+      pockets = bag && bag.instance_variable_get(:@pockets)
+      filter = entry[:owner].instance_variable_get(:@filterlist)
+      last = pockets ? pockets.length - 1 : 0
+      current = read(entry[:window], :pocket, 0).to_i
+      return :RIGHT unless last > 0 && current.between?(1, last)
+      stops = lambda do |number|
+        number == target || (filter ? filter[number] : pockets[number]).to_a.length > 0
+      end
+      right = left = 0
+      number = current
+      last.times do
+        number = number == last ? 1 : number + 1
+        right += 1 if stops.call(number)
+        break if number == target
+      end
+      number = current
+      last.times do
+        number = number == 1 ? last : number - 1
+        left += 1 if stops.call(number)
+        break if number == target
+      end
+      left < right ? :LEFT : :RIGHT
+    end
+
+    # One press towards the pocket the panel asked for; true while it is on its way.
+    def self.step_pocket(entry)
+      goal = entry[:pocket_goal]
+      return false unless goal
+      current = read(entry[:window], :pocket, 0).to_i
+      if current == goal[:pocket] || goal[:steps] >= POCKET_STEPS
+        entry.delete(:pocket_goal)
+        finish(goal[:id], current == goal[:pocket] ? "ok" : "unavailable")
+        return false
+      end
+      goal[:steps] += 1
+      arm_edge(entry, nil, goal[:key])
+      true
     end
 
     # The pocket's name as the Bag shows it (Settings.bag_pocket_names is 1-based by pocket).
@@ -397,6 +457,7 @@ module IndigoAndroid
     end
 
     def self.finish(id, code)
+      return unless id
       PartyAdapter.finish_command(id, code) if defined?(PartyAdapter) && PartyAdapter.respond_to?(:finish_command)
     rescue StandardError => error
       warn_error(error)
@@ -405,7 +466,8 @@ module IndigoAndroid
     def self.responsive(entry)
       return unless context.equal?(entry) && (@suspended || 0) == 0 && @thread.equal?(Thread.current)
       entry[:ready] = true
-      return if @edge || !defined?(PartyAdapter) || !PartyAdapter.respond_to?(:take_battle_choice)
+      return if @edge || step_pocket(entry)
+      return if !defined?(PartyAdapter) || !PartyAdapter.respond_to?(:take_battle_choice)
       # The core receives requests during its throttled Graphics poll. Keep
       # normal modal frames cheap, especially for a large imported Bag.
       if PartyAdapter.respond_to?(:battle_choice_pending?)
@@ -430,6 +492,10 @@ module IndigoAndroid
         entry[:page] += value
         entry[:stamp] += 1
         finish(id, "ok")
+      when :pocket
+        return finish(id, "ok") if read(entry[:window], :pocket, 0).to_i == value
+        entry[:pocket_goal] = { id: id, pocket: value, key: pocket_key(entry, value), steps: 0 }
+        step_pocket(entry)
       when :key
         arm_edge(entry, id, value)
       when :party
@@ -464,6 +530,53 @@ module IndigoAndroid
       edge[:consumed] = true
       edge[:context][:stamp] += 1
       finish(edge[:id], "ok")
+      true
+    end
+
+    # A new frame of input: the edge armed for the last one is over.
+    def self.input_frame
+      @command_moved = false
+      clear_edge
+    end
+
+    # The companion shows the commands in the fourth generation's layout:
+    # Fight across the top, and Bag, Run (in the middle) and Party beneath.
+    # Where the d-pad goes from `index` in it, as the panel moves; nil to stay.
+    def self.command_step(index, direction, count)
+      row = [1, 3, 2]
+      position = row.index(index)
+      target = if index.zero?
+                 { DOWN: count > 3 ? 3 : (count > 1 ? 1 : nil), LEFT: 1, RIGHT: 2 }[direction]
+               elsif position
+                 case direction
+                 when :UP then 0
+                 when :LEFT then row[0...position].reverse.find { |candidate| candidate < count }
+                 when :RIGHT then row[(position + 1)..].find { |candidate| candidate < count }
+                 end
+               end
+      target && target < count ? target : nil
+    end
+
+    # With the commands on the companion, a d-pad press on the game moves the
+    # game's cursor the way the panel shows them instead of round the game's
+    # own two-by-two grid. Returns whether the press still goes to the game.
+    def self.command_trigger(key)
+      return true unless @thread.equal?(Thread.current) && !@edge && (@suspended || 0).zero?
+      entry = context
+      return true unless entry && entry[:kind] == :command && entry[:ready] && companion_visible?
+      return true if @battle_scene && @battle_scene.instance_variable_get(:@enhancedUIToggle)
+      direction = COMMAND_KEYS.find { |name| Input.const_defined?(name) && Input.const_get(name) == key }
+      return true unless direction
+      window = entry[:window]
+      count = entry[:labels].to_a.length
+      return true unless window && count.between?(1, 4)
+      return false if @command_moved
+      @command_moved = true
+      target = command_step(read(window, :index, 0).to_i, direction, count)
+      window.index = target if target
+      false
+    rescue StandardError => error
+      warn_error(error)
       true
     end
 
@@ -529,13 +642,15 @@ module IndigoAndroid
 
     module InputHook
       def update(*arguments, &block)
-        IndigoAndroid::BattleAdapter.clear_edge
+        IndigoAndroid::BattleAdapter.input_frame
         super
       end
 
       def trigger?(key)
         value = IndigoAndroid::BattleAdapter.input_trigger(key)
-        value.nil? ? super : value
+        return value unless value.nil?
+        pressed = super
+        pressed ? IndigoAndroid::BattleAdapter.command_trigger(key) : pressed
       end
 
       def repeat?(key)
