@@ -161,4 +161,19 @@ enqueue(adapter, "23|fixture|11|open_bag|3")
 2.times { adapter.drain_command }
 check(Android.responses, ["23|started", "23|ok"])
 check(executor.executed, [["open_bag", { "pocket" => 3 }, adapter.fixture_player]])
-puts "23 casos de sesión, revisión, fase, turno, posesión, cancelación, menú, bolsillo y ejecución única correctos"
+fly_state = state(true).merge(
+  "capabilities" => ["fly"],
+  "map" => { "regionId" => 0, "fly" => [{ "id" => 3, "x" => 5, "y" => 7, "name" => "Pueblo Paleta" }] }
+)
+adapter.instance_variable_set(:@accepted_state, fly_state)
+adapter.fixture = fly_state
+executor.executed = []
+enqueue(adapter, "24|fixture|11|fly|4")
+check(Android.responses, ["24|unavailable"])
+enqueue(adapter, "25|fixture|11|fly|x")
+check(Android.responses, ["25|invalid"])
+enqueue(adapter, "26|fixture|11|fly|3")
+2.times { adapter.drain_command }
+check(Android.responses, ["26|started", "26|ok"])
+check(executor.executed, [["fly", { "point" => 3 }, adapter.fixture_player]])
+puts "26 casos de sesión, revisión, fase, turno, posesión, cancelación, menú, bolsillo, vuelo y ejecución única correctos"

@@ -190,6 +190,23 @@ module IndigoAndroid
         state["explorationReady"] = ready
         state["map"] = Exploration.map if section == "map" && scene != "battle"
         state["menu"] = PauseMenu.state(player) if section == "home" && scene != "battle" && defined?(PauseMenu)
+        if scene != "battle" && defined?(Menus)
+          state["summary"] = Menus.summary(pocket) if section == "summary"
+          state["card"] = Menus.card if section == "card"
+          state["challenge"] = Menus.challenge if section == "rules"
+          # The Pokédex: pocket 0 is the choice of Pokédex, otherwise it is the
+          # Pokédex shown plus two (1 for the National one, -1); page is the
+          # first row of the list asked for or, for an entry, its row, sent
+          # with the rows around it.
+          if section == "dex" || section == "dexentry"
+            state["dexMenu"] = Menus.dex_menu
+            if pocket > 0
+              entry = section == "dexentry"
+              state["dex"] = Menus.dex_page(pocket - 2, entry ? [page - Menus::DEX_PAGE / 2, 0].max : page)
+              state["dexEntry"] = Menus.dex_entry(pocket - 2, page) if entry
+            end
+          end
+        end
         if section == "bag" && scene != "battle"
           state["bag"] = Exploration.bag(pocket, page)
           state["bag"]["items"].each do |item|
@@ -202,6 +219,7 @@ module IndigoAndroid
           state["capabilities"] << "reorder_party" if state["party"].length > 1
           state["capabilities"] << "use_item" if state["bag"]
           state["capabilities"] << "pause_menu" if state["menu"]
+          state["capabilities"] << "fly" if state["map"] && !Array(state["map"]["fly"]).empty?
         end
       end
       state["battle"] = BattleAdapter.snapshot if player && scene == "battle" && defined?(BattleAdapter)
@@ -323,6 +341,12 @@ module IndigoAndroid
         finish_command(id, "unavailable")
         return
       end
+      if action == "fly" && !Array(@accepted_state["map"] && @accepted_state["map"]["fly"]).any? { |point|
+        point["id"] == args["point"]
+      }
+        finish_command(id, "unavailable")
+        return
+      end
       if action == "use_item" && !@accepted_state["bag"]["items"].any? { |item|
         item["id"] == args["itemId"] && item["usable"]
       }
@@ -348,6 +372,9 @@ module IndigoAndroid
         { "itemId" => arguments[0], "memberId" => arguments[1] } if arguments.length.between?(1, 2)
       when "pause_menu"
         { "entry" => arguments[0] } if arguments.length == 1
+      when "fly"
+        # The Town Map point to fly to, as the map section lists it.
+        { "point" => arguments[0].to_i } if arguments.length == 1 && arguments[0].match?(/\A[0-9]{1,4}\z/)
       end
     end
 
@@ -430,7 +457,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(home|team|map|bag|battle):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary|card|dex|dexentry|rules):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0

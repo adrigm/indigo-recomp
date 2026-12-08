@@ -3,7 +3,7 @@
 # Commands enter only after a normal Scene_Map update, on the Ruby game thread.
 module IndigoAndroid
   module ExplorationCommands
-    ACTIONS = %w[open_map open_bag reorder_party use_item pause_menu].freeze
+    ACTIONS = %w[open_map open_bag reorder_party use_item pause_menu fly].freeze
 
     def self.read(object, method, fallback = nil)
       object && object.respond_to?(method) ? object.public_send(method) : fallback
@@ -129,6 +129,28 @@ module IndigoAndroid
       "opened"
     end
 
+    # Flies with the Pokérider to a point the panel's map offered, as the
+    # Pokérider's own fly screen does once a destination is chosen.
+    def self.fly(arguments)
+      return "invalid" unless arguments.keys == ["point"] && arguments["point"].is_a?(Integer)
+      return "unavailable" unless defined?(Exploration) && respond_to?(:pokerider_fly, true)
+      map = Exploration.map
+      destination = map ? Exploration.fly_destination(map["regionId"], arguments["point"]) : nil
+      return "unavailable" unless destination
+      result = "no_effect"
+      flight = lambda do
+        $game_temp.fly_destination = destination
+        result = pokerider_fly ? "ok" : "no_effect"
+        $game_temp.fly_destination = nil unless result == "ok"
+      end
+      if defined?(PauseMenu) && PauseMenu.respond_to?(:in_pause_menu)
+        PauseMenu.in_pause_menu(&flight)
+      else
+        with_menu(&flight)
+      end
+      result
+    end
+
     def self.reorder_party(arguments, player)
       return "invalid" unless arguments.keys == ["memberIds"]
       desired = arguments["memberIds"]
@@ -139,17 +161,33 @@ module IndigoAndroid
       return "invalid" unless desired.length == current.length && desired.uniq.length == desired.length
       return "invalid" unless current.all? { |id| id.is_a?(String) } && desired.sort == current.sort
       return "no_effect" if desired == current
-      with_menu do
-        with_party_screen(player, "Cambiar orden del equipo") do |screen|
-          desired.each_with_index do |id, destination|
-            # Re-resolve against the current array after each native swap.
-            source = player.party.index { |pokemon| pokemon && member_id(pokemon) == id }
-            raise ArgumentError, "Party changed during native reorder" if source.nil?
-            screen.pbSwitch(destination, source) if source != destination
-          end
-        end
+      # The party screen's own swap, on a scene that draws nothing: what
+      # plugins add to the swap still runs, and nothing fades on the map.
+      screen = PokemonPartyScreen.new(SilentPartyScene.new, player.party)
+      desired.each_with_index do |id, destination|
+        # Re-resolve against the current array after each native swap.
+        source = player.party.index { |pokemon| pokemon && member_id(pokemon) == id }
+        raise ArgumentError, "Party changed during native reorder" if source.nil?
+        screen.pbSwitch(destination, source) if source != destination
       end
+      # Closing the party screen refreshes the following Pokémon; so does this.
+      FollowingPkmn.refresh(false) if defined?(FollowingPkmn) && FollowingPkmn.respond_to?(:refresh)
       player.party.map { |pokemon| member_id(pokemon) } == desired ? "ok" : "no_effect"
+    end
+
+    # The party scene's swap hooks only animate; here they do nothing.
+    class SilentPartyScene
+      def pbSwitchBegin(*); end
+
+      def pbSwitchEnd(*); end
+
+      def pbRefresh(*); end
+
+      def pbRefreshSingle(*); end
+
+      def pbHardRefresh(*); end
+
+      def update(*); end
     end
 
     def self.use_item(arguments, player)
@@ -201,6 +239,7 @@ module IndigoAndroid
       when "open_bag" then open_bag(arguments)
       when "reorder_party" then reorder_party(arguments, player)
       when "use_item" then use_item(arguments, player)
+      when "fly" then fly(arguments)
       when "pause_menu"
         return "invalid" unless arguments.keys == ["entry"] && defined?(PauseMenu)
         PauseMenu.run(arguments["entry"], player)

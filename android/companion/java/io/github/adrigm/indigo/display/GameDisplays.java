@@ -6,8 +6,10 @@ import android.app.ActivityManager;
 import android.app.Application;
 import android.app.Dialog;
 import android.app.Presentation;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -122,7 +124,59 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         visible = true;
         readinessChecks = 0;
         manager.registerDisplayListener(this, handler);
+        registerBench();
         queueRefresh();
+    }
+
+    /**
+     * The screenshot bench (tools/bench-screens.ps1) opens each view of the
+     * panel through adb. Only the diagnostic build listens, and only to
+     * senders holding DUMP (adb's shell and the system), never to other apps.
+     */
+    static final String BENCH_ACTION = "io.github.adrigm.indigo.BENCH";
+    private BroadcastReceiver bench;
+
+    private void registerBench() {
+        if (bench != null || !game.getPackageName().endsWith(".diagnostic")) return;
+        bench = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                runBench(intent);
+            }
+        };
+        IntentFilter filter = new IntentFilter(BENCH_ACTION);
+        if (Build.VERSION.SDK_INT >= 33)
+            game.registerReceiver(bench, filter, android.Manifest.permission.DUMP, handler, Context.RECEIVER_EXPORTED);
+        else
+            game.registerReceiver(bench, filter, android.Manifest.permission.DUMP, handler);
+    }
+
+    private void unregisterBench() {
+        if (bench == null) return;
+        try {
+            game.unregisterReceiver(bench);
+        } catch (IllegalArgumentException ignored) {
+            // Already gone with the activity.
+        }
+        bench = null;
+    }
+
+    /** One bench step: "focus" (panel or game), then "view" (a page or screen), then "key" (pressed and released). */
+    private void runBench(Intent intent) {
+        if (!(view instanceof ExplorationPanel)) {
+            Log.i(DisplayRouting.TAG, "bench no-panel");
+            return;
+        }
+        ExplorationPanel panel = (ExplorationPanel) view;
+        String focus = intent.getStringExtra("focus");
+        if ("panel".equals(focus)) setPanelFocus(true);
+        else if ("game".equals(focus)) setPanelFocus(false);
+        String shown = intent.getStringExtra("view");
+        if (shown != null) panel.bench(shown);
+        String key = intent.getStringExtra("key");
+        int code = key == null ? KeyEvent.KEYCODE_UNKNOWN
+                : KeyEvent.keyCodeFromString(key.startsWith("KEYCODE_") ? key : "KEYCODE_" + key);
+        if (code != KeyEvent.KEYCODE_UNKNOWN && panelFocus) panel.benchKey(code);
+        Log.i(DisplayRouting.TAG, "bench view=" + shown + " key=" + key + " focus=" + panelFocus);
     }
 
     public void stop() {
@@ -131,6 +185,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         visible = false;
         handler.removeCallbacksAndMessages(null);
         manager.unregisterDisplayListener(this);
+        unregisterBench();
         closePanel();
         panelKeys.clear();
         reportedGameId = Display.INVALID_DISPLAY;
@@ -352,6 +407,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
 
                     @Override public void requestPauseMenu(String entry) {
                         runAction("pause_menu", Collections.singletonList(entry));
+                    }
+
+                    @Override public void requestFly(int point) {
+                        runAction("fly", Collections.singletonList(Integer.toString(point)));
                     }
                 });
         panel.setMapLoader(mapArtwork);

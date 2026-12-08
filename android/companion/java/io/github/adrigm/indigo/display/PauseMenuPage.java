@@ -11,15 +11,24 @@ import java.util.List;
 /**
  * Inicio: Añil's pause menu on the bottom screen, drawn in game pixels. It
  * lists the entries and shortcuts the game reports, in the game's order, with
- * the game's icons, and hands each choice back to the game, which runs it as
- * its own menu does.
+ * the game's icons. Pokédex, Pokémon, Bolsa and the card open here, on the
+ * panel; X opens them in the game instead. Every other choice goes back to
+ * the game, which runs it as its own menu does.
  */
 final class PauseMenuPage extends PixelView {
     interface Listener {
-        void choose(String id);
+        /** {@code inGame}: X asked for the game's own screen rather than the panel's. */
+        void choose(String id, boolean inGame);
     }
 
-    private static final int MARGIN = 6, STATUS = 40, NOTE = 22, SHORTCUTS = 58, GAP = 4;
+    /** The entries the panel shows itself. */
+    static boolean onPanel(String id) {
+        return "pokedex".equals(id) || "party".equals(id) || "bag".equals(id) || "card".equals(id);
+    }
+
+    /** Not a menu entry: the panel's own view of the challenge's rules. */
+    static final String RULES = "rules";
+    private static final int MARGIN = 6, STATUS = 40, NOTE = 26, SHORTCUTS = 58, GAP = 4;
 
     private final Listener listener;
     private final List<PauseMenuState.Choice> cells = new ArrayList<>();
@@ -31,6 +40,8 @@ final class PauseMenuPage extends PixelView {
     private boolean focused;
     private boolean usable;
     private String note = "";
+    /** The choice under the cursor, kept while the menu is not in the snapshot. */
+    private String remembered;
 
     PauseMenuPage(Context context, Listener listener) {
         super(context);
@@ -47,7 +58,9 @@ final class PauseMenuPage extends PixelView {
      * moment after Inicio is selected, and there is nothing to explain meanwhile.
      */
     void render(PauseMenuState next, boolean canUse, boolean connected, boolean playing) {
-        String selected = cursor < cells.size() ? cells.get(cursor).id : null;
+        // The choice survives snapshots without the menu (while a screen is open over Inicio).
+        if (cursor < cells.size()) remembered = cells.get(cursor).id;
+        String selected = remembered;
         state = next;
         usable = canUse && next != null;
         cells.clear();
@@ -73,6 +86,7 @@ final class PauseMenuPage extends PixelView {
     /** Selects the first entry, as the game's menu does when it opens without a remembered choice. */
     void resetCursor() {
         cursor = 0;
+        remembered = null;
         redraw();
     }
 
@@ -82,7 +96,15 @@ final class PauseMenuPage extends PixelView {
         int next = cursor;
         int shortcuts = cells.size() - entryCount;
         if (key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
-            if (event.getRepeatCount() == 0) choose(cursor);
+            if (event.getRepeatCount() == 0) choose(cursor, false);
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_X) {
+            if (event.getRepeatCount() == 0 && cursor < cells.size() && onPanel(cells.get(cursor).id)) choose(cursor, true);
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (event.getRepeatCount() == 0) openRules();
             return true;
         }
         if (cursor < entryCount) {
@@ -112,24 +134,48 @@ final class PauseMenuPage extends PixelView {
         return true;
     }
 
+    /** Whether the panel can open this choice now: its own screens can, even away from the map. */
+    private boolean available(String id) {
+        return usable || state != null && onPanel(id);
+    }
+
     private static boolean isDirection(int key) {
         return key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
                 || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
     }
 
-    private void choose(int index) {
-        if (!usable || index < 0 || index >= cells.size()) return;
+    private void choose(int index, boolean inGame) {
+        if (index < 0 || index >= cells.size()) return;
+        String id = cells.get(index).id;
+        if (inGame ? !usable : !available(id)) {
+            if (sounds != null) sounds.play(MenuSounds.BUZZER);
+            return;
+        }
         if (sounds != null) sounds.play(MenuSounds.DECISION);
-        listener.choose(cells.get(index).id);
+        listener.choose(id, inGame);
+    }
+
+    /** Y or a tap on the status line: the challenge's rules, while there is a challenge. */
+    private void openRules() {
+        if (state == null || !state.challenge) {
+            if (sounds != null) sounds.play(MenuSounds.BUZZER);
+            return;
+        }
+        if (sounds != null) sounds.play(MenuSounds.DECISION);
+        listener.choose(RULES, false);
     }
 
     @Override protected boolean tap(int x, int y) {
+        if (state != null && state.challenge && y >= 2 && y < 2 + STATUS) {
+            openRules();
+            return true;
+        }
         for (int index = 0; index < boxes.size() && index < cells.size(); index++) {
             int[] box = boxes.get(index);
             if (x >= box[0] && y >= box[1] && x < box[0] + box[2] && y < box[1] + box[3]) {
                 cursor = index;
                 redraw();
-                choose(index);
+                choose(index, false);
                 return true;
             }
         }
@@ -166,7 +212,7 @@ final class PauseMenuPage extends PixelView {
 
         // Entries in two columns, then the shortcuts in one row.
         int shortcutCount = cells.size() - entryCount;
-        int bottom = height - NOTE - (shortcutCount > 0 ? SHORTCUTS + GAP : 0);
+        int bottom = height - NOTE - GAP - (shortcutCount > 0 ? SHORTCUTS + GAP : 0);
         int top = 2 + STATUS + GAP;
         int rows = Math.max(4, (entryCount + 1) / 2);
         int cellWidth = (width - 2 * MARGIN - GAP) / 2;
@@ -177,7 +223,8 @@ final class PauseMenuPage extends PixelView {
             entry(pixels, font, cells.get(index), index, x, y, cellWidth, cellHeight);
         }
         if (shortcutCount > 0) {
-            int y = height - NOTE - SHORTCUTS;
+            // The foot note keeps a gap of its own under the shortcuts.
+            int y = height - NOTE - GAP - SHORTCUTS;
             int shortcutWidth = (width - 2 * MARGIN - GAP * (shortcutCount - 1)) / shortcutCount;
             for (int i = 0; i < shortcutCount; i++) {
                 int index = entryCount + i;
@@ -185,8 +232,15 @@ final class PauseMenuPage extends PixelView {
                         shortcutWidth, SHORTCUTS);
             }
         }
-        if (!note.isEmpty())
-            pixels.text(small, note, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
+        String foot = note;
+        if (foot.isEmpty() && focused) {
+            List<String> hints = new ArrayList<>();
+            if (usable && cursor < entryCount && onPanel(cells.get(cursor).id)) hints.add("X: abrir en el juego");
+            if (state != null && state.challenge) hints.add("Y: reglas del desafío");
+            foot = String.join(" · ", hints);
+        }
+        if (!foot.isEmpty())
+            pixels.text(small, foot, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
                     PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
     }
 
@@ -203,13 +257,13 @@ final class PauseMenuPage extends PixelView {
         if (icon != null) {
             int size = Math.min(icon.getHeight(), column);
             int wide = Math.min(icon.getWidth(), column);
-            pixels.alpha(usable ? 255 : 128);
+            pixels.alpha(available(choice.id) ? 255 : 128);
             pixels.image(icon, 0, 0, wide, size, x + 8 + (column - wide) / 2, y + (height - size) / 2);
             pixels.alpha(255);
         }
         pixels.text(font, choice.label, textLeft, y, x + width - 8 - textLeft, height, Pixels.LEFT,
-                PanelStyle.base(dark || selected && focused, usable),
-                PanelStyle.shadow(dark || selected && focused, usable));
+                PanelStyle.base(dark || selected && focused, available(choice.id)),
+                PanelStyle.shadow(dark || selected && focused, available(choice.id)));
         if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
     }
 

@@ -32,6 +32,10 @@ abstract class PixelView extends View implements GameArt.Listener {
     private int fixedScale;
     private int scale = 1;
     private int offsetX, offsetY;
+    /** How far a finger moves, in game pixels, before it drags instead of tapping. */
+    private static final int DRAG_SLOP = 10;
+    private int downX, downY;
+    private boolean moved, dragging;
     protected GameArt art;
 
     PixelView(Context context) {
@@ -65,6 +69,79 @@ abstract class PixelView extends View implements GameArt.Listener {
         redraw();
     }
 
+    /**
+     * A Pokémon's front picture, its first frame, centred on (cx, cy):
+     * doubled when the game keeps it at half size (104 pixels or less), and
+     * cut to its middle when it is larger than the box the game gives it.
+     */
+    void frontSprite(Pixels pixels, String path, int cx, int cy, int box) {
+        Bitmap sheet = frontSheet(path);
+        if (sheet == null) return;
+        int size = Math.min(sheet.getHeight(), sheet.getWidth());
+        if (size <= 104) {
+            pixels.imageScaled(sheet, 0, 0, size, size, cx - size, cy - size, 2);
+        } else if (size > box) {
+            int cut = (size - box) / 2;
+            pixels.image(sheet, cut, cut, box, box, cx - box / 2, cy - box / 2);
+        } else {
+            pixels.image(sheet, 0, 0, size, size, cx - size / 2, cy - size / 2);
+        }
+    }
+
+    /**
+     * A front picture as the Pokédex places it: its first frame at the same
+     * size as {@link #frontSprite}, moved so that its visible part is
+     * centred on (cx, cy), and cut to the box only when it is larger.
+     */
+    void centredFrontSprite(Pixels pixels, String path, int cx, int cy, int boxWidth, int boxHeight) {
+        Bitmap sheet = frontSheet(path);
+        if (sheet == null) return;
+        int size = Math.min(sheet.getHeight(), sheet.getWidth());
+        int zoom = size <= 104 ? 2 : 1, drawn = size * zoom;
+        int[] solid = solidBounds(sheet, size);
+        int dx = 0, dy = 0;
+        if (solid != null) {
+            dx = Math.floorDiv(zoom * (size - 1 - solid[2] - solid[0]), 2);
+            dy = Math.floorDiv(zoom * (size - 1 - solid[3] - solid[1]), 2);
+        }
+        int left = cx + dx - drawn / 2, top = cy + dy - drawn / 2;
+        boolean cut = drawn > boxWidth || drawn > boxHeight;
+        if (cut) {
+            pixels.canvas().save();
+            pixels.canvas().clipRect(cx - boxWidth / 2, cy - boxHeight / 2, cx - boxWidth / 2 + boxWidth,
+                    cy - boxHeight / 2 + boxHeight);
+        }
+        pixels.imageScaled(sheet, 0, 0, size, size, left, top, zoom);
+        if (cut) pixels.canvas().restore();
+    }
+
+    private Bitmap frontSheet(String path) {
+        String[] where = GameFiles.picture(path);
+        return where == null || art == null ? null : art.image(where[0], where[1]);
+    }
+
+    private final java.util.WeakHashMap<Bitmap, int[]> solid = new java.util.WeakHashMap<>();
+
+    /** The first frame's visible pixels: {left, top, right, bottom}, or null when it is all clear. */
+    private int[] solidBounds(Bitmap sheet, int size) {
+        if (solid.containsKey(sheet)) return solid.get(sheet);
+        int[] row = new int[size];
+        int left = size, top = size, right = -1, bottom = -1;
+        for (int y = 0; y < size; y++) {
+            sheet.getPixels(row, 0, size, 0, y, size, 1);
+            for (int x = 0; x < size; x++) {
+                if ((row[x] >>> 24) == 0) continue;
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                bottom = y;
+            }
+        }
+        int[] bounds = right < 0 ? null : new int[]{left, top, right, bottom};
+        solid.put(sheet, bounds);
+        return bounds;
+    }
+
     int pixelWidth() {
         return frame == null ? 0 : frame.getWidth();
     }
@@ -89,6 +166,20 @@ abstract class PixelView extends View implements GameArt.Listener {
     protected boolean tap(int x, int y) {
         return false;
     }
+
+    /**
+     * A finger that went down at (x, y) has moved away: returns true to drag
+     * from there, and then gets {@link #dragMove} and {@link #dragEnd} instead
+     * of a tap.
+     */
+    protected boolean dragStart(int x, int y) {
+        return false;
+    }
+
+    protected void dragMove(int x, int y) {}
+
+    /** The finger lifted at (x, y), or the drag was cancelled when {@code cancelled}. */
+    protected void dragEnd(int x, int y, boolean cancelled) {}
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -136,10 +227,36 @@ abstract class PixelView extends View implements GameArt.Listener {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) return isEnabled();
-        if (event.getActionMasked() != MotionEvent.ACTION_UP || frame == null) return super.onTouchEvent(event);
-        int x = (int) ((event.getX() - offsetX) / scale);
-        int y = (int) ((event.getY() - offsetY) / scale);
+        int action = event.getActionMasked();
+        int x = frame == null ? 0 : (int) ((event.getX() - offsetX) / scale);
+        int y = frame == null ? 0 : (int) ((event.getY() - offsetY) / scale);
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = x;
+            downY = y;
+            dragging = false;
+            moved = false;
+            return isEnabled();
+        }
+        if (frame == null) return super.onTouchEvent(event);
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (!moved && Math.abs(x - downX) + Math.abs(y - downY) >= DRAG_SLOP) {
+                moved = true;
+                dragging = dragStart(downX, downY);
+            }
+            if (dragging) dragMove(x, y);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (dragging) dragEnd(x, y, true);
+            dragging = false;
+            return true;
+        }
+        if (action != MotionEvent.ACTION_UP) return super.onTouchEvent(event);
+        if (dragging) {
+            dragging = false;
+            dragEnd(x, y, false);
+            return true;
+        }
         if (x < 0 || y < 0 || x >= frame.getWidth() || y >= frame.getHeight()) return false;
         boolean handled = tap(x, y);
         if (handled) performClick();

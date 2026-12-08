@@ -10,11 +10,16 @@ import android.view.KeyEvent;
  * Mapa: the region map as the game's Town Map screen shows it (Essentials
  * 21's PokemonRegionMap_Scene): its background, the map with the places the
  * player has opened, the player's own marker on their square, and the region
- * and place names at the game's positions. A opens the game's map.
+ * and place names at the game's positions. A opens the game's map. With the
+ * Pokérider, the places it can fly to are marked as its fly screen marks
+ * them: the cross chooses one, A asks to fly there, and X opens the game's map.
  */
 final class MapPage extends PixelView {
     interface Listener {
         void openMap();
+
+        /** Fly with the Pokérider to the Town Map point {@code point}. */
+        void fly(int point);
     }
 
     static final String TOWN_MAP = GameFiles.UI + "/Town Map";
@@ -34,6 +39,15 @@ final class MapPage extends PixelView {
     private long generation;
     private boolean loading;
     private int[] screen = new int[4];
+    private boolean canFly;
+    /** The fly destination marked, as an index in the position's list, or -1. */
+    private int flyCursor = -1;
+    /** Whether "¿Volar a …?" is open, and its marked answer (0 yes, 1 no). */
+    private boolean confirming;
+    private int answer;
+    private final java.util.List<int[]> flyBoxes = new java.util.ArrayList<>();
+    private final int[][] answerBoxes = new int[2][];
+    private int mapLeft, mapTop;
 
     MapPage(Context context, Listener listener) {
         super(context);
@@ -59,10 +73,39 @@ final class MapPage extends PixelView {
         redraw();
     }
 
+    void setCanFly(boolean value) {
+        if (canFly == value) return;
+        canFly = value;
+        if (!value) confirming = false;
+        redraw();
+    }
+
+    /** B: closes "¿Volar a …?". Returns false when it was not open. */
+    boolean cancel() {
+        if (!confirming) return false;
+        confirming = false;
+        play(MenuSounds.CANCEL);
+        redraw();
+        return true;
+    }
+
+    private java.util.List<ExplorationState.FlyPoint> flights() {
+        return connected && position != null && map != null ? position.fly : java.util.Collections.emptyList();
+    }
+
     /** Shows where the player is; loads the map picture only when it changes. */
     void render(ExplorationState.MapPosition next, boolean connected) {
+        int marked = flyCursor >= 0 && position != null && flyCursor < position.fly.size()
+                ? position.fly.get(flyCursor).id : -1;
         position = next;
         this.connected = connected;
+        // Keep the mark on the same destination, or start nearest the player.
+        flyCursor = -1;
+        if (next != null) {
+            for (int i = 0; i < next.fly.size(); i++) if (next.fly.get(i).id == marked) flyCursor = i;
+            if (flyCursor < 0 && !next.fly.isEmpty()) flyCursor = nearest(next);
+        }
+        if (flyCursor < 0) confirming = false;
         String path = next == null ? null : next.imagePath;
         if (!connected || path == null || path.trim().isEmpty()) {
             if (path == null) {
@@ -112,17 +155,128 @@ final class MapPage extends PixelView {
     boolean handlePanelKey(KeyEvent event) {
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         int key = event.getKeyCode();
-        if (key != KeyEvent.KEYCODE_BUTTON_A && key != KeyEvent.KEYCODE_DPAD_CENTER && key != KeyEvent.KEYCODE_ENTER
-                && key != KeyEvent.KEYCODE_BUTTON_X)
-            return false;
-        if (event.getRepeatCount() == 0) open();
+        boolean first = event.getRepeatCount() == 0;
+        boolean accept = key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER
+                || key == KeyEvent.KEYCODE_ENTER;
+        boolean flying = !flights().isEmpty() && flyCursor >= 0;
+        if (confirming) {
+            if (accept && first) answer(answer);
+            else if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
+                answer = 1 - answer;
+                play(MenuSounds.CURSOR);
+                redraw();
+            }
+            return accept || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+                    || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_X) {
+            if (first) open();
+            return true;
+        }
+        if (accept) {
+            if (first) {
+                if (flying) ask();
+                else open();
+            }
+            return true;
+        }
+        if (!flying) return false;
+        int dx = key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
+        int dy = key == KeyEvent.KEYCODE_DPAD_UP ? -1 : key == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0;
+        if (dx == 0 && dy == 0) return false;
+        int next = step(dx, dy);
+        if (next >= 0 && next != flyCursor) {
+            flyCursor = next;
+            play(MenuSounds.CURSOR);
+            describe();
+            redraw();
+        }
         return true;
     }
 
+    /** The destination nearest the marked one in a direction, as a region map cursor would reach it. */
+    private int step(int dx, int dy) {
+        java.util.List<ExplorationState.FlyPoint> points = flights();
+        ExplorationState.FlyPoint from = points.get(flyCursor);
+        int best = -1;
+        long bestScore = Long.MAX_VALUE;
+        for (int i = 0; i < points.size(); i++) {
+            ExplorationState.FlyPoint to = points.get(i);
+            int ax = to.x - from.x, ay = to.y - from.y;
+            int along = ax * dx + ay * dy;
+            if (along <= 0) continue;
+            int across = Math.abs(dx != 0 ? ay : ax);
+            long score = (long) along * along + 4L * across * across;
+            if (score < bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private static int nearest(ExplorationState.MapPosition at) {
+        if (at.x == null || at.y == null) return 0;
+        int best = 0;
+        long bestDistance = Long.MAX_VALUE;
+        for (int i = 0; i < at.fly.size(); i++) {
+            long dx = at.fly.get(i).x - at.x, dy = at.fly.get(i).y - at.y;
+            if (dx * dx + dy * dy < bestDistance) {
+                bestDistance = dx * dx + dy * dy;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private void ask() {
+        if (!canFly) {
+            play(MenuSounds.BUZZER);
+            listener.fly(-1);
+            return;
+        }
+        confirming = true;
+        answer = 0;
+        play(MenuSounds.DECISION);
+        redraw();
+    }
+
+    private void answer(int choice) {
+        confirming = false;
+        if (choice != 0 || flyCursor < 0 || flyCursor >= flights().size()) {
+            play(MenuSounds.CANCEL);
+            redraw();
+            return;
+        }
+        play(MenuSounds.DECISION);
+        redraw();
+        listener.fly(flights().get(flyCursor).id);
+    }
+
     @Override protected boolean tap(int x, int y) {
+        if (confirming) {
+            for (int i = 0; i < answerBoxes.length; i++)
+                if (ScreenStrip.inside(answerBoxes[i], x, y)) {
+                    answer(i);
+                    return true;
+                }
+            cancel();
+            return true;
+        }
+        for (int[] box : flyBoxes) {
+            if (!ScreenStrip.inside(box, x, y)) continue;
+            flyCursor = box[4];
+            describe();
+            ask();
+            return true;
+        }
         if (x < screen[0] || y < screen[1] || x >= screen[0] + screen[2] || y >= screen[1] + screen[3]) return false;
         open();
         return true;
+    }
+
+    private void play(int sound) {
+        if (sounds != null) sounds.play(sound);
     }
 
     private void open() {
@@ -132,7 +286,10 @@ final class MapPage extends PixelView {
 
     private void describe() {
         String place = position == null ? null : clean(position.area);
-        setContentDescription("Mapa" + (place == null ? "" : ". " + place));
+        java.util.List<ExplorationState.FlyPoint> points = position == null ? null : position.fly;
+        String target = points != null && flyCursor >= 0 && flyCursor < points.size() ? points.get(flyCursor).name : null;
+        setContentDescription("Mapa" + (place == null ? "" : ". " + place)
+                + (target == null ? "" : ". Volar a " + target));
     }
 
     // ------------------------------------------------------------------ drawing
@@ -148,24 +305,35 @@ final class MapPage extends PixelView {
         Pixels.Font small = PanelStyle.smallFont(art);
 
         String message = message();
+        flyBoxes.clear();
+        answerBoxes[0] = answerBoxes[1] = null;
         if (map != null && message == null) {
-            int mapLeft = left + (SCREEN_WIDTH - map.getWidth()) / 2;
-            int mapTop = TOP + (SCREEN_HEIGHT - map.getHeight()) / 2;
+            mapLeft = left + (SCREEN_WIDTH - map.getWidth()) / 2;
+            mapTop = TOP + (SCREEN_HEIGHT - map.getHeight()) / 2;
             pixels.canvas().save();
             pixels.canvas().clipRect(left, TOP, left + SCREEN_WIDTH, TOP + SCREEN_HEIGHT);
             pixels.image(map, mapLeft, mapTop);
+            // The fly screen draws its destinations and cursor over the player's head.
             marker(pixels, mapLeft, mapTop);
+            flights(pixels);
             pixels.canvas().restore();
             if (position.region != null)
                 pixels.textAt(font, position.region, left + 18, TOP + 4, Pixels.LEFT, TEXT, TEXT_SHADOW);
             // MapBottomSprite: the Town Map's place on the left and its point of interest on
             // the right; the map's own name when the Town Map has none for this square.
             String place = clean(position.place) != null ? position.place : position.area;
+            String details = position.details;
+            if (flyCursor >= 0 && flyCursor < flights().size()) {
+                // As in the fly screen, the bottom line names the place marked.
+                place = flights().get(flyCursor).name;
+                details = flights().get(flyCursor).details;
+            }
             if (place != null)
                 pixels.textAt(font, place, left + 18, TOP + 360, Pixels.LEFT, TEXT, TEXT_SHADOW);
-            if (clean(position.details) != null)
-                pixels.textAt(font, position.details, left + SCREEN_WIDTH - 16, TOP + 360, Pixels.RIGHT, TEXT,
+            if (clean(details) != null)
+                pixels.textAt(font, details, left + SCREEN_WIDTH - 16, TOP + 360, Pixels.RIGHT, TEXT,
                         TEXT_SHADOW);
+            if (confirming) confirm(pixels, font, left);
         } else if (message != null) {
             int boxWidth = Math.min(width - 2 * MARGIN, 420);
             int boxX = (width - boxWidth) / 2;
@@ -180,16 +348,69 @@ final class MapPage extends PixelView {
         if (infoHeight < 40) return;
         boolean dark = PanelStyle.window(pixels, art, MARGIN, infoY, width - 2 * MARGIN, infoHeight);
         String place = position == null ? null : clean(position.area);
+        if (flyCursor >= 0 && flyCursor < flights().size()) {
+            String target = clean(flights().get(flyCursor).name);
+            place = "Destino: " + (target == null ? "sin nombre" : target);
+        }
         String status = status();
         int line = Math.min(30, (infoHeight - 16) / 2);
         if (place != null)
             pixels.text(font, place, MARGIN + 14, infoY + 8, width - 2 * MARGIN - 28, line, Pixels.LEFT,
                     PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
         String hint = canOpen ? "A: abrir el mapa del juego" : status;
-        if (canOpen && status != null) hint = status + " · " + hint;
+        if (!flights().isEmpty()) hint = "Cruceta: elegir destino · A: volar" + (canOpen ? " · X: mapa del juego" : "");
+        else if (canOpen && status != null) hint = status + " · " + hint;
         if (hint != null)
             pixels.text(small, hint, MARGIN + 14, infoY + 8 + line, width - 2 * MARGIN - 28, line, Pixels.LEFT,
                     PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));
+    }
+
+    /** The Pokérider's destinations, as its fly screen marks them, and the one chosen. */
+    private void flights(Pixels pixels) {
+        java.util.List<ExplorationState.FlyPoint> points = flights();
+        if (points.isEmpty()) return;
+        Bitmap icon = image(TOWN_MAP, "icon_fly");
+        int size = icon == null ? 16 : icon.getHeight();
+        for (int i = 0; i < points.size(); i++) {
+            ExplorationState.FlyPoint point = points.get(i);
+            int cx = mapLeft + point.x * 16 + 8, cy = mapTop + point.y * 16 + 8;
+            flyBoxes.add(new int[]{cx - 12, cy - 12, 24, 24, i});
+            if (icon != null) pixels.image(icon, 0, 0, Math.min(size, icon.getWidth()), size, cx - size / 2, cy - size / 2);
+            else pixels.outline(cx - 6, cy - 6, 12, 12, Color.WHITE);
+        }
+        if (flyCursor < 0 || flyCursor >= points.size()) return;
+        ExplorationState.FlyPoint chosen = points.get(flyCursor);
+        int cx = mapLeft + chosen.x * 16 + 8, cy = mapTop + chosen.y * 16 + 8;
+        Bitmap cursor = image(TOWN_MAP, "cursor");
+        if (cursor != null) {
+            int frame = Math.min(cursor.getWidth(), cursor.getHeight());
+            pixels.image(cursor, 0, 0, frame, frame, cx - frame / 2, cy - frame / 2);
+        } else {
+            PanelStyle.cursor(pixels, cx - 10, cy - 10, 20, 20);
+        }
+    }
+
+    /** "¿Volar a …?" with Sí and No, in the player's menu frame. */
+    private void confirm(Pixels pixels, Pixels.Font font, int left) {
+        ExplorationState.FlyPoint point = flights().get(flyCursor);
+        String question = "¿Volar a " + (point.name == null ? "este lugar" : point.name) + "?";
+        int boxWidth = 360, boxHeight = 64;
+        int x = left + (SCREEN_WIDTH - boxWidth) / 2, y = TOP + SCREEN_HEIGHT - 16 - boxHeight - 112;
+        boolean dark = PanelStyle.window(pixels, art, x, y, boxWidth, boxHeight);
+        pixels.text(font, question, x + 16, y, boxWidth - 32, boxHeight, Pixels.LEFT,
+                PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+        int answersWidth = 120, answersHeight = 32 + 2 * 32;
+        int ax = x + boxWidth - answersWidth, ay = y + boxHeight + 4;
+        boolean answersDark = PanelStyle.window(pixels, art, ax, ay, answersWidth, answersHeight);
+        Bitmap arrow = image(GameFiles.UI, "sel_arrow");
+        String[] labels = {"Sí", "No"};
+        for (int i = 0; i < 2; i++) {
+            int rowY = ay + 16 + i * 32;
+            answerBoxes[i] = new int[]{ax, rowY, answersWidth, 32};
+            if (i == answer && arrow != null) pixels.image(arrow, ax + 16, rowY + (32 - arrow.getHeight()) / 2);
+            pixels.text(font, labels[i], ax + 16 + (arrow != null ? arrow.getWidth() + 2 : 18), rowY, 60, 32,
+                    Pixels.LEFT, PanelStyle.base(answersDark, true), PanelStyle.shadow(answersDark, true));
+        }
     }
 
     /** The player's map icon centred on their square, as point_x_to_screen_x places it. */

@@ -69,6 +69,7 @@ module IndigoAndroid
         shortcuts << choice("repel", "Rep. Inf.", !!read($PokemonGlobal, :infRepel, false))
       end
       { "entries" => entries, "shortcuts" => shortcuts, "levelCap" => level_cap, "lives" => lives,
+        "challenge" => defined?(Menus) && Menus.respond_to?(:challenge_active?) ? Menus.challenge_active? : false,
         "night" => night?, "gender" => read(player, :gender, 0).to_i == 1 ? 1 : 0 }
     end
 

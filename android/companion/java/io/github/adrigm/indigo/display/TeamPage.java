@@ -19,8 +19,9 @@ import java.util.Objects;
  * Equipo: the party as the game's own party screen draws it, panel by panel
  * and pixel by pixel (Essentials 21's PokemonPartyPanel), with the chosen
  * Pokémon's types, held item and moves in a window below. A on a Pokémon
- * and then A on another swaps them, as "Cambiar" does in the game, and the
- * game applies the new order.
+ * opens the game's choice of "Datos", "Cambiar" and "Cancelar": Datos shows
+ * its summary, Cambiar and then A on another swaps them, as in the game, and
+ * so does dragging one onto another; the game applies the new order.
  */
 final class TeamPage extends PixelView {
     interface Listener {
@@ -29,6 +30,9 @@ final class TeamPage extends PixelView {
 
         /** A swap was asked for and cannot happen; {@code reason} says why. */
         void reorderRefused(String reason);
+
+        /** "Datos" on the party member in {@code slot}. */
+        void showSummary(int slot);
     }
 
     static final String PARTY = GameFiles.UI + "/Party";
@@ -52,10 +56,14 @@ final class TeamPage extends PixelView {
     // The summary screen's PP colours: half, a quarter and none left.
     private static final int[] PP_BASE = {0, Color.rgb(248, 192, 0), Color.rgb(248, 136, 32), Color.rgb(248, 72, 72)};
     private static final int[] PP_SHADOW = {0, Color.rgb(144, 104, 0), Color.rgb(144, 72, 24), Color.rgb(136, 48, 48)};
+    /** The party screen's choices for a Pokémon, in the game's words. */
+    private static final String[] COMMANDS = {"Datos", "Cambiar", "Cancelar"};
+    private static final int SUMMARY = 0, SWITCH = 1, COMMAND_ROW = 32, COMMAND_WIDTH = 168;
 
     private final Listener listener;
     private final List<TeamSnapshot.Member> members = new ArrayList<>();
     private final int[][] boxes = new int[6][];
+    private final int[][] commandBoxes = new int[COMMANDS.length][];
     private MenuSounds sounds;
     private String sessionId;
     private String message = "Esperando…";
@@ -65,6 +73,11 @@ final class TeamPage extends PixelView {
     private String swapId;
     private boolean canReorder;
     private boolean focused;
+    /** Whether the choice of {@link #COMMANDS} is open for the chosen member, and the one marked. */
+    private boolean commands;
+    private int command;
+    /** The member being dragged and the one under the finger, or -1; where the finger is. */
+    private int dragIndex = -1, dropIndex = -1, dragX, dragY;
     private boolean ticking;
     /** An icon tick redraws only the icons, between the two cached layers. */
     private final Runnable tick = () -> {
@@ -98,6 +111,7 @@ final class TeamPage extends PixelView {
             selected = 0;
             selectedId = null;
             swapId = null;
+            commands = false;
         }
         members.clear();
         message = null;
@@ -111,9 +125,11 @@ final class TeamPage extends PixelView {
         }
         if (message != null) {
             swapId = null;
+            commands = false;
         } else {
             int restored = indexOf(selectedId);
             if (restored >= 0) selected = restored;
+            else commands = false;
             selected = Math.max(0, Math.min(selected, members.size() - 1));
             selectedId = members.get(selected).id;
             if (indexOf(swapId) < 0) swapId = null;
@@ -136,13 +152,28 @@ final class TeamPage extends PixelView {
         refresh();
     }
 
-    /** B while swapping: drops the first pick. Returns false when there was no swap to cancel. */
-    boolean cancelSwap() {
+    /** B: closes the choice or drops the first pick of a swap. Returns false when neither was open. */
+    boolean back() {
+        if (commands) {
+            closeCommands();
+            return true;
+        }
+        return cancelSwap();
+    }
+
+    private boolean cancelSwap() {
         if (swapId == null) return false;
         swapId = null;
         play(MenuSounds.CANCEL);
         refresh();
         return true;
+    }
+
+    private void closeCommands() {
+        commands = false;
+        play(MenuSounds.CANCEL);
+        updateDescription();
+        refresh();
     }
 
     boolean handlePanelKey(KeyEvent event) {
@@ -154,6 +185,17 @@ final class TeamPage extends PixelView {
                 || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
         if (!accept && !direction) return false;
         if (members.isEmpty()) return true;
+        if (commands) {
+            if (accept) {
+                if (event.getRepeatCount() == 0) runCommand();
+            } else if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
+                int step = key == KeyEvent.KEYCODE_DPAD_UP ? COMMANDS.length - 1 : 1;
+                command = (command + step) % COMMANDS.length;
+                play(MenuSounds.CURSOR);
+                refresh();
+            }
+            return true;
+        }
         if (accept) {
             if (event.getRepeatCount() == 0) choose(selected);
             return true;
@@ -187,20 +229,49 @@ final class TeamPage extends PixelView {
         refresh();
     }
 
+    /** A on a member: the choice of what to do with it, or the second pick of a swap. */
     private void choose(int index) {
-        if (swapId == null) {
+        if (swapId != null) {
+            swapWith(index);
+            return;
+        }
+        selected = index;
+        selectedId = members.get(index).id;
+        commands = true;
+        command = SUMMARY;
+        play(MenuSounds.DECISION);
+        updateDescription();
+        refresh();
+    }
+
+    private void runCommand() {
+        if (selected >= members.size()) return;
+        commands = false;
+        if (command == SUMMARY) {
+            play(MenuSounds.DECISION);
+            refresh();
+            listener.showSummary(selected);
+        } else if (command == SWITCH) {
             if (!canReorder || members.size() < 2) {
                 play(MenuSounds.BUZZER);
+                refresh();
                 listener.reorderRefused(members.size() < 2
                         ? "Necesitas dos Pokémon o más para cambiar el orden."
                         : "Podrás cambiar el orden cuando vuelvas a moverte por el mapa.");
                 return;
             }
-            swapId = members.get(index).id;
+            swapId = members.get(selected).id;
             play(MenuSounds.DECISION);
             refresh();
-            return;
+        } else {
+            play(MenuSounds.CANCEL);
+            refresh();
         }
+        updateDescription();
+    }
+
+    /** The second pick of a swap: the two change places and the game is asked for the new order. */
+    private void swapWith(int index) {
         int from = indexOf(swapId);
         if (from < 0 || from == index) {
             cancelSwap();
@@ -219,7 +290,76 @@ final class TeamPage extends PixelView {
         listener.reorder(Collections.unmodifiableList(order));
     }
 
+    @Override protected boolean dragStart(int x, int y) {
+        int index = indexAt(x, y);
+        if (index < 0 || message != null) return false;
+        if (!canReorder || members.size() < 2) {
+            // Swallow the drag, so that lifting the finger elsewhere does not pick another Pokémon.
+            play(MenuSounds.BUZZER);
+            listener.reorderRefused(members.size() < 2
+                    ? "Necesitas dos Pokémon o más para cambiar el orden."
+                    : "Podrás cambiar el orden cuando vuelvas a moverte por el mapa.");
+            return true;
+        }
+        swapId = null;
+        commands = false;
+        dragIndex = index;
+        dropIndex = -1;
+        dragX = x;
+        dragY = y;
+        play(MenuSounds.DECISION);
+        refresh();
+        return true;
+    }
+
+    @Override protected void dragMove(int x, int y) {
+        if (dragIndex < 0) return;
+        dragX = x;
+        dragY = y;
+        int over = indexAt(x, y);
+        int target = over == dragIndex ? -1 : over;
+        if (target != dropIndex) {
+            dropIndex = target;
+            if (target >= 0) play(MenuSounds.CURSOR);
+            refresh();
+        } else {
+            redraw();
+        }
+    }
+
+    @Override protected void dragEnd(int x, int y, boolean cancelled) {
+        if (dragIndex < 0) return;
+        int from = dragIndex, to = cancelled ? -1 : dropIndex;
+        dragIndex = dropIndex = -1;
+        if (to < 0 || from >= members.size() || !canReorder) {
+            play(MenuSounds.CANCEL);
+            refresh();
+            return;
+        }
+        swapId = members.get(from).id;
+        swapWith(to);
+    }
+
+    private int indexAt(int x, int y) {
+        for (int index = 0; index < members.size(); index++) {
+            int[] box = boxes[index];
+            if (box != null && x >= box[0] && y >= box[1] && x < box[0] + box[2] && y < box[1] + box[3]) return index;
+        }
+        return -1;
+    }
+
     @Override protected boolean tap(int x, int y) {
+        if (commands) {
+            for (int i = 0; i < commandBoxes.length; i++) {
+                int[] box = commandBoxes[i];
+                if (box == null || x < box[0] || y < box[1] || x >= box[0] + box[2] || y >= box[1] + box[3]) continue;
+                command = i;
+                runCommand();
+                return true;
+            }
+            closeCommands();
+            return true;
+        }
         for (int index = 0; index < members.size(); index++) {
             int[] box = boxes[index];
             if (box == null || x < box[0] || y < box[1] || x >= box[0] + box[2] || y >= box[1] + box[3]) continue;
@@ -247,7 +387,8 @@ final class TeamPage extends PixelView {
         }
         TeamSnapshot.Member member = members.get(selected);
         setContentDescription("Equipo. " + name(member) + (member.egg ? "" : ", nivel " + member.level
-                + ", " + member.hp + " de " + member.maxHp + " PS"));
+                + ", " + member.hp + " de " + member.maxHp + " PS")
+                + (commands ? ". Elige: " + String.join(", ", COMMANDS) : ""));
     }
 
     // ---------------------------------------------------------------- animation
@@ -295,9 +436,12 @@ final class TeamPage extends PixelView {
         pixels.image(under, 0, 0);
         if (message == null)
             for (int index = 0; index < members.size() && index < 6; index++)
-                if (icons[index] != null)
+                if (icons[index] != null && index != dragIndex)
                     icon(pixels, members.get(index), index == selected, icons[index][0], icons[index][1]);
         pixels.image(over, 0, 0);
+        // The Pokémon being dragged follows the finger, over everything.
+        if (message == null && dragIndex >= 0 && dragIndex < members.size())
+            icon(pixels, members.get(dragIndex), true, dragX, dragY);
         scheduleTick();
     }
 
@@ -317,6 +461,7 @@ final class TeamPage extends PixelView {
             boxes[i] = null;
             icons[i] = null;
         }
+        for (int i = 0; i < commandBoxes.length; i++) commandBoxes[i] = null;
         if (message != null) {
             int boxWidth = Math.min(width - 2 * MARGIN, 400);
             int boxX = (width - boxWidth) / 2;
@@ -342,14 +487,39 @@ final class TeamPage extends PixelView {
         int detailY = TOP + GRID_HEIGHT + GAP;
         details(above, font, small, members.get(selected), MARGIN, detailY, width - 2 * MARGIN,
                 height - detailY - GAP);
+        if (commands) commands(above, font, width - MARGIN - COMMAND_WIDTH, height - GAP);
+    }
+
+    /** "Datos / Cambiar / Cancelar" in the player's menu frame at the bottom right, as the game's party screen asks. */
+    private void commands(Pixels pixels, Pixels.Font font, int right, int bottom) {
+        int boxHeight = 32 + COMMANDS.length * COMMAND_ROW;
+        int x = right, y = bottom - boxHeight;
+        boolean dark = PanelStyle.window(pixels, art, x, y, COMMAND_WIDTH, boxHeight);
+        Bitmap arrow = image(GameFiles.UI, "sel_arrow");
+        int textX = x + 16 + (arrow != null ? arrow.getWidth() + 2 : 18);
+        boolean switching = canReorder && members.size() > 1;
+        for (int i = 0; i < COMMANDS.length; i++) {
+            int rowY = y + 16 + i * COMMAND_ROW;
+            commandBoxes[i] = new int[]{x, rowY, COMMAND_WIDTH, COMMAND_ROW};
+            boolean enabled = i != SWITCH || switching;
+            if (i == command) {
+                if (arrow != null) pixels.image(arrow, x + 16, rowY + (COMMAND_ROW - arrow.getHeight()) / 2);
+                else pixels.text(font, "▶", x + 14, rowY, 18, COMMAND_ROW, Pixels.LEFT,
+                        PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+            }
+            pixels.text(font, COMMANDS[i], textX, rowY, x + COMMAND_WIDTH - 12 - textX, COMMAND_ROW, Pixels.LEFT,
+                    PanelStyle.base(dark, enabled), PanelStyle.shadow(dark, enabled));
+        }
     }
 
     /** One member's panel, laid out exactly as PokemonPartyPanel does. */
     private void panel(Pixels pixels, Pixels above, Pixels.Font font, Pixels.Font small, TeamSnapshot.Member member,
             int index, int x, int y) {
-        boolean chosen = index == selected;
-        boolean picked = member.id.equals(swapId);
-        boolean switching = swapId != null;
+        boolean dragging = dragIndex >= 0;
+        // While dragging, the panel under the finger is the chosen one.
+        boolean chosen = dragging ? index == dropIndex : index == selected;
+        boolean picked = member.id.equals(swapId) || index == dragIndex;
+        boolean switching = swapId != null || dragging;
         boolean fainted = fainted(member);
         String shape = index == 0 ? "panel_round" : "panel_rect";
         String state;
@@ -478,10 +648,10 @@ final class TeamPage extends PixelView {
             pixels.text(small, "Sin objeto", left, itemY, column, 24, Pixels.LEFT, muted, mutedShadow);
         }
 
-        // Right: the moves, with their type and PP.
+        // Right: the moves, with their type and PP; the command box takes their place while it is open.
         int movesLeft = left + column + 12;
         int movesWidth = left + inner - movesLeft;
-        if (member.egg || movesWidth < 120) return;
+        if (member.egg || movesWidth < 120 || commands) return;
         int rows = 4;
         int rowHeight = Math.min(36, body / rows);
         if (member.moves.isEmpty()) {
@@ -508,8 +678,10 @@ final class TeamPage extends PixelView {
     }
 
     private String hint() {
+        if (dragIndex >= 0) return "Suéltalo sobre otro Pokémon para cambiarlos";
         if (swapId != null) return "Elige con quién cambiarlo · B: cancelar";
-        return canReorder && members.size() > 1 ? "A: cambiar de lugar" : "";
+        if (commands) return "¿Qué hacer con " + name(members.get(selected)) + "?";
+        return canReorder && members.size() > 1 ? "A: datos y cambiar · o arrástralo" : "A: ver datos";
     }
 
     private Bitmap image(String folder, String name) {
