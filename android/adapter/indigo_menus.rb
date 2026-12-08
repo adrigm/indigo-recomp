@@ -456,5 +456,47 @@ module IndigoAndroid
       PartyAdapter.warn_once("dex_error", error.class.name)
       nil
     end
+
+    # ---------------------------------------------------------------- challenge
+
+    # Whether a Nuzlocke challenge is running, or chosen and waiting for the first Poké Ball.
+    def self.challenge_active?
+      return false unless defined?(ChallengeModes)
+      running = ChallengeModes.respond_to?(:on?) && ChallengeModes.on?
+      queued = ChallengeModes.respond_to?(:queued?) && ChallengeModes.queued?
+      !!(running || queued)
+    rescue StandardError
+      false
+    end
+
+    # The challenge's rules as the rulebook lists them, in the game's order and
+    # with the game's own descriptions, and its counters. Like the rulebook, it
+    # leaves out the whiteout rule and shows the lives rule's text only when
+    # resurrections are on.
+    def self.challenge
+      return nil unless challenge_active?
+      table = ChallengeModes.const_defined?(:RULES) ? ChallengeModes::RULES : {}
+      revives = number(read($PokemonGlobal, :sacred_ash_count, 0))
+      lives = read($PokemonGlobal, :challenge_lives)
+      rules = ChallengeModes.respond_to?(:rules) ? Array(ChallengeModes.rules).first(32) : []
+      rows = rules.filter_map do |rule|
+        next if rule == :GAME_OVER_WHITEOUT
+        entry = table.is_a?(Hash) ? table[rule] : nil
+        next unless entry.is_a?(Hash)
+        description = rule == :MODOVIDAS && revives <= 0 ? nil : entry[:desc]
+        description = _INTL(description) if description.is_a?(String) && defined?(_INTL)
+        { "id" => text(rule.to_s, 32), "text" => description.is_a?(String) ? text(description, 400) : nil }
+      end
+      {
+        "rules" => rows,
+        "lives" => rules.include?(:MODOVIDAS) && lives.is_a?(Integer) && lives >= 0 ? lives : nil,
+        "revives" => rules.include?(:MODOASISTIDO) ? [revives, 0].max : 0,
+        "maxParty" => number(read($PokemonGlobal, :max_party_size, 6)).clamp(0, 6),
+        "started" => !!(ChallengeModes.respond_to?(:on?) && ChallengeModes.on?)
+      }
+    rescue StandardError => error
+      PartyAdapter.warn_once("challenge_error", error.class.name)
+      nil
+    end
   end
 end

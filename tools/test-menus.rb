@@ -165,7 +165,9 @@ module GameData
       [3, 1, "Ciudad Verde", "", 2, 4, 4, nil],     # never visited
       [4, 1, "Isla Secreta", "", 9, 1, 1, 51],      # its switch is off
       [5, 1, "Meseta", "Liga", 9, 3, 3, 50],        # its switch is on
-      [5, 1, "Otra", "Otra cosa", nil, nil, nil, nil] # same square, later: not its name
+      [5, 1, "Otra", "Otra cosa", nil, nil, nil, nil], # same square, later: not its name
+      [4, 1, "Isla Otra", "", 1, 2, 2, nil],        # behind a first point whose switch is off
+      [6, 1, "Sin nombre", "Nada", 1, 7, 7, 0]      # switch 0: no name, no details, no flight
     ].freeze
     def self.try_get(id) = id == 0 ? Region.new(POINTS) : nil
   end
@@ -319,7 +321,75 @@ check(exploration.fly_points(0), [{ "id" => 0, "x" => 1, "y" => 1, "name" => "Pu
 check([exploration.fly_destination(0, 4), exploration.fly_destination(0, 2), exploration.fly_destination(0, 99)],
       [[9, 3, 3], nil, nil], "where a point takes the player")
 check(exploration.fly_points(7), [], "another region")
+check(exploration.fly_destination(0, 6), nil, "only a square's first point counts")
+region = GameData::TownMap.try_get(0)
+check([exploration.town_map_names(region, 4, 1), exploration.town_map_names(region, 5, 1),
+       exploration.town_map_names(region, 6, 1)],
+      [["Isla Secreta", nil], %w[Meseta Liga], [nil, nil]],
+      "a square's name shows unless its switch is not real; its details only while the switch is on")
 $rider_ready = false
 check([exploration.fly_points(0), exploration.fly_destination(0, 0)], [[], nil], "no flying when the Pokérider cannot")
 
-puts "#{$passed} comprobaciones del resumen, la tarjeta, la Pokédex y el vuelo correctas"
+# The Nuzlocke challenge, as the rulebook lists it.
+check(menus.challenge, nil, "no challenge without the plugin")
+module ChallengeModes
+  RULES = {
+    PERMAFAINT: { desc: "Regla A" }, MODOVIDAS: { desc: "Regla vidas" },
+    GAME_OVER_WHITEOUT: { desc: "Regla derrota" }, MODOASISTIDO: { desc: "Regla asistida" }
+  }.freeze
+  class << self
+    attr_accessor :running, :chosen
+  end
+  def self.on?(rule = nil) = running && (rule.nil? || rules.include?(rule))
+  def self.queued? = chosen
+  def self.rules = %i[PERMAFAINT MODOVIDAS GAME_OVER_WHITEOUT MODOASISTIDO]
+end
+$PokemonGlobal.define_singleton_method(:sacred_ash_count) { 0 }
+$PokemonGlobal.define_singleton_method(:challenge_lives) { 7 }
+$PokemonGlobal.define_singleton_method(:max_party_size) { 5 }
+check(menus.challenge, nil, "no challenge until it is chosen")
+ChallengeModes.chosen = true
+check(menus.challenge, { "rules" => [{ "id" => "PERMAFAINT", "text" => "es:Regla A" },
+                                     { "id" => "MODOVIDAS", "text" => nil },
+                                     { "id" => "MODOASISTIDO", "text" => "es:Regla asistida" }],
+                         "lives" => 7, "revives" => 0, "maxParty" => 5, "started" => false },
+      "rules in order, without the whiteout rule, the lives rule's text only with resurrections")
+ChallengeModes.running = true
+$PokemonGlobal.define_singleton_method(:sacred_ash_count) { 3 }
+check([menus.challenge["rules"][1]["text"], menus.challenge["revives"], menus.challenge["started"]],
+      ["es:Regla vidas", 3, true], "with resurrections the lives rule is described")
+
+# Reordering the party: the game's own swap on a scene that draws nothing.
+load File.expand_path("../android/adapter/indigo_exploration_commands.rb", __dir__)
+$swaps = []
+$followers = 0
+class PokemonParty_Scene; end
+class PokemonPartyScreen
+  def initialize(scene, party)
+    @scene = scene
+    @party = party
+  end
+
+  def pbSwitch(a, b)
+    return if a == b
+    @scene.pbSwitchBegin(a, b)
+    @party[a], @party[b] = @party[b], @party[a]
+    @scene.pbSwitchEnd(a, b)
+    $swaps << [a, b]
+  end
+end
+module FollowingPkmn
+  def self.refresh(animate) = $followers += animate ? 10 : 1
+end
+def pbFadeOutIn = raise("the reorder must not fade")
+team = Struct.new(:party).new([FakePokemon.new, FakePokemon.new, FakePokemon.new])
+ids = team.party.map { |pokemon| IndigoAndroid::PartyAdapter.member_id(pokemon) }
+commands = IndigoAndroid::ExplorationCommands
+check(commands.reorder_party({ "memberIds" => [ids[2], ids[0], ids[1]] }, team), "ok", "a reorder applies")
+check(team.party.map { |pokemon| IndigoAndroid::PartyAdapter.member_id(pokemon) }, [ids[2], ids[0], ids[1]],
+      "the party is in the new order, in the same array")
+check([$swaps.length, $followers], [2, 1], "two native swaps, then one refresh of the following Pokémon")
+check(commands.reorder_party({ "memberIds" => [ids[2], ids[0], ids[1]] }, team), "no_effect", "same order")
+check(commands.reorder_party({ "memberIds" => [ids[0], ids[0], ids[1]] }, team), "invalid", "not a permutation")
+
+puts "#{$passed} comprobaciones del resumen, la tarjeta, la Pokédex, el vuelo, el desafío y el orden del equipo correctas"

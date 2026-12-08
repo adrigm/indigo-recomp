@@ -47,6 +47,8 @@ public final class PauseMenuState {
     public final Integer levelCap;
     public final Integer lives;
     public final boolean night;
+    /** Whether a Nuzlocke challenge is running or chosen: its rules can be read. */
+    public final boolean challenge;
     /** 0 for the male player, 1 for the female one, as the game counts them. */
     public final int gender;
 
@@ -56,6 +58,7 @@ public final class PauseMenuState {
         levelCap = data.isNull("levelCap") ? null : integer(data, "levelCap", 1, 1000);
         lives = data.isNull("lives") ? null : integer(data, "lives", 0, 999);
         night = data.has("night") && flag(data, "night");
+        challenge = data.has("challenge") && flag(data, "challenge");
         gender = data.isNull("gender") ? 0 : integer(data, "gender", 0, 1);
     }
 

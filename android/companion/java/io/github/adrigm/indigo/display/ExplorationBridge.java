@@ -43,7 +43,7 @@ final class ExplorationBridge {
         if (pocket < 0 || pocket > 64 || page < 0 || page > 9999) return;
         if ("home".equals(tab) || "team".equals(tab) || "map".equals(tab) || "bag".equals(tab)
                 || "battle".equals(tab) || "summary".equals(tab) || "card".equals(tab) || "dex".equals(tab)
-                || "dexentry".equals(tab))
+                || "dexentry".equals(tab) || "rules".equals(tab))
             selection = ":" + tab + ":" + pocket + ":" + page;
     }
 

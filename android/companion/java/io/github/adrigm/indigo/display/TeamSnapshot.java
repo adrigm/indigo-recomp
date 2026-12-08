@@ -38,6 +38,8 @@ public final class TeamSnapshot {
     public final SummaryState summary;
     /** The trainer card, while the panel shows it; otherwise null. */
     public final CardState card;
+    /** The Nuzlocke challenge's rules, while the panel shows them; otherwise null. */
+    public final ChallengeState challenge;
     /** The Pokédex, while the panel shows it; otherwise null. */
     public final DexState dex;
     /** The menu frame chosen in the game's options, a name in Graphics/Windowskins, or null. */
@@ -60,6 +62,7 @@ public final class TeamSnapshot {
         menu = PauseMenuState.parse(root);
         summary = SummaryState.parse(root);
         card = CardState.parse(root);
+        challenge = ChallengeState.parse(root);
         dex = DexState.parse(root);
         JSONObject look = root.isNull("look") ? null : object(root.get("look"), "look");
         String skin = look == null || look.isNull("menuSkin") ? null : string(look, "menuSkin", 64, false);

@@ -161,17 +161,33 @@ module IndigoAndroid
       return "invalid" unless desired.length == current.length && desired.uniq.length == desired.length
       return "invalid" unless current.all? { |id| id.is_a?(String) } && desired.sort == current.sort
       return "no_effect" if desired == current
-      with_menu do
-        with_party_screen(player, "Cambiar orden del equipo") do |screen|
-          desired.each_with_index do |id, destination|
-            # Re-resolve against the current array after each native swap.
-            source = player.party.index { |pokemon| pokemon && member_id(pokemon) == id }
-            raise ArgumentError, "Party changed during native reorder" if source.nil?
-            screen.pbSwitch(destination, source) if source != destination
-          end
-        end
+      # The party screen's own swap, on a scene that draws nothing: what
+      # plugins add to the swap still runs, and nothing fades on the map.
+      screen = PokemonPartyScreen.new(SilentPartyScene.new, player.party)
+      desired.each_with_index do |id, destination|
+        # Re-resolve against the current array after each native swap.
+        source = player.party.index { |pokemon| pokemon && member_id(pokemon) == id }
+        raise ArgumentError, "Party changed during native reorder" if source.nil?
+        screen.pbSwitch(destination, source) if source != destination
       end
+      # Closing the party screen refreshes the following Pokémon; so does this.
+      FollowingPkmn.refresh(false) if defined?(FollowingPkmn) && FollowingPkmn.respond_to?(:refresh)
       player.party.map { |pokemon| member_id(pokemon) } == desired ? "ok" : "no_effect"
+    end
+
+    # The party scene's swap hooks only animate; here they do nothing.
+    class SilentPartyScene
+      def pbSwitchBegin(*); end
+
+      def pbSwitchEnd(*); end
+
+      def pbRefresh(*); end
+
+      def pbRefreshSingle(*); end
+
+      def pbHardRefresh(*); end
+
+      def update(*); end
     end
 
     def self.use_item(arguments, player)

@@ -3,12 +3,7 @@ package io.github.adrigm.indigo.display;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
 import android.view.KeyEvent;
 
 import java.util.ArrayList;
@@ -85,14 +80,10 @@ final class SummaryPage extends PixelView {
     /** The chosen move while its details are shown, or -1. */
     private int move = -1;
     private Bitmap hexagon;
-    private Canvas hexagonCanvas;
-    private final Paint hexagonPaint = new Paint();
-    private final Path hexagonPath = new Path();
 
     SummaryPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        hexagonPaint.setAntiAlias(false);
         setContentDescription("Datos");
     }
 
@@ -618,34 +609,79 @@ final class SummaryPage extends PixelView {
      * two layers blend.
      */
     private void hexagons(Pixels pixels, int cx, int cy, SummaryState s, int maximum, int minimum) {
-        int side = 52;
-        if (hexagon == null) {
-            hexagon = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-            hexagonCanvas = new Canvas(hexagon);
-            hexagonPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
-        }
+        if (hexagon == null) hexagon = Bitmap.createBitmap(HEX_SIDE, HEX_SIDE, Bitmap.Config.ARGB_8888);
         hexagon.eraseColor(0);
-        polygon(s.stats, side / 2, side / 2, 300, 30, STAT_FILL);
-        pixels.imageScaled(hexagon, 0, 0, side, side, cx - side, cy - side, 2);
+        fillHexagon(s.stats, 300, 30, STAT_FILL);
+        pixels.imageScaled(hexagon, 0, 0, HEX_SIDE, HEX_SIDE, cx - HEX_SIDE, cy - HEX_SIDE, 2);
         hexagon.eraseColor(0);
-        polygon(s.base, side / 2, side / 2, maximum, minimum, BASE_FILL);
-        pixels.imageScaled(hexagon, 0, 0, side, side, cx - side, cy - side, 2);
+        fillHexagon(s.base, maximum, minimum, BASE_FILL);
+        pixels.imageScaled(hexagon, 0, 0, HEX_SIDE, HEX_SIDE, cx - HEX_SIDE, cy - HEX_SIDE, 2);
     }
 
-    /** The hexagon's corners on the half-size layer, from the top clockwise: 21 across, 24 up and down, sides at 12. */
-    private static final int[][] CORNERS = {{0, -24}, {21, -12}, {21, 12}, {0, 24}, {-21, 12}, {-21, -12}};
+    /** The layer holds the game's bitmap around its centre (181, 77). */
+    private static final int HEX_SIDE = 52, HEX_X = 181, HEX_Y = 77;
+    /** The corners on the game's bitmap, from the top clockwise: HP, Sp. Atk, Sp. Def, Speed, Defense, Attack. */
+    private static final int[][] CORNERS = {{181, 53}, {202, 65}, {202, 89}, {181, 101}, {160, 89}, {160, 65}};
 
-    private void polygon(int[] values, int cx, int cy, int maximum, int minimum, int color) {
-        hexagonPath.reset();
+    /**
+     * Fills one hexagon as the game does. Each corner moves along the pixels
+     * of the line from its full position to the centre, by the share of the
+     * value (at least {@code minimum}) in {@code maximum}; the outline joins
+     * the corners pixel by pixel and every column is filled between its
+     * highest and lowest outline pixel.
+     */
+    private void fillHexagon(int[] values, int maximum, int minimum, int color) {
+        int[][] points = new int[6][];
+        for (int i = 0; i < 6; i++)
+            points[i] = hexagonCorner(i, values[HEXAGON[i]], maximum, minimum);
+        int[] top = new int[HEX_SIDE], bottom = new int[HEX_SIDE];
+        java.util.Arrays.fill(top, Integer.MAX_VALUE);
+        java.util.Arrays.fill(bottom, Integer.MIN_VALUE);
         for (int i = 0; i < 6; i++) {
-            float amount = Math.max(minimum, Math.min(maximum, values[HEXAGON[i]])) / (float) maximum;
-            int x = cx + Math.round(CORNERS[i][0] * amount), y = cy + Math.round(CORNERS[i][1] * amount);
-            if (i == 0) hexagonPath.moveTo(x, y);
-            else hexagonPath.lineTo(x, y);
+            for (int[] point : linePixels(points[i], points[(i + 1) % 6])) {
+                int column = point[0] - HEX_X + HEX_SIDE / 2;
+                if (column < 0 || column >= HEX_SIDE) continue;
+                top[column] = Math.min(top[column], point[1]);
+                bottom[column] = Math.max(bottom[column], point[1]);
+            }
         }
-        hexagonPath.close();
-        hexagonPaint.setColor(color);
-        hexagonCanvas.drawPath(hexagonPath, hexagonPaint);
+        for (int column = 0; column < HEX_SIDE; column++) {
+            if (top[column] > bottom[column]) continue;
+            for (int y = top[column]; y <= bottom[column]; y++) {
+                int row = y - HEX_Y + HEX_SIDE / 2;
+                if (row >= 0 && row < HEX_SIDE) hexagon.setPixel(column, row, color);
+            }
+        }
+    }
+
+    /** Where corner {@code index} lands for a value: a pixel of its line to the centre, counted from the centre. */
+    static int[] hexagonCorner(int index, int value, int maximum, int minimum) {
+        double share = Math.min(Math.max(value, minimum) / (double) maximum, 1.0);
+        int[] corner = CORNERS[index];
+        List<int[]> line = linePixels(corner, new int[]{HEX_X, HEX_Y});
+        // Sorted along x (keeping ties in order), then read from the corner's end.
+        java.util.Collections.sort(line, (a, b) -> Integer.compare(a[0], b[0]));
+        if (corner[0] > HEX_X) java.util.Collections.reverse(line);
+        if (index == 3) java.util.Collections.reverse(line);
+        int count = (int) roundHalfAway(line.size() * share);
+        return count == 0 ? new int[]{HEX_X, HEX_Y} : line.get(line.size() - count);
+    }
+
+    /** A line's pixels as the game lists them: one per column, then one per row, with Ruby's rounding. */
+    static List<int[]> linePixels(int[] from, int[] to) {
+        List<int[]> pixels = new ArrayList<>();
+        int x1 = from[0], y1 = from[1], x2 = to[0], y2 = to[1];
+        if (x1 != x2)
+            for (int x = Math.min(x1, x2); x <= Math.max(x1, x2); x++)
+                pixels.add(new int[]{x, (int) roundHalfAway(y1 + (y2 - y1) * (double) (x - x1) / (x2 - x1))});
+        if (y1 != y2)
+            for (int y = Math.min(y1, y2); y <= Math.max(y1, y2); y++)
+                pixels.add(new int[]{(int) roundHalfAway(x1 + (x2 - x1) * (double) (y - y1) / (y2 - y1)), y});
+        return pixels;
+    }
+
+    private static long roundHalfAway(double value) {
+        return value < 0 ? -Math.round(-value) : Math.round(value);
     }
 
     private void moves(Pixels pixels, Pixels.Font font, int x0, int y0, SummaryState s) {

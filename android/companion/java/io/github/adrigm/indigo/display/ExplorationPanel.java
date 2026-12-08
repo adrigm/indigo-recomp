@@ -58,6 +58,8 @@ public final class ExplorationPanel extends LinearLayout {
     private final SummaryPage summary;
     /** The trainer card and the Pokédex, over Inicio while one is open. */
     private final CardPage card;
+    /** The Nuzlocke challenge's rules, over Inicio while open. */
+    private final RulesPage rules;
     private final DexPage dex;
     /** The screen open over the current tab (summary, card or Pokédex), or null. */
     private View overlay;
@@ -127,6 +129,7 @@ public final class ExplorationPanel extends LinearLayout {
             }
         });
         card = new CardPage(context, () -> closeOverlay(true));
+        rules = new RulesPage(context, () -> closeOverlay(true));
         dex = new DexPage(context, new DexPage.Listener() {
             @Override public void show(String section, int pocket, int page) {
                 if (ExplorationPanel.this.actions != null) ExplorationPanel.this.actions.selectSection(section, pocket, page);
@@ -174,7 +177,8 @@ public final class ExplorationPanel extends LinearLayout {
         });
         pages[BATTLE] = battle;
         home = new PauseMenuPage(context, (entry, inGame) -> {
-            if (!inGame && "party".equals(entry)) selectTab(TEAM, true);
+            if (PauseMenuPage.RULES.equals(entry)) openRules();
+            else if (!inGame && "party".equals(entry)) selectTab(TEAM, true);
             else if (!inGame && "bag".equals(entry)) selectTab(BAG, true);
             else if (!inGame && "card".equals(entry)) openCard();
             else if (!inGame && "pokedex".equals(entry)) openDex();
@@ -184,7 +188,7 @@ public final class ExplorationPanel extends LinearLayout {
         pages[HOME] = home;
         for (View page : pages)
             content.addView(page, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        for (View screen : new View[]{summary, card, dex}) {
+        for (View screen : new View[]{summary, card, dex, rules}) {
             screen.setVisibility(GONE);
             content.addView(screen, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
@@ -206,6 +210,8 @@ public final class ExplorationPanel extends LinearLayout {
         summary.setSounds(sounds);
         card.setArt(art);
         card.setSounds(sounds);
+        rules.setArt(art);
+        rules.setSounds(sounds);
         dex.setArt(art);
         dex.setSounds(sounds);
         mapPage.setArt(art);
@@ -250,6 +256,7 @@ public final class ExplorationPanel extends LinearLayout {
         team.render(next, connected);
         if (overlay == summary) summary.render(next == null ? null : next.summary, next == null ? null : next.party, connected);
         else if (overlay == card) card.render(next == null ? null : next.card, connected);
+        else if (overlay == rules) rules.render(next == null ? null : next.challenge, connected);
         else if (overlay == dex) dex.render(next == null ? null : next.dex, connected);
         battle.render(next == null ? null : next.battle, next == null ? null : next.party, connected);
         home.render(next == null ? null : next.menu,
@@ -298,6 +305,7 @@ public final class ExplorationPanel extends LinearLayout {
     public boolean back() {
         if (overlay == summary) return summary.back();
         if (overlay == card) return card.back();
+        if (overlay == rules) return rules.back();
         if (overlay == dex) return dex.back();
         if (tab == TEAM && team.back()) return true;
         if (tab == BAG && bagPage.cancel()) return true;
@@ -343,6 +351,7 @@ public final class ExplorationPanel extends LinearLayout {
         // An open overlay sits over its tab, so it takes the keys first.
         if (overlay == summary) return summary.handlePanelKey(event) || panelKey(key);
         if (overlay == card) return card.handlePanelKey(event) || panelKey(key);
+        if (overlay == rules) return rules.handlePanelKey(event) || panelKey(key);
         if (overlay == dex) return dex.handlePanelKey(event) || panelKey(key);
         if (tab == HOME) return home.handlePanelKey(event) || panelKey(key);
         if (tab == TEAM) return team.handlePanelKey(event) || panelKey(key);
@@ -423,6 +432,7 @@ public final class ExplorationPanel extends LinearLayout {
         team.setPixelScale(scale);
         summary.setPixelScale(scale);
         card.setPixelScale(scale);
+        rules.setPixelScale(scale);
         dex.setPixelScale(scale);
         mapPage.setPixelScale(scale);
         note.setPixelScale(scale);
@@ -469,6 +479,15 @@ public final class ExplorationPanel extends LinearLayout {
         card.open();
         card.render(null, connected);
         if (actions != null) actions.selectSection("card", 0, 0);
+    }
+
+    /** Y on Inicio, or a tap on its status line: the challenge's rules over Inicio. */
+    private void openRules() {
+        if (tab != HOME || battleMode) return;
+        showOverlay(rules);
+        rules.open();
+        rules.render(null, connected);
+        if (actions != null) actions.selectSection("rules", 0, 0);
     }
 
     /** Inicio's Pokédex entry: the Pokédex over Inicio; it asks the game for what it shows. */
@@ -544,7 +563,7 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private boolean acceptKey(int key) { return key==KeyEvent.KEYCODE_BUTTON_A||key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER; }
-    private boolean panelKey(int key) { return acceptKey(key)||key==KeyEvent.KEYCODE_BUTTON_B||key==KeyEvent.KEYCODE_BACK||key==KeyEvent.KEYCODE_ESCAPE||key==KeyEvent.KEYCODE_BUTTON_X||key==KeyEvent.KEYCODE_BUTTON_SELECT||key==KeyEvent.KEYCODE_BUTTON_L1||key==KeyEvent.KEYCODE_BUTTON_R1||key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT; }
+    private boolean panelKey(int key) { return acceptKey(key)||key==KeyEvent.KEYCODE_BUTTON_B||key==KeyEvent.KEYCODE_BACK||key==KeyEvent.KEYCODE_ESCAPE||key==KeyEvent.KEYCODE_BUTTON_X||key==KeyEvent.KEYCODE_BUTTON_Y||key==KeyEvent.KEYCODE_BUTTON_SELECT||key==KeyEvent.KEYCODE_BUTTON_L1||key==KeyEvent.KEYCODE_BUTTON_R1||key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT; }
     private String clean(String value) { return value==null||value.trim().isEmpty()?null:value.trim(); }
     private void noDefaultHighlight(View view) { if(Build.VERSION.SDK_INT>=26)view.setDefaultFocusHighlightEnabled(false); }
     private int dp(int value) { return IndigoTheme.dp(getContext(),value); }

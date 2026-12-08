@@ -38,6 +38,8 @@ final class DexPage extends PixelView {
     // The list: a window at (206, 30), 276 x 364.
     private static final int LIST_X = 206 + 16, LIST_Y = 30 + 16, LIST_ROW = 32, LIST_ROWS = 10;
     private static final int PAGE = 40;
+    /** The picture the game shows for a species not seen. */
+    private static final String UNKNOWN = "Graphics/Pokemon/Front/000.png";
 
     private final Listener listener;
     private final int[][] stripBoxes = new int[3][];
@@ -346,7 +348,10 @@ final class DexPage extends PixelView {
         DexState.Row chosen = row(cursor);
         if (chosen != null && chosen.seen) {
             pixels.textAt(font, chosen.name, x0 + 112, y0 + 58, Pixels.CENTER, BASE, SHADOW);
-            frontSprite(pixels, chosen.sprite, x0 + 112, y0 + 196, 216);
+            centredFrontSprite(pixels, chosen.sprite, x0 + 112, y0 + 196, 224, 216);
+        } else if (chosen != null) {
+            // Without silhouettes the game shows its "?" picture for a species not seen.
+            centredFrontSprite(pixels, UNKNOWN, x0 + 112, y0 + 196, 224, 216);
         }
         pixels.textAt(font, "Avistados:", x0 + 26, y0 + 314, Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, Integer.toString(page.seen), x0 + 136, y0 + 314, Pixels.LEFT, BASE, SHADOW);
@@ -374,8 +379,13 @@ final class DexPage extends PixelView {
         }
         slider(pixels, x0, y0, page.count);
         Bitmap marker = image(DEX, "cursor_list");
-        if (marker != null && cursor >= top && cursor < top + LIST_ROWS)
+        if (marker != null && cursor >= top && cursor < top + LIST_ROWS) {
+            // Over the rows, cut to the window's contents (244 x 332).
+            pixels.canvas().save();
+            pixels.canvas().clipRect(x0 + LIST_X, y0 + LIST_Y, x0 + LIST_X + 244, y0 + LIST_Y + 332);
             pixels.image(marker, x0 + LIST_X, y0 + LIST_Y + (cursor - top) * LIST_ROW + 2);
+            pixels.canvas().restore();
+        }
     }
 
     /** A species' page: everything for one caught, its name and picture for one only seen. */
@@ -386,7 +396,7 @@ final class DexPage extends PixelView {
             return;
         }
         pageBar(pixels, x0, y0);
-        frontSprite(pixels, e.sprite, x0 + 104, y0 + 136, 200);
+        centredFrontSprite(pixels, e.sprite, x0 + 104, y0 + 136, 208, 200);
         if (e.owned) pixels.image(image(DEX, "icon_own"), x0 + 212, y0 + 44);
         pixels.textAt(font, String.format(Locale.ROOT, "%03d  %s", e.number, e.name), x0 + 246, y0 + 48, Pixels.LEFT,
                 WHITE, BLACK);
@@ -442,10 +452,11 @@ final class DexPage extends PixelView {
             if (tab != null && tab.getHeight() >= 56)
                 pixels.image(tab, 0, i == 0 ? 28 : 0, Math.min(86, tab.getWidth()), 28, x0 + 78 + 90 * i, y0 + 9);
         }
+        // Both arrows are grey on the first and the last page.
         Bitmap arrows = image(DEX, "page_arrows");
-        if (arrows != null && arrows.getWidth() >= 36 && arrows.getHeight() >= 48) {
+        if (arrows != null && arrows.getWidth() >= 38 && arrows.getHeight() >= 24) {
             pixels.image(arrows, 0, 0, 18, 24, x0 + 56, y0 + 11);
-            pixels.image(arrows, 18, 24, 18, 24, x0 + 438, y0 + 11);
+            pixels.image(arrows, 20, 0, 18, 24, x0 + 438, y0 + 11);
         }
     }
 

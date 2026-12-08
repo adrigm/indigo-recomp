@@ -75,8 +75,7 @@ abstract class PixelView extends View implements GameArt.Listener {
      * cut to its middle when it is larger than the box the game gives it.
      */
     void frontSprite(Pixels pixels, String path, int cx, int cy, int box) {
-        String[] where = GameFiles.picture(path);
-        Bitmap sheet = where == null || art == null ? null : art.image(where[0], where[1]);
+        Bitmap sheet = frontSheet(path);
         if (sheet == null) return;
         int size = Math.min(sheet.getHeight(), sheet.getWidth());
         if (size <= 104) {
@@ -87,6 +86,60 @@ abstract class PixelView extends View implements GameArt.Listener {
         } else {
             pixels.image(sheet, 0, 0, size, size, cx - size / 2, cy - size / 2);
         }
+    }
+
+    /**
+     * A front picture as the Pokédex places it: its first frame at the same
+     * size as {@link #frontSprite}, moved so that its visible part is
+     * centred on (cx, cy), and cut to the box only when it is larger.
+     */
+    void centredFrontSprite(Pixels pixels, String path, int cx, int cy, int boxWidth, int boxHeight) {
+        Bitmap sheet = frontSheet(path);
+        if (sheet == null) return;
+        int size = Math.min(sheet.getHeight(), sheet.getWidth());
+        int zoom = size <= 104 ? 2 : 1, drawn = size * zoom;
+        int[] solid = solidBounds(sheet, size);
+        int dx = 0, dy = 0;
+        if (solid != null) {
+            dx = Math.floorDiv(zoom * (size - 1 - solid[2] - solid[0]), 2);
+            dy = Math.floorDiv(zoom * (size - 1 - solid[3] - solid[1]), 2);
+        }
+        int left = cx + dx - drawn / 2, top = cy + dy - drawn / 2;
+        boolean cut = drawn > boxWidth || drawn > boxHeight;
+        if (cut) {
+            pixels.canvas().save();
+            pixels.canvas().clipRect(cx - boxWidth / 2, cy - boxHeight / 2, cx - boxWidth / 2 + boxWidth,
+                    cy - boxHeight / 2 + boxHeight);
+        }
+        pixels.imageScaled(sheet, 0, 0, size, size, left, top, zoom);
+        if (cut) pixels.canvas().restore();
+    }
+
+    private Bitmap frontSheet(String path) {
+        String[] where = GameFiles.picture(path);
+        return where == null || art == null ? null : art.image(where[0], where[1]);
+    }
+
+    private final java.util.WeakHashMap<Bitmap, int[]> solid = new java.util.WeakHashMap<>();
+
+    /** The first frame's visible pixels: {left, top, right, bottom}, or null when it is all clear. */
+    private int[] solidBounds(Bitmap sheet, int size) {
+        if (solid.containsKey(sheet)) return solid.get(sheet);
+        int[] row = new int[size];
+        int left = size, top = size, right = -1, bottom = -1;
+        for (int y = 0; y < size; y++) {
+            sheet.getPixels(row, 0, size, 0, y, size, 1);
+            for (int x = 0; x < size; x++) {
+                if ((row[x] >>> 24) == 0) continue;
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                bottom = y;
+            }
+        }
+        int[] bounds = right < 0 ? null : new int[]{left, top, right, bottom};
+        solid.put(sheet, bounds);
+        return bounds;
     }
 
     int pixelWidth() {

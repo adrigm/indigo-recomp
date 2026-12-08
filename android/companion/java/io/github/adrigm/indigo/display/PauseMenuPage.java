@@ -26,6 +26,8 @@ final class PauseMenuPage extends PixelView {
         return "pokedex".equals(id) || "party".equals(id) || "bag".equals(id) || "card".equals(id);
     }
 
+    /** Not a menu entry: the panel's own view of the challenge's rules. */
+    static final String RULES = "rules";
     private static final int MARGIN = 6, STATUS = 40, NOTE = 26, SHORTCUTS = 58, GAP = 4;
 
     private final Listener listener;
@@ -96,6 +98,10 @@ final class PauseMenuPage extends PixelView {
             if (event.getRepeatCount() == 0 && cursor < cells.size() && onPanel(cells.get(cursor).id)) choose(cursor, true);
             return true;
         }
+        if (key == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (event.getRepeatCount() == 0) openRules();
+            return true;
+        }
         if (cursor < entryCount) {
             int column = cursor % 2;
             if (key == KeyEvent.KEYCODE_DPAD_LEFT && column == 1) next = cursor - 1;
@@ -144,7 +150,21 @@ final class PauseMenuPage extends PixelView {
         listener.choose(id, inGame);
     }
 
+    /** Y or a tap on the status line: the challenge's rules, while there is a challenge. */
+    private void openRules() {
+        if (state == null || !state.challenge) {
+            if (sounds != null) sounds.play(MenuSounds.BUZZER);
+            return;
+        }
+        if (sounds != null) sounds.play(MenuSounds.DECISION);
+        listener.choose(RULES, false);
+    }
+
     @Override protected boolean tap(int x, int y) {
+        if (state != null && state.challenge && y >= 2 && y < 2 + STATUS) {
+            openRules();
+            return true;
+        }
         for (int index = 0; index < boxes.size() && index < cells.size(); index++) {
             int[] box = boxes.get(index);
             if (x >= box[0] && y >= box[1] && x < box[0] + box[2] && y < box[1] + box[3]) {
@@ -208,8 +228,12 @@ final class PauseMenuPage extends PixelView {
             }
         }
         String foot = note;
-        if (foot.isEmpty() && focused && usable && cursor < entryCount && onPanel(cells.get(cursor).id))
-            foot = "X: abrir en el juego";
+        if (foot.isEmpty() && focused) {
+            List<String> hints = new ArrayList<>();
+            if (usable && cursor < entryCount && onPanel(cells.get(cursor).id)) hints.add("X: abrir en el juego");
+            if (state != null && state.challenge) hints.add("Y: reglas del desafío");
+            foot = String.join(" · ", hints);
+        }
         if (!foot.isEmpty())
             pixels.text(small, foot, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
                     PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);

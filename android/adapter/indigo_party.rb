@@ -193,6 +193,7 @@ module IndigoAndroid
         if scene != "battle" && defined?(Menus)
           state["summary"] = Menus.summary(pocket) if section == "summary"
           state["card"] = Menus.card if section == "card"
+          state["challenge"] = Menus.challenge if section == "rules"
           # The Pokédex: pocket 0 is the choice of Pokédex, otherwise it is the
           # Pokédex shown plus two (1 for the National one, -1); page is the
           # first row of the list asked for or, for an entry, its row, sent
@@ -456,7 +457,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary|card|dex|dexentry):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary|card|dex|dexentry|rules):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0

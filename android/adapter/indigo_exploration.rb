@@ -264,23 +264,11 @@ module IndigoAndroid
     # map the player has visited. Empty when the Pokérider cannot fly now.
     def self.fly_points(region_id)
       return [] unless rider_can_fly?
-      points = town_map_points(region_id)
-      # The fly screen names the square under its cursor as the map does:
-      # the first point there whose switch is on, which need not be the
-      # destination itself.
-      names = {}
-      points.each do |point|
-        next unless point.is_a?(Array) && point[0].is_a?(Integer) && point[1].is_a?(Integer)
-        next if names.key?([point[0], point[1]]) || !switch_on?(point[7])
-        names[[point[0], point[1]]] = [translated(:REGION_LOCATION_NAMES, point[2]),
-                                       translated(:REGION_LOCATION_DESCRIPTIONS, point[3])]
-      end
       result = []
-      points.each_with_index do |point, index|
+      first_points(town_map_points(region_id)).each do |index, point|
         next unless fly_point?(point)
-        name, details = names[[point[0], point[1]]]
-        result << { "id" => index, "x" => point[0], "y" => point[1],
-                    "name" => name || translated(:REGION_LOCATION_NAMES, point[2]), "details" => details }
+        name, details = square_names(point)
+        result << { "id" => index, "x" => point[0], "y" => point[1], "name" => name, "details" => details }
         break if result.length >= 64
       end
       result
@@ -291,10 +279,34 @@ module IndigoAndroid
     # Where point +index+ of the region's Town Map takes the player, if the Pokérider can go there now.
     def self.fly_destination(region_id, index)
       return nil unless index.is_a?(Integer) && rider_can_fly?
-      point = town_map_points(region_id)[index]
+      point = first_points(town_map_points(region_id))[index]
       fly_point?(point) ? [point[4], point[5], point[6]] : nil
     rescue StandardError
       nil
+    end
+
+    # The fly screen and the map read only the first point listed for each
+    # square: {index => point}, in the Town Map's order.
+    def self.first_points(points)
+      seen = {}
+      result = {}
+      points.each_with_index do |point, index|
+        next unless point.is_a?(Array) && point[0].is_a?(Integer) && point[1].is_a?(Integer)
+        next if seen[[point[0], point[1]]]
+        seen[[point[0], point[1]]] = true
+        result[index] = point
+      end
+      result
+    end
+
+    # The name and point of interest the map shows for a square's first
+    # point: the name unless its switch number is not a real switch, the
+    # point of interest only while its switch is on.
+    def self.square_names(point)
+      switch = point[7]
+      name = switch && switch.to_i <= 0 ? nil : translated(:REGION_LOCATION_NAMES, point[2])
+      details = switch_on?(switch) ? translated(:REGION_LOCATION_DESCRIPTIONS, point[3]) : nil
+      [name, details]
     end
 
     def self.town_map_points(region_id)
@@ -329,11 +341,8 @@ module IndigoAndroid
     def self.town_map_names(region, x, y)
       points = read(region, :point, [])
       return [nil, nil] unless points.is_a?(Array)
-      points.first(4096).each do |point|
-        next unless point.is_a?(Array) && point[0] == x && point[1] == y && switch_on?(point[7])
-        return [translated(:REGION_LOCATION_NAMES, point[2]), translated(:REGION_LOCATION_DESCRIPTIONS, point[3])]
-      end
-      [nil, nil]
+      point = first_points(points.first(4096)).values.find { |entry| entry[0] == x && entry[1] == y }
+      point ? square_names(point) : [nil, nil]
     rescue StandardError
       [nil, nil]
     end
