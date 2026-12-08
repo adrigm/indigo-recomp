@@ -1,6 +1,6 @@
 # Actualizaciones propias del port
 
-La app de distribución tiene el paquete `io.github.adrigm.indigo`. La versión actual es `0.2.0-beta.1`, con `versionCode` 3; la primera beta fue `0.1.0-beta.1`, con `versionCode` 2. La [configuración del proyecto](../project.json) registra la identidad, el canal y la huella pública del certificado. El canal distribuye la app, el runtime y los adaptadores incluidos en la APK. Cada usuario importa su copia de Añil en el asistente del primer arranque. La app prepara una copia propia sin el actualizador del juego ni Discord y no modifica el original.
+La app de distribución tiene el paquete `io.github.adrigm.indigo`. La versión actual es `0.2.0-beta.2`, con `versionCode` 4; antes fueron `0.2.0-beta.1` (`versionCode` 3) y la primera beta, `0.1.0-beta.1` (`versionCode` 2). La [configuración del proyecto](../project.json) registra la identidad, el canal y la huella pública del certificado. El canal distribuye la app, el runtime y los adaptadores incluidos en la APK. Cada usuario importa su copia de Añil en el asistente del primer arranque. La app prepara una copia propia sin el actualizador del juego ni Discord y no modifica el original.
 
 ## Buscar e instalar
 
