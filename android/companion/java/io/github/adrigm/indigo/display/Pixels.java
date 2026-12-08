@@ -102,6 +102,25 @@ final class Pixels {
         canvas.drawBitmap(bitmap, source, target, image);
     }
 
+    /**
+     * A screen-sized background picture drawn at (x, y) on a page that is
+     * larger than it: its outer rows and columns are carried out to the
+     * page's edges, so it fills the page without being scaled.
+     */
+    void backdrop(Bitmap picture, int x, int y, int pageWidth, int pageHeight, int fallback) {
+        clear(fallback);
+        if (picture == null) return;
+        int w = picture.getWidth(), h = picture.getHeight();
+        int right = pageWidth - x - w, below = pageHeight - y - h;
+        stretch(picture, 0, 0, w, 1, x, 0, w, y);
+        stretch(picture, 0, 0, 1, h, 0, y, x, h);
+        stretch(picture, w - 1, 0, 1, h, x + w, y, right, h);
+        stretch(picture, 0, h - 1, w, 1, x, y + h, w, below);
+        stretch(picture, 0, h - 1, 1, 1, 0, y + h, x, below);
+        stretch(picture, w - 1, h - 1, 1, 1, x + w, y + h, right, below);
+        image(picture, x, y);
+    }
+
     void alpha(int alpha) {
         image.setAlpha(alpha);
     }

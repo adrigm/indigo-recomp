@@ -33,6 +33,8 @@ public final class ExplorationState {
         public final boolean visited;
         public final boolean mapUnlocked;
         public final String positionSource;
+        /** The player's marker in Graphics/UI/Town Map, or null. */
+        public final String playerIcon;
 
         private MapPosition(JSONObject data) throws JSONException {
             area = string(data, "area", 120, true);
@@ -52,6 +54,7 @@ public final class ExplorationState {
             visited = flag(data, "visited");
             mapUnlocked = flag(data, "mapUnlocked");
             positionSource = string(data, "positionSource", 32, false);
+            playerIcon = data.has("playerIcon") ? nullableString(data, "playerIcon", 512) : null;
         }
 
         static MapPosition parse(JSONObject root) throws JSONException {

@@ -265,7 +265,7 @@ final class TeamPage extends PixelView {
         int width = pixelWidth();
         int height = pixelHeight();
         int gridX = Math.max(0, (width - GRID_WIDTH) / 2);
-        background(pixels, gridX, width, height);
+        pixels.backdrop(image(PARTY, "bg"), gridX, TOP, width, height, PARTY_BLUE);
         for (int i = 0; i < boxes.length; i++) boxes[i] = null;
         if (message != null) {
             int boxWidth = Math.min(width - 2 * MARGIN, 400);
@@ -292,21 +292,6 @@ final class TeamPage extends PixelView {
         details(pixels, font, small, members.get(selected), MARGIN, detailY, width - 2 * MARGIN,
                 height - detailY - GAP);
         scheduleTick();
-    }
-
-    /** The party screen's background, its edges carried out to the page's sides. */
-    private void background(Pixels pixels, int gridX, int width, int height) {
-        Bitmap bg = image(PARTY, "bg");
-        pixels.clear(PARTY_BLUE);
-        if (bg == null) return;
-        int w = bg.getWidth(), h = bg.getHeight();
-        pixels.stretch(bg, 0, 0, 1, h, 0, TOP, gridX, h);
-        pixels.stretch(bg, w - 1, 0, 1, h, gridX + w, TOP, width - gridX - w, h);
-        pixels.stretch(bg, 0, h - 1, w, 1, gridX, TOP + h, w, height - TOP - h);
-        pixels.stretch(bg, 0, h - 1, 1, 1, 0, TOP + h, gridX, height - TOP - h);
-        pixels.stretch(bg, w - 1, h - 1, 1, 1, gridX + w, TOP + h, width - gridX - w, height - TOP - h);
-        pixels.stretch(bg, 0, 0, w, 1, gridX, 0, w, TOP);
-        pixels.image(bg, gridX, TOP);
     }
 
     /** One member's panel, laid out exactly as PokemonPartyPanel does. */

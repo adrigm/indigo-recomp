@@ -234,8 +234,24 @@ module IndigoAndroid
         "visited" => map_id.is_a?(Integer) && visited?(map_id),
         "positionSource" => location ? location[3] : "unavailable",
         "outdoors" => !!read(meta, :outdoor_map, false),
-        "mapUnlocked" => allowed
+        "mapUnlocked" => allowed,
+        "playerIcon" => path ? player_icon : nil
       }
+    end
+
+    # The player's marker on the Town Map, as the game's own map screen draws it.
+    def self.player_icon
+      return nil unless defined?($player) && $player && defined?(GameData::TrainerType) &&
+                        GameData::TrainerType.respond_to?(:player_map_icon_filename)
+      key = [read($player, :trainer_type), read($player, :outfit, 0)]
+      return @player_icon[1] if @player_icon && @player_icon[0] == key
+      name = GameData::TrainerType.player_map_icon_filename(key[0])
+      name = name.is_a?(String) ? name.tr("\\", "/") : ""
+      path = name.start_with?(IMAGE_ROOT) ? image_path(name[IMAGE_ROOT.length..]) : nil
+      @player_icon = [key, path]
+      path
+    rescue StandardError
+      nil
     end
   end
 end

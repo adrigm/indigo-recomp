@@ -75,12 +75,7 @@ public final class ExplorationPanel extends LinearLayout {
     private final TeamPage team;
     private final BattlePanel battle;
     private final PauseMenuPage home;
-    private final ScrollView mapScroll;
-    private final RegionalMapView regionalMap;
-    private final TextView mapArea;
-    private final TextView mapRegion;
-    private final TextView mapStatus;
-    private final Button mapOpen;
+    private final MapPage mapPage;
     private final LinearLayout pocketStrip;
     private final HorizontalScrollView pocketScroll;
     private final List<Button> pocketButtons = new ArrayList<>();
@@ -120,10 +115,6 @@ public final class ExplorationPanel extends LinearLayout {
     private int currentPocket;
     private int currentPage;
     private int currentPageCount = 1;
-    private MapLoader mapLoader;
-    private String mapKey;
-    private long mapGeneration;
-    private boolean mapLoading;
     private Runnable promptAction;
     private boolean confirmSelected = true;
     private String activeBattleId;
@@ -166,24 +157,8 @@ public final class ExplorationPanel extends LinearLayout {
         });
         pages[TEAM] = team;
 
-        mapScroll = new ScrollView(context);
-        mapScroll.setFillViewport(true);
-        mapScroll.setFocusable(false);
-        LinearLayout mapPage = column();
-        mapPage.setPadding(dp(10), dp(9), dp(10), dp(9));
-        mapArea = text("Mapa regional", 19, TEXT, true);
-        mapPage.addView(mapArea);
-        mapRegion = text("Esperando ubicación…", 12, MUTED, false);
-        mapPage.addView(mapRegion, full(4));
-        regionalMap = new RegionalMapView(context);
-        mapPage.addView(regionalMap, new LayoutParams(LayoutParams.MATCH_PARENT, dp(218)));
-        mapStatus = text("Esperando al juego…", 12, MUTED, false);
-        mapPage.addView(mapStatus, full(6));
-        mapOpen = button("Abrir mapa", false);
-        mapOpen.setOnClickListener(v -> openOriginalMenu("map"));
-        mapPage.addView(mapOpen, full(10));
-        mapScroll.addView(mapPage, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        pages[MAP] = mapScroll;
+        mapPage = new MapPage(context, () -> openOriginalMenu("map"));
+        pages[MAP] = mapPage;
 
         LinearLayout bagPage = column();
         pocketScroll = new HorizontalScrollView(context);
@@ -316,6 +291,8 @@ public final class ExplorationPanel extends LinearLayout {
         home.setSounds(sounds);
         team.setArt(art);
         team.setSounds(sounds);
+        mapPage.setArt(art);
+        mapPage.setSounds(sounds);
         this.art = art;
         this.sounds = sounds;
     }
@@ -337,10 +314,7 @@ public final class ExplorationPanel extends LinearLayout {
 
     public void setMapLoader(MapLoader loader) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setMapLoader(loader)); return; }
-        mapLoader = loader;
-        mapKey = null;
-        mapGeneration++;
-        if (tab == MAP) renderMap();
+        mapPage.setLoader(loader);
     }
 
     public void render(TeamSnapshot next, boolean connected) {
@@ -348,7 +322,7 @@ public final class ExplorationPanel extends LinearLayout {
         boolean changedSession = snapshot != null && next != null && !Objects.equals(snapshot.sessionId, next.sessionId);
         snapshot = next;
         this.connected = connected;
-        if (changedSession) { dismissPrompt(); selectedItemId = null; mapKey = null; mapGeneration++; }
+        if (changedSession) { dismissPrompt(); selectedItemId = null; }
         if ((!connected || !ready()) && promptOverlay.getVisibility() == VISIBLE) dismissPrompt();
         if (next != null) {
             if (art != null) art.setMenuSkin(next.menuSkin);
@@ -451,10 +425,9 @@ public final class ExplorationPanel extends LinearLayout {
             return true;
         }
         if (tab == MAP) {
-            if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) mapScroll.smoothScrollBy(0, dp(45) * (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1));
-            else if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(TEAM, true);
+            if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(TEAM, true);
             else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) selectTab(BAG, true);
-            else if (acceptKey(key) && event.getRepeatCount() == 0) openOriginalMenu("map");
+            else mapPage.handlePanelKey(event);
         } else handleBagKey(event);
         return true;
     }
@@ -481,6 +454,7 @@ public final class ExplorationPanel extends LinearLayout {
         tabStrip.setPixelScale(scale);
         home.setPixelScale(scale);
         team.setPixelScale(scale);
+        mapPage.setPixelScale(scale);
         LayoutParams params = (LayoutParams) tabStrip.getLayoutParams();
         params.height = TabStrip.HEIGHT * scale;
         tabStrip.setLayoutParams(params);
@@ -515,60 +489,7 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void renderMap() {
-        ExplorationState.MapPosition position = snapshot == null ? null : snapshot.map;
-        if (!connected || position == null) {
-            mapArea.setText("");
-            mapRegion.setText(!connected ? "En pausa" : "");
-            mapStatus.setText(!connected ? "Reanuda la partida." : "Abre una partida.");
-            regionalMap.setVisibility(GONE);
-            return;
-        }
-        mapArea.setText(fallback(position.area, "Ubicación actual"));
-        mapRegion.setText(fallback(position.region, ""));
-        regionalMap.setPin(position.iconX, position.iconY);
-        if (clean(position.imagePath) == null) {
-            mapGeneration++;
-            mapKey = null;
-            regionalMap.setImage(null, 0, 0);
-            regionalMap.setVisibility(GONE);
-            mapStatus.setText(position.mapUnlocked
-                    ? "Mapa no disponible en esta zona."
-                    : "Necesitas el mapa o la Pokégear.");
-            return;
-        }
-        regionalMap.setVisibility(VISIBLE);
-        String key = mapIdentity(position);
-        if (!key.equals(mapKey)) {
-            mapKey = key;
-            final long generation = ++mapGeneration;
-            regionalMap.setImage(null,0,0);
-            mapLoading = true;
-            mapStatus.setText("Cargando mapa…");
-            if (mapLoader == null) { mapLoading = false; mapStatus.setText("Mapa aún no disponible."); return; }
-            mapLoader.load(position, new MapLoader.Callback() {
-                @Override public void loaded(Bitmap bitmap, int width, int height) {
-                    post(() -> {
-                        if (generation != mapGeneration) return;
-                        mapLoading = false;
-                        regionalMap.setImage(bitmap,width,height);
-                        updateMapStatus();
-                    });
-                }
-                @Override public void unavailable() {
-                    post(() -> { if (generation == mapGeneration) { mapLoading=false; regionalMap.setImage(null,0,0); updateMapStatus(); } });
-                }
-            });
-        } else updateMapStatus();
-    }
-
-    private void updateMapStatus() {
-        mapStatus.setText(mapLoading ? "Cargando…" : !regionalMap.hasImage() ? "Mapa no disponible." : regionalMap.hasPosition() ? "" : "Sin posición regional.");
-    }
-
-    private String mapIdentity(ExplorationState.MapPosition position) {
-        StringBuilder key = new StringBuilder(position.imagePath).append('|').append(position.regionId);
-        if (position.overlays != null) for (ExplorationState.Overlay overlay : position.overlays) key.append('|').append(overlay.imagePath).append(':').append(overlay.x).append(':').append(overlay.y);
-        return key.toString();
+        mapPage.render(snapshot == null ? null : snapshot.map, connected);
     }
 
     private void renderBag() {
@@ -722,7 +643,7 @@ public final class ExplorationPanel extends LinearLayout {
     private ExplorationState.Item selectedBagItem() { return selectedItem>=0&&selectedItem<items.size()?items.get(selectedItem):null; }
 
     private void updateActions() {
-        mapOpen.setEnabled(canAct("open_map")); bagOpen.setEnabled(canAct("open_bag")); useButton.setEnabled(canUse(selectedBagItem()));
+        mapPage.setCanOpen(canAct("open_map")); bagOpen.setEnabled(canAct("open_bag")); useButton.setEnabled(canUse(selectedBagItem()));
         previousPage.setEnabled(connected&&actions!=null&&currentPage>0);
         nextPage.setEnabled(connected&&actions!=null&&currentPage+1<currentPageCount);
         promptConfirm.setEnabled(ready()&&!actionPending&&promptAction!=null);
