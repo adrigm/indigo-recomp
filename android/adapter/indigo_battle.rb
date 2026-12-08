@@ -36,6 +36,7 @@ module IndigoAndroid
       @contexts = []
       @edge = nil
       @suspended = 0
+      @fight_turns = {}
       @battle_serial = (@battle_serial || 0) + 1
       @boot_token ||= (Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1_000_000).to_i.to_s(36)
       @battle_id = "b-#{@boot_token}-#{@battle_serial}"
@@ -580,14 +581,21 @@ module IndigoAndroid
       true
     end
 
-    # With the companion on a screen of its own, every command menu starts on
-    # Fight, as on the bottom screen of the 4th-generation games: the panel
-    # takes the controller there, and both screens then show the same cursor.
-    # Essentials reads the cursor from @lastCmd as the menu opens.
+    # With the companion on a screen of its own, each Pokémon's first command
+    # menu of a turn starts on Fight, as on the bottom screen of the
+    # 4th-generation games: the panel takes the controller there and starts on
+    # the game's cursor. Within the turn the game keeps its own memory, so
+    # backing out of the Bag returns to Bag. Essentials reads the cursor from
+    # @lastCmd as the menu opens.
     def self.start_on_fight(scene, actor)
       return unless active? && scene.equal?(@battle_scene) && companion_visible?
       last = scene.instance_variable_get(:@lastCmd)
-      last[actor] = 0 if last.is_a?(Array) && actor.is_a?(Integer) && actor >= 0 && actor < last.length
+      return unless last.is_a?(Array) && actor.is_a?(Integer) && actor >= 0 && actor < last.length
+      turn = read(@battle, :turnCount, 0).to_i
+      @fight_turns ||= {}
+      return if @fight_turns[actor] == turn
+      @fight_turns[actor] = turn
+      last[actor] = 0
     rescue StandardError => error
       warn_error(error)
     end

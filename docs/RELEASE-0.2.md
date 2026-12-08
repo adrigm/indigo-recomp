@@ -15,8 +15,9 @@ Cambios en el combate sobre la beta.1, pedidos tras jugarla en la Thor.
 
 | Área | Qué se probó | Resultado |
 | --- | --- | --- |
-| Pruebas automáticas | `test-battle-panel.rb` (37), `test-menus.rb` (69), `test-pause-menu.rb` (58), `test-exploration-bridge.rb` (26) | Pasan |
+| Pruebas automáticas | `test-battle-panel.rb` (40), `test-menus.rb` (69), `test-pause-menu.rb` (58), `test-exploration-bridge.rb` (26) | Pasan |
 | Menú de comandos y Mochila | Cruceta con el mando en el juego y en el panel, bolsillos, toques, lista de Pokémon, huida | Correctos en la Thor (#22, rondas 1 y 2) |
+| Mando en combate | 5 combates salvajes: el panel toma el mando en el primer menú, B sin nada que cancelar no lo suelta, cambio de Pokémon y cambio forzado, Select hasta el final del combate, vuelta al mapa, ajuste en los dos valores, Atrás abre el menú lateral | Correcto en la Thor (#23, ronda 3); logcat limpio y Partida 1 sin cambios |
 
 ## 0.2.0-beta.1
 

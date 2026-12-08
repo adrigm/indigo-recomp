@@ -119,13 +119,11 @@ final class BattlePage extends PixelView {
     }
 
     /**
-     * Where the cursor starts when the panel holds the controller: LUCHAR on
-     * the command menu, as on the bottom screen of the 4th-generation games,
-     * and the game's own cursor everywhere else.
+     * Where the cursor starts when the panel holds the controller: the game's
+     * own cursor, which the adapter puts on LUCHAR at the start of each turn.
      */
     private int preferredIndex() {
         if (state == null || state.options.isEmpty()) return 0;
-        if (commandLayout() && state.options.get(0).enabled) return 0;
         int nativeCursor = cursorIndex(state.cursorToken);
         return nativeCursor >= 0 && state.options.get(nativeCursor).enabled ? nativeCursor : firstEnabled();
     }
