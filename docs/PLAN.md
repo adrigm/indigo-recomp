@@ -104,3 +104,11 @@ Criterio de aceptación: completar la matriz del [plan de pruebas](TEST-PLAN.md)
 Ruta crítica: **M0 → M1 → M2 + M3 → M4 → M5 + M6 → M7**. M2 permite jugar a la copia importada, M4 añade el equipo nativo en vivo y M5 amplía el panel a exploración.
 
 M6 incorpora los comandos de combate al panel. M7 ampliará las pruebas prolongadas, guardados y distribución.
+
+## Después de la beta 0.1: mejora integral (F0–F6)
+
+Tras la beta, el objetivo pasó a ser un companion con estilo Pokémon e integrado en una sola app, con PokeDaisy como referencia del reparto entre pantallas.
+
+- **F0** base técnica: parches del runtime como archivos propios. **F1** una sola app que arranca directo al juego e importa la copia sin PC. **F2** B en el mapa abre el menú de pausa abajo. **F3** el panel con el aspecto del juego. **F4** companion completo: resumen, Pokédex, tarjeta, reglas Nuzlocke y vuelo.
+- **F5** release 0.2.0-beta.1: guías nuevas, banco de capturas, prueba larga con fps, temperatura y memoria, y release firmada. El [registro de la 0.2](RELEASE-0.2.md) recoge las pruebas.
+- **F6** temas del panel (4.ª generación, moderno, fuente limpia y el de Añil). Empieza cuando todo lo anterior esté terminado y probado.

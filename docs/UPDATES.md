@@ -1,22 +1,22 @@
 # Actualizaciones propias del port
 
-La app de distribución tiene el paquete `io.github.adrigm.indigo`. La primera beta se identifica como `0.1.0-beta.1`, con `versionCode` 2. La [configuración del proyecto](../project.json) registra la identidad, el canal y la huella pública del certificado. El canal distribuye la app, el runtime y los adaptadores incluidos en la APK. Cada usuario importa localmente su copia preparada de Añil. Esa preparación retira el actualizador del juego y Discord y conserva la instalación de origen. [Preparación e importación](M2-STATUS.md).
+La app de distribución tiene el paquete `io.github.adrigm.indigo`. La versión actual es `0.2.0-beta.1`, con `versionCode` 3; la primera beta fue `0.1.0-beta.1`, con `versionCode` 2. La [configuración del proyecto](../project.json) registra la identidad, el canal y la huella pública del certificado. El canal distribuye la app, el runtime y los adaptadores incluidos en la APK. Cada usuario importa su copia de Añil en el asistente del primer arranque. La app prepara una copia propia sin el actualizador del juego ni Discord y no modifica el original.
 
 ## Buscar e instalar
 
-1. Guarda en Añil y cierra el motor. En el menú lateral del lanzador, abre **Buscar actualizaciones**.
+1. Guarda la partida y cierra el juego con **Salir**. Abre **Ajustes › Buscar actualizaciones** desde el menú del icono de Indigo o, antes de salir, desde el menú lateral del juego (gesto Atrás) en **Ajustes de Indigo**.
 2. El canal estable se usa por defecto. Marca **Incluir versiones preliminares** si quieres recibir betas en esa consulta. La app consulta las releases públicas del repositorio y ofrece el mayor `versionCode` compatible.
 3. Al confirmar la descarga se verifica la APK, incluido su tamaño, SHA-256, ABI, SDK mínimo, paquete y `versionCode`. El certificado de firma efectiva de la APK debe coincidir con el de la app instalada.
-4. Si Android lo pide, permite instalar desde Indigo Android y vuelve al lanzador. La instalación se confirma en el instalador del sistema. La app exige que el motor esté cerrado antes de entregarle la APK.
-5. La nueva versión conserva la biblioteca importada, el guardado y las preferencias. Comprueba el resultado en el lanzador al volver a abrir la app.
+4. Si Android lo pide, permite instalar desde Indigo y vuelve a Ajustes. La instalación se confirma en el instalador del sistema. La app exige que el juego esté cerrado antes de entregarle la APK.
+5. La nueva versión conserva el juego importado, las partidas y los ajustes. Al abrir el juego pone al día el perfil Android de la copia (los ajustes del motor que trae la app), sin volver a importarla. La versión instalada aparece al pie de **Ajustes**.
 
 Una consulta sin publicaciones compatibles o un fallo de red permiten seguir usando el juego. La app ofrece abrir la página oficial para la instalación manual. Los archivos temporales de descarga viven en caché privada. [GitHub Releases](https://github.com/adrigm/indigo-recomp/releases).
 
 ## Guardar y recuperar partidas
 
-Con el juego cerrado, abre **Copias de partidas** en el menú lateral. Exporta el ZIP a una ubicación que puedas conservar y vuelve a importarlo desde ese mismo menú. La recuperación valida las entradas, tamaños y hashes antes de cambiar los slots. Una importación conserva una copia privada de los guardados previos, accesible desde **Recuperar copia anterior**. Mantén una copia externa para recuperar después de una desinstalación o cambiar de dispositivo.
+Abre **Ajustes › Copias de partidas**. Si el juego está abierto, Ajustes ofrece cerrarlo; lo que no hayas guardado se pierde. Exporta el ZIP a una ubicación que puedas conservar y vuelve a importarlo desde ese mismo menú. La recuperación valida las entradas, tamaños y hashes antes de cambiar los slots. Una importación conserva una copia privada de los guardados previos, accesible desde **Recuperar copia anterior**. Mantén una copia externa para recuperar después de una desinstalación o cambiar de dispositivo.
 
-Los ZIP de Windows creados por [anil-saves.ps1](../tools/anil-saves.ps1) usan el mismo formato. Restaura únicamente partidas propias o de un origen de confianza. Verificar el contenedor y la cabecera Marshal acredita su integridad de transporte. La carga efectiva depende de la compatibilidad con los datos del juego. La variante de diagnóstico tiene un paquete separado. Para pasar de ella a la beta, exporta la partida, importa la copia preparada en la beta y restaura el ZIP.
+Los ZIP de Windows creados por [anil-saves.ps1](../tools/anil-saves.ps1) usan el mismo formato. Restaura únicamente partidas propias o de un origen de confianza. Verificar el contenedor y la cabecera Marshal acredita su integridad de transporte. La carga efectiva depende de la compatibilidad con los datos del juego. La variante de diagnóstico tiene un paquete separado. Para pasar de ella a la beta, exporta las partidas, importa tu copia de Añil en el asistente de la beta y restaura el ZIP en **Copias de partidas**.
 
 ## Publicar una actualización
 

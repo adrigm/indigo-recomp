@@ -81,6 +81,7 @@ public final class HomeActivity extends Activity {
         }
         android.content.Context app = getApplicationContext();
         new Thread(() -> {
+            AnilGame.refreshProfile(app, game);
             boolean ready = SaveRecovery.recoverBeforeLaunch(app);
             main.post(() -> {
                 if (isFinishing() || isDestroyed()) return;

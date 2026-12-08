@@ -36,6 +36,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Redirected output keeps its accents in Windows PowerShell too.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $projectRoot ('.local/bench/' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -45,14 +47,22 @@ New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 # The arguments travel as one array: written loose, PowerShell would take "-d" or "-s" as its own.
 function Invoke-Adb {
     param([string[]]$Arguments)
+    # Windows PowerShell turns redirected stderr into errors that 'Stop' would raise.
+    $ErrorActionPreference = 'Continue'
     $output = & $AdbPath @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw ('adb ' + ($Arguments -join ' ') + ' falló: ' + ($output | Out-String)) }
     return $output
 }
 
 # The game has to be running: the bench only drives a panel that is already open.
-$processes = Invoke-Adb @('shell', 'pidof', $ApplicationId)
-if (-not ($processes | Out-String).Trim()) { throw "$ApplicationId no está en marcha. Abre el juego y el panel." }
+# pidof ends with 1 when nothing matches, so its answer is read without Invoke-Adb.
+$ErrorActionPreference = 'Continue'
+$processes = & $AdbPath shell pidof $ApplicationId 2>&1
+$found = $LASTEXITCODE -eq 0 -and ($processes | Out-String).Trim()
+$ErrorActionPreference = 'Stop'
+if (-not $found) { throw "$ApplicationId no está en marcha. Abre el juego y el panel." }
+# Device time, so that the log covers this run only, without clearing it.
+$logStart = (Invoke-Adb @('shell', "date '+%m-%d %H:%M:%S.000'") | Out-String).Trim()
 
 if (-not $Displays -or $Displays.Count -lt 2) {
     $listing = Invoke-Adb @('shell', 'dumpsys', 'SurfaceFlinger', '--display-id')
@@ -121,6 +131,6 @@ foreach ($entry in $plan) {
 }
 Send-Bench -Focus 'game'
 
-$log = Invoke-Adb @('logcat', '-d', '-s', 'IndigoDisplays:I')
+$log = Invoke-Adb @('logcat', '-d', '-t', $logStart, '-s', 'IndigoDisplays:I')
 $log | Select-String -Pattern 'bench |rejected|error' | Out-File -Encoding utf8 (Join-Path $OutputDirectory 'logcat.txt')
 Write-Host "Capturas en $OutputDirectory"

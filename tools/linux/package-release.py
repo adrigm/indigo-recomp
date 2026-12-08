@@ -254,14 +254,16 @@ def verify_assets(project, runtime, files):
         f"assets/{path.relative_to(root).as_posix()}": digest(path)
         for root in (adapters, helpers) for path in root.rglob("*.rb")
     }
-    # Inputs of the in-app preparation, staged by runtime-build.py stage-setup-assets.
-    ruby_library = runtime / "app/jni/build-arm64-v8a/lib/ruby/3.1.0"
+    # Inputs of the in-app preparation, staged by runtime-build.py stage-setup-assets. The
+    # build installs socket.rb and ipaddr.rb unchanged from the pinned Ruby's sources, which
+    # is what the source archive holds (the build output is not part of it).
+    ruby = runtime / "app/jni/ruby"
     for name, source in {
         "indigo-setup/bundle-lock.json": project / "tools/anil/bundle-lock.json",
         "indigo-setup/mkxp.json": project / "adapters/anil/mkxp.json",
         "indigo-setup/android.rb": project / "adapters/anil/android.rb",
-        "indigo-setup/socket.rb": ruby_library / "socket.rb",
-        "indigo-setup/ipaddr.rb": ruby_library / "ipaddr.rb",
+        "indigo-setup/socket.rb": ruby / "ext/socket/lib/socket.rb",
+        "indigo-setup/ipaddr.rb": ruby / "lib/ipaddr.rb",
     }.items():
         expected["assets/" + name] = digest(source)
     packaged = {name: checksum for name, checksum in files.items() if name.startswith("assets/")}
@@ -284,7 +286,6 @@ def collect_sources(root, commit, lock, report, apk_files, work):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(RUNTIME / relative, destination)
         require(digest(destination) == checksum, f"La fuente del runtime cambió durante la copia: {name}")
-    verify_assets(project, runtime, apk_files)
 
     for entry in lock["native"] + lock["submodules"]:
         relative = relative_path(entry["directory"])
@@ -292,6 +293,8 @@ def collect_sources(root, commit, lock, report, apk_files, work):
         require(git(checkout, "rev-parse", "HEAD").decode().strip() == entry["commit"],
                 f"El checkout no corresponde a la dependencia fijada: {relative}")
         archive_git(checkout, entry["commit"], runtime / "app/jni" / relative)
+    # After the dependencies, whose sources include the Ruby files the app ships.
+    verify_assets(project, runtime, apk_files)
     native = runtime / "app/jni"
     (native / "SDL2/android-project/gradle/wrapper/gradle-wrapper.jar").unlink(missing_ok=True)
     for binary in (native / "SDL2_image/VisualC/external/optional").glob("*/*.dll"):
