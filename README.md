@@ -18,7 +18,7 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 ## Instalar
 
 1. Descarga la APK ARM64 de la [última versión](https://github.com/adrigm/indigo-recomp/releases) e instálala.
-2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14**. Con el ZIP tarda menos de un minuto.
+2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14**. La preparación tarda unos minutos.
 3. Cuando diga «Juego preparado», juega. Desde entonces la app abre directamente el juego.
 
 Para cambiar las pantallas, los botones del mando, qué hace B en el mapa o los sonidos del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.
