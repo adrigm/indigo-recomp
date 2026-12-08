@@ -36,6 +36,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Redirected output keeps its accents in Windows PowerShell too.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $projectRoot ('.local/bench/' + (Get-Date -Format 'yyyyMMdd-HHmmss'))

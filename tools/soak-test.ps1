@@ -38,6 +38,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Redirected output keeps its accents and degree signs in Windows PowerShell too.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+$invariant = [Globalization.CultureInfo]::InvariantCulture
+
+# Numbers with a decimal point, whatever the PC's language, so the CSV reads the same everywhere.
+function Format-Number {
+    param($Value, [string]$Format = '0.0')
+    if ($null -eq $Value) { return $null }
+    return ([double]$Value).ToString($Format, $invariant)
+}
 $projectRoot = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $projectRoot ('.local/soak/' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -95,15 +105,18 @@ $cycle = @(
     @{ View = 'home' }
 )
 
-# The game's layer is the SurfaceView of the app's MainActivity.
+# The game's frames arrive on the BLAST layer of the app's SurfaceView; the plain SurfaceView
+# layer above it is only a container and reports no frames.
 function Get-GameLayer {
+    $fallback = $null
     foreach ($line in (Invoke-Adb @('shell', 'dumpsys', 'SurfaceFlinger', '--list'))) {
         $name = $line.Trim()
         if ($name.StartsWith('SurfaceView') -and $name.Contains($ApplicationId) -and -not $name.Contains('Background')) {
-            return $name
+            if ($name.Contains('(BLAST)')) { return $name }
+            if (-not $fallback) { $fallback = $name }
         }
     }
-    return $null
+    return $fallback
 }
 
 # Frames per second over the last frames SurfaceFlinger kept for the layer (about two seconds at 60 Hz).
@@ -135,9 +148,33 @@ function Get-Temperatures {
     foreach ($line in (Invoke-Adb @('shell', 'dumpsys', 'thermalservice'))) {
         if ($null -eq $status -and $line -match 'Thermal Status:\s*(\d+)') { $status = [int]$Matches[1] }
         if ($line -match 'mValue=([0-9.]+), mType=(\d+),') {
-            $value = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+            $value = [double]::Parse($Matches[1], $invariant)
             if ($Matches[2] -eq '0' -and ($null -eq $cpu -or $value -gt $cpu)) { $cpu = $value }
             if ($Matches[2] -eq '3' -and ($null -eq $skin -or $value -gt $skin)) { $skin = $value }
+        }
+    }
+    # Without a thermal HAL (the Thor says «HAL Ready: false»), the kernel's CPU zones in m°C.
+    if ($null -eq $cpu) {
+        # No double quotes inside: Windows PowerShell 5.1 would not pass them on intact.
+        $zones = Invoke-Adb @('shell', 'for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type) $(cat $z/temp); done 2>/dev/null')
+        foreach ($line in $zones) {
+            if ($line -match '^(cpu\S*)\s+(-?\d+)\s*$') {
+                $value = [double]$Matches[2]
+                if ([math]::Abs($value) -gt 1000) { $value = $value / 1000 }
+                if ($null -eq $cpu -or $value -gt $cpu) { $cpu = $value }
+            }
+        }
+    }
+    if ($null -eq $skin) {
+        foreach ($line in (Invoke-Adb @('shell', 'dumpsys', 'hardware_properties'))) {
+            if ($line -match 'Skin temperatures:\s*\[([^\]]*)\]') {
+                foreach ($item in ($Matches[1] -split ',')) {
+                    $value = 0.0
+                    if ([double]::TryParse($item.Trim(), [Globalization.NumberStyles]::Float, $invariant, [ref]$value)) {
+                        if ($null -eq $skin -or $value -gt $skin) { $skin = $value }
+                    }
+                }
+            }
         }
     }
     $battery = $null
@@ -181,11 +218,11 @@ function Add-Sample {
     if ($currentPid -ne $gamePid) { $script:restarted = $true }
     $temperatures = Get-Temperatures
     $sample = [pscustomobject]@{
-        Minuto = [math]::Round(($now - $started).TotalMinutes, 1)
-        Fps = Measure-Fps
-        CpuC = $temperatures.Cpu
-        CarcasaC = $temperatures.Skin
-        BateriaC = $temperatures.Battery
+        Minuto = Format-Number (($now - $started).TotalMinutes)
+        Fps = Format-Number (Measure-Fps)
+        CpuC = Format-Number $temperatures.Cpu
+        CarcasaC = Format-Number $temperatures.Skin
+        BateriaC = Format-Number $temperatures.Battery
         EstadoTermico = $temperatures.Status
         PssKb = if ($currentPid) { Get-PssKb $currentPid } else { $null }
         Bateria = $temperatures.Level
@@ -232,12 +269,18 @@ $skin = @($samples | Where-Object { $null -ne $_.CarcasaC } | ForEach-Object { [
 $battery = @($samples | Where-Object { $null -ne $_.BateriaC } | ForEach-Object { [double]$_.BateriaC })
 $pss = @($samples | Where-Object { $null -ne $_.PssKb } | ForEach-Object { [int]$_.PssKb })
 $asleep = @($samples | Where-Object { $_.Pantalla -ne 'Awake' }).Count
+# First, highest and last value of a series, with a decimal point.
+function Format-Range {
+    param([double[]]$Values, [string]$Unit)
+    $highest = ($Values | Measure-Object -Maximum).Maximum
+    return 'inicio {0} {3}  máx {1} {3}  final {2} {3}' -f (Format-Number $Values[0]), (Format-Number $highest), (Format-Number $Values[-1]), $Unit
+}
 $summary = @(
     "Inicio: $($started.ToString('s'))  Fin: $((Get-Date).ToString('s'))  Muestras: $($samples.Count)  Ciclos de vistas: $cycles",
-    $(if ($fps.Count) { 'Fps del juego: mín {0}  media {1:N1}  máx {2}' -f ($fps | Measure-Object -Minimum).Minimum, ($fps | Measure-Object -Average).Average, ($fps | Measure-Object -Maximum).Maximum } else { 'Fps del juego: sin medidas' }),
-    $(if ($cpu.Count) { 'CPU: inicio {0} °C  máx {1} °C  final {2} °C' -f $cpu[0], ($cpu | Measure-Object -Maximum).Maximum, $cpu[-1] } else { 'CPU: sin medidas' }),
-    $(if ($skin.Count) { 'Carcasa: inicio {0} °C  máx {1} °C  final {2} °C' -f $skin[0], ($skin | Measure-Object -Maximum).Maximum, $skin[-1] } else { 'Carcasa: sin sensor' }),
-    $(if ($battery.Count) { 'Batería: inicio {0} °C  máx {1} °C  final {2} °C' -f $battery[0], ($battery | Measure-Object -Maximum).Maximum, $battery[-1] } else { 'Batería: sin medidas' }),
+    $(if ($fps.Count) { 'Fps del juego: mín {0}  media {1}  máx {2}' -f (Format-Number ($fps | Measure-Object -Minimum).Minimum), (Format-Number ($fps | Measure-Object -Average).Average), (Format-Number ($fps | Measure-Object -Maximum).Maximum) } else { 'Fps del juego: sin medidas' }),
+    $(if ($cpu.Count) { 'CPU: ' + (Format-Range $cpu '°C') } else { 'CPU: sin medidas' }),
+    $(if ($skin.Count) { 'Carcasa: ' + (Format-Range $skin '°C') } else { 'Carcasa: sin sensor' }),
+    $(if ($battery.Count) { 'Batería: ' + (Format-Range $battery '°C') } else { 'Batería: sin medidas' }),
     $(if ($pss.Count) { 'PSS del juego: inicio {0} kB  máx {1} kB  final {2} kB' -f $pss[0], ($pss | Measure-Object -Maximum).Maximum, $pss[-1] } else { 'PSS: sin medidas' }),
     "Muestras con la pantalla apagada: $asleep",
     "El proceso del juego cambió o terminó: $(if ($restarted) { 'sí' } else { 'no' })",

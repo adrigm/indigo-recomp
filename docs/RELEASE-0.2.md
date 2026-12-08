@@ -17,6 +17,7 @@ Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (
 
 | Área | Qué se probó | Resultado |
 | --- | --- | --- |
+| Firma | `sign-release.ps1 -Initialize` con Windows PowerShell 5.1 sobre el almacén del PC | La huella coincide con la de `project.json` |
 | Pruebas automáticas | `test-menus.rb` (69), `test-pause-menu.rb` (58), `test-exploration-bridge.rb` (26), `GameFilesTest` (19), `AnilBundlesTest` (13), `AnilPreparationTest` (70) | Pasan |
 | Importación | ZIP del Explorador y de tar.exe, carpeta, reimportación, ZIP cortado, copia ya preparada en el PC | Correcta en 16–17 s (ZIP) y 151 s (carpeta); los rechazos dejan la copia anterior intacta (#17) |
 | Arranque y salida | Icono, Salir, HOME y volver, Ajustes con el juego abierto | El juego vuelve al mismo sitio; Salir no deja actividades detrás (#17, #19) |
@@ -26,9 +27,21 @@ Registro de pruebas de la segunda beta. Todo se compiló en el PC del proyecto (
 | Datos ocultos | Especies no vistas y solo vistas, desafío sin empezar, destinos de vuelo sin visitar | No se muestran (#20) |
 | Partidas | Cada ronda trabaja sobre copias y restaura la original | Mismo SHA-256 tras cada ronda (#19, #20) |
 | Rendimiento | fps del juego con cada vista abierta | 39,9–40,1 fps, sin huecos de más de 40 ms (#20, ronda 5) |
-| Prueba larga | 2 h con el panel recorriendo sus vistas: fps, temperatura, memoria y logcat | Pendiente |
+| Prueba larga | 2 h con Partida 1 en el mapa y el panel recorriendo sus vistas (135 ciclos, 25 muestras), Thor cargando | Ver abajo: estable, sin errores |
 | Release firmada | Build de release, firma, empaquetado, instalación encima de la 0.1 | Pendiente |
 | Actualización desde la app | Buscar actualizaciones con la release publicada | Se comprobará al publicarla |
+
+## Prueba larga
+
+El 8 de diciembre de 2026, de 06:08 a 08:08 (hora de Madrid), con `tools/soak-test.ps1` sobre la build de diagnóstico de 12dfbd9. La pantalla siguió encendida y nadie tocó la Thor. Esa ejecución usó una copia del script con el arreglo de la capa de SurfaceFlinger y de las temperaturas del kernel que ahora lleva la rama.
+
+| Medida | Inicio | Máximo | Final |
+| --- | --- | --- | --- |
+| Fps del juego | 40,1 | 40,2 (mínimo 39,9; media 40,1) | 40,2 |
+| CPU | 42,4 °C | 42,4 °C | 41,6 °C |
+| PSS del proceso del juego y el panel | 476 413 kB | 492 649 kB | 486 645 kB |
+
+La batería, cargando al 80 %, se mantuvo entre 24 y 25 °C. La memoria sube unos 10 MB en los primeros minutos y luego oscila sin tendencia. El sensor de carcasa marcó 30 °C fijos todo el tiempo, así que probablemente no se actualiza. El proceso del juego fue el mismo de principio a fin, sin líneas de error suyas en logcat ni entradas en el búfer de fallos. Partida 1 terminó con el mismo SHA-256.
 
 ## Diferencias conocidas
 
