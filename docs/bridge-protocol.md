@@ -38,7 +38,7 @@ El estado `explorationReady` y las capacidades del snapshot habilitan los contro
 | Acción | Argumentos | Operación |
 | --- | --- | --- |
 | `open_map` | Ninguno | Abre la pantalla original si está desbloqueada |
-| `open_bag` | Ninguno | Abre la bolsa original |
+| `open_bag` | Opcional: el bolsillo (1-99) | Abre la bolsa original, en ese bolsillo si se indica |
 | `reorder_party` | Identificadores de la permutación completa | Usa la operación de intercambio del equipo del juego |
 | `use_item` | Identificador del objeto y miembro opcional | Usa el flujo de bolsa del juego y deja allí la elección del objetivo cuando corresponde |
 | `pause_menu` | Identificador de una opción de `menu` | Ejecuta esa opción del menú de pausa con las mismas funciones del juego |

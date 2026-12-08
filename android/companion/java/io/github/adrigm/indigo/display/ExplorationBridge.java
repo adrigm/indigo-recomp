@@ -90,8 +90,11 @@ final class ExplorationBridge {
     private static boolean validArguments(String action, List<String> arguments) {
         switch (action) {
             case "open_map":
-            case "open_bag":
                 return arguments.isEmpty();
+            case "open_bag":
+                // Optionally the pocket to open it on.
+                if (arguments.isEmpty()) return true;
+                return arguments.size() == 1 && arguments.get(0) != null && arguments.get(0).matches("[1-9][0-9]?");
             case "reorder_party":
                 if (arguments.size() < 2 || arguments.size() > 6) return false;
                 break;

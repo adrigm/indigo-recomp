@@ -20,7 +20,8 @@ import java.util.Objects;
 public final class ExplorationPanel extends LinearLayout {
     public interface Actions {
         void selectSection(String tab, int pocket, int page);
-        void requestOpenGameMenu(String menu);
+        /** Opens the game's own map ("map") or Bag ("bag", on {@code pocket} when it is 1 or more). */
+        void requestOpenGameMenu(String menu, int pocket);
         void requestUseItem(String itemId, String targetMemberId);
         void requestPartyOrder(List<String> memberIds);
         void requestBattleChoice(String token);
@@ -408,7 +409,7 @@ public final class ExplorationPanel extends LinearLayout {
 
     private void openOriginalMenu(String menu) {
         if(!canAct("map".equals(menu)?"open_map":"open_bag")) { showActionResult("Este menú no se puede abrir ahora."); return; }
-        sendAction(() -> actions.requestOpenGameMenu(menu));
+        sendAction(() -> actions.requestOpenGameMenu(menu, "bag".equals(menu) ? bagPage.pocket() : 0));
     }
 
     private void sendAction(Runnable action) {

@@ -59,7 +59,7 @@ final class BagPage extends PixelView {
     // Six rows scroll as a page; a seventh shows in part under them.
     private static final int LIST_LEFT = 230, LIST_TOP = 54, LIST_RIGHT = 492, LIST_BOTTOM = 290;
     private static final int ROW_TOP = 56, ROW = 32, ROWS = 6;
-    private static final int CURSOR_X = 220, CURSOR_WIDTH = 282, NAME_X = 236, NAME_DY = 24, QUANTITY_RIGHT = 486;
+    private static final int CURSOR_X = 220, CURSOR_WIDTH = 282, NAME_X = 236, NAME_DY = 26, QUANTITY_RIGHT = 486;
     private static final int REGISTER_X = 430, REGISTER_DY = 24, REGISTER_WIDTH = 56, REGISTER_HEIGHT = 24;
     private static final int ROW_BASE = Color.rgb(240, 240, 250), ROW_SHADOW = Color.rgb(107, 107, 117);
     private static final int CHOSEN_BASE = Color.rgb(78, 86, 100), CHOSEN_SHADOW = Color.rgb(157, 171, 178);
@@ -568,7 +568,7 @@ final class BagPage extends PixelView {
         // The close row shows the Bag's "back" picture, as ItemIconSprite does for no item.
         Bitmap icon = image(GameFiles.ITEMS, item == null ? "back" : item.id);
         if (icon != null) pixels.image(icon, x0 + ICON_X - icon.getWidth() / 2, y0 + ICON_Y - icon.getHeight() / 2);
-        String text = item == null ? "Cierra la mochila y vuelve al juego."
+        String text = item == null ? "Cerrar Mochila."
                 : commands ? "¿Qué quieres hacer con " + item.name + "?" : item.description;
         List<String> lines = pixels.wrap(font, text, TEXT_WIDTH, TEXT_LINES);
         for (int i = 0; i < lines.size(); i++)

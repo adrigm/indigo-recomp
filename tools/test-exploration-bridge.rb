@@ -152,4 +152,13 @@ enqueue(adapter, "21|fixture|11|pause_menu|repel")
 2.times { adapter.drain_command }
 check(Android.responses, ["21|started", "21|ok"])
 check(executor.executed, [["pause_menu", { "entry" => "repel" }, adapter.fixture_player]])
-puts "21 casos de sesión, revisión, fase, turno, posesión, cancelación, menú y ejecución única correctos"
+adapter.instance_variable_set(:@accepted_state, state(true))
+adapter.fixture = state(true)
+executor.executed = []
+enqueue(adapter, "22|fixture|11|open_bag|0")
+check(Android.responses, ["22|invalid"])
+enqueue(adapter, "23|fixture|11|open_bag|3")
+2.times { adapter.drain_command }
+check(Android.responses, ["23|started", "23|ok"])
+check(executor.executed, [["open_bag", { "pocket" => 3 }, adapter.fixture_player]])
+puts "23 casos de sesión, revisión, fase, turno, posesión, cancelación, menú, bolsillo y ejecución única correctos"

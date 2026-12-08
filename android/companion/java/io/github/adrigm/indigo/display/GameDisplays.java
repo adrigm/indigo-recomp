@@ -288,9 +288,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                         ExplorationBridge.selectSection(tab, pocket, page);
                     }
 
-                    @Override public void requestOpenGameMenu(String menu) {
+                    @Override public void requestOpenGameMenu(String menu, int pocket) {
                         if ("map".equals(menu)) runAction("open_map", Collections.emptyList());
-                        if ("bag".equals(menu)) runAction("open_bag", Collections.emptyList());
+                        if ("bag".equals(menu)) runAction("open_bag", pocket >= 1 && pocket <= 99
+                                ? Collections.singletonList(Integer.toString(pocket)) : Collections.emptyList());
                     }
 
                     @Override public void requestUseItem(String item, String member) {

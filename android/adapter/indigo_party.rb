@@ -335,8 +335,13 @@ module IndigoAndroid
     def self.command_arguments(action, arguments)
       return nil unless arguments.all? { |str| str.match?(/\A[A-Za-z0-9._-]{1,128}\z/) }
       case action
-      when "open_map", "open_bag"
+      when "open_map"
         arguments.empty? ? {} : nil
+      when "open_bag"
+        # Optionally the pocket the panel shows, so the game's Bag opens on it.
+        if arguments.empty? then {}
+        elsif arguments.length == 1 && arguments[0].match?(/\A[1-9][0-9]?\z/) then { "pocket" => arguments[0].to_i }
+        end
       when "reorder_party"
         { "memberIds" => arguments } if arguments.length.between?(2, 6)
       when "use_item"
