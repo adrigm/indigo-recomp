@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 
 /**
@@ -45,6 +46,7 @@ final class Pixels {
     private final Rect source = new Rect();
     private final Rect target = new Rect();
     private final Rect bounds = new Rect();
+    private final RectF round = new RectF();
 
     Pixels(Canvas canvas) {
         this.canvas = canvas;
@@ -67,6 +69,15 @@ final class Pixels {
     void rect(int x, int y, int width, int height, int color) {
         fill.setColor(color);
         canvas.drawRect(x, y, x + width, y + height, fill);
+    }
+
+    /** A filled box with rounded corners, stepped as pixel art draws them (no smoothing). */
+    void roundRect(int x, int y, int width, int height, int radius, int color) {
+        if (width <= 0 || height <= 0) return;
+        int r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
+        fill.setColor(color);
+        round.set(x, y, x + width, y + height);
+        canvas.drawRoundRect(round, r, r, fill);
     }
 
     /** A one-pixel outline inside the given box. */

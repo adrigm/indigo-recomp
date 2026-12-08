@@ -27,15 +27,20 @@ final class BattlePage extends PixelView {
     }
 
     static final String BATTLE = GameFiles.UI + "/Battle";
-    /** CommandMenu::MODES: the button picture row for each command, per menu mode. */
-    private static final int[][] COMMAND_ROWS = {
-            {0, 2, 1, 3}, {0, 2, 1, 9}, {0, 2, 1, 4}, {5, 7, 6, 3}, {0, 8, 1, 3}};
-    private static final int BUTTON_HEIGHT = 46, COMMAND_WIDTH = 130, MOVE_WIDTH = 192, TYPE_HEIGHT = 28;
-    private static final int TOP = 2, MARGIN = 6, GAP = 6, HEADER = 56, ROW = 40, CANCEL = 30;
+    /** The game's move buttons (cursor_fight) are 46 pixels a type: the type colours come from them. */
+    private static final int BUTTON_HEIGHT = 46, TYPE_HEIGHT = 28;
+    private static final int TOP = 2, MARGIN = 6, GAP = 6, HEADER = 56, ROW = 40, CANCEL = 40;
     /** The fourth-generation command layout: space above the row of small buttons, and how much lower the centre one sits. */
     private static final int ROW_GAP = 16, RUN_DROP = 10;
     // Añil's battle text colours.
     private static final int TEXT = Color.rgb(255, 255, 255), TEXT_SHADOW = Color.rgb(75, 75, 75);
+    /** The fourth generation's colours for the commands: fight, bag, party and run. */
+    private static final int[] COMMAND_COLORS = {
+            Color.rgb(216, 60, 52), Color.rgb(228, 150, 36), Color.rgb(68, 168, 76), Color.rgb(52, 116, 212)};
+    private static final int EXTRA_COLOR = Color.rgb(132, 108, 196), CANCEL_COLOR = Color.rgb(104, 112, 140);
+    private static final int CHOSEN_RING = Color.rgb(248, 208, 56);
+    /** The lightest a button may be and still carry white text. */
+    private static final float MAX_LIGHT = 0.58f;
     // FightMenu::PP_COLORS: none left, a quarter or less, half or less.
     private static final int[] PP_BASE = {Color.rgb(248, 72, 72), Color.rgb(248, 136, 32), Color.rgb(248, 192, 0)};
     private static final int[] PP_SHADOW = {Color.rgb(136, 48, 48), Color.rgb(144, 72, 24), Color.rgb(144, 104, 0)};
@@ -52,8 +57,9 @@ final class BattlePage extends PixelView {
     private int selected;
     /** Columns the current choices are laid out in, for the d-pad. */
     private int columns = 1;
-    private Bitmap button;
-    private Canvas buttonCanvas;
+    /** A small canvas for a label drawn twice the font's size, reused. */
+    private Bitmap labelFace;
+    private Canvas labelCanvas;
 
     BattlePage(Context context, Actions actions) {
         super(context);
@@ -212,7 +218,7 @@ final class BattlePage extends PixelView {
         int top = TOP + HEADER + GAP;
         int bottom = height - (state.canCancel ? CANCEL + GAP : 0) - GAP;
         boolean drawn = false;
-        if ("command".equals(state.phase)) drawn = commands(pixels, top, width, bottom);
+        if ("command".equals(state.phase)) drawn = commands(pixels, font, top, width, bottom);
         else if ("fight".equals(state.phase)) drawn = moves(pixels, font, top, width, bottom);
         if (!drawn) list(pixels, font, top, width, bottom);
         if (state.canCancel) cancel(pixels, width, height);
@@ -234,62 +240,48 @@ final class BattlePage extends PixelView {
     }
 
     /**
-     * The game's command buttons laid out as in the fourth generation: the
-     * first command (Luchar) large across the middle, and the other three in
-     * a row beneath it, the bag on the left, running away in the centre a
-     * little lower, and the party on the right. The buttons are Añil's own,
-     * scaled by whole factors so their lettering stays sharp.
+     * The commands as in the fourth generation: the first (Luchar) as a large
+     * button across the middle, and the other three in a row beneath it, the
+     * bag on the left, running away in the centre a little lower and the
+     * party on the right, each in its own colour.
      */
-    private boolean commands(Pixels pixels, int top, int width, int bottom) {
+    private boolean commands(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
         if (!commandLayout()) return false;
-        Bitmap sheet = image(BATTLE, "cursor_command");
         int count = state.options.size();
-        int[] rows = commandRows();
         int room = bottom - top;
-        int big = 3;
-        while (big > 1 && (COMMAND_WIDTH * big > width - 2 * MARGIN
-                || BUTTON_HEIGHT * big + ROW_GAP + BUTTON_HEIGHT + RUN_DROP > room)) big--;
-        int bigWidth = COMMAND_WIDTH * big, bigHeight = BUTTON_HEIGHT * big;
-        int used = bigHeight + (count > 1 ? ROW_GAP + BUTTON_HEIGHT + RUN_DROP : 0);
+        int smallHeight = Math.max(48, Math.min(80, room / 5));
+        int bigHeight = Math.min(168, count > 1 ? room - ROW_GAP - smallHeight - RUN_DROP : room);
+        if (bigHeight < 60) return false;
+        int bigWidth = Math.min(520, width - 2 * MARGIN - 40);
+        int rowWidth = Math.min(width - 2 * MARGIN, bigWidth + 60);
+        int smallWidth = (rowWidth - 2 * 12) / 3;
+        int used = bigHeight + (count > 1 ? ROW_GAP + smallHeight + RUN_DROP : 0);
         int y0 = top + Math.max(0, (room - used) / 2);
-        int bigLeft = (width - bigWidth) / 2;
-        // The row beneath spans the big button and a little more, evenly spaced.
-        int rowLeft = Math.max(MARGIN, bigLeft - 40);
-        int rowRight = Math.min(width - MARGIN, bigLeft + bigWidth + 40);
-        int rowY = y0 + bigHeight + ROW_GAP;
-        int[][] places = new int[4][];
-        places[0] = new int[]{bigLeft, y0, big};
-        places[1] = new int[]{rowLeft, rowY, 1};
-        places[2] = new int[]{rowRight - COMMAND_WIDTH, rowY, 1};
-        places[3] = new int[]{(rowLeft + rowRight - COMMAND_WIDTH) / 2, rowY + RUN_DROP, 1};
+        int rowX = (width - rowWidth) / 2, rowY = y0 + bigHeight + ROW_GAP;
+        int[][] places = {
+                {(width - bigWidth) / 2, y0, bigWidth, bigHeight},
+                {rowX, rowY, smallWidth, smallHeight},
+                {rowX + rowWidth - smallWidth, rowY, smallWidth, smallHeight},
+                {rowX + (rowWidth - smallWidth) / 2, rowY + RUN_DROP, smallWidth, smallHeight}};
         columns = 1;
         for (int i = 0; i < count; i++) {
             BattleState.Option option = state.options.get(i);
-            int x = places[i][0], y = places[i][1], scale = places[i][2];
-            int w = COMMAND_WIDTH * scale, h = BUTTON_HEIGHT * scale;
-            boxes.add(new int[]{x, y, w, h});
-            pixels.alpha(option.enabled && !pending ? 255 : 128);
-            pixels.imageScaled(sheet, i == selected ? COMMAND_WIDTH : 0, rows[i] * BUTTON_HEIGHT, COMMAND_WIDTH,
-                    BUTTON_HEIGHT, x, y, scale);
-            pixels.alpha(255);
-            if (i == selected && focused) PanelStyle.cursor(pixels, x - 2, y - 2, w + 4, h + 4);
+            int[] place = places[i];
+            boxes.add(place);
+            boolean enabled = option.enabled && !pending;
+            int color = COMMAND_COLORS[i];
+            button(pixels, place[0], place[1], place[2], place[3], i == 0 ? 24 : 16, color, i == selected && focused,
+                    enabled);
+            label(pixels, font, option.label, place[0], place[1], place[2], place[3], i == 0 ? 2 : 1, color, enabled);
         }
         return true;
     }
 
-    /** Whether the commands can be drawn with the game's buttons, in the fourth-generation layout. */
+    /** Whether the commands are the usual four (or fewer), drawn in the fourth-generation layout. */
     private boolean commandLayout() {
         if (state == null || !"command".equals(state.phase)) return false;
         int count = state.options.size();
-        Bitmap sheet = image(BATTLE, "cursor_command");
-        if (sheet == null || count > 4 || count < 1 || sheet.getWidth() < 2 * COMMAND_WIDTH) return false;
-        int[] rows = commandRows();
-        for (int i = 0; i < count; i++) if (sheet.getHeight() < (rows[i] + 1) * BUTTON_HEIGHT) return false;
-        return true;
-    }
-
-    private int[] commandRows() {
-        return COMMAND_ROWS[state.mode >= 0 && state.mode < COMMAND_ROWS.length ? state.mode : 0];
+        return count >= 1 && count <= 4;
     }
 
     /**
@@ -319,117 +311,132 @@ final class BattlePage extends PixelView {
     }
 
     /**
-     * The fight menu: the game's move buttons, coloured by type with the move's
-     * name as FightMenu writes it, in a column twice the game's size; beside
-     * them the chosen move's type and PP, and any extra choices (Mega
-     * Evolution, shifting) below that.
+     * The fight menu as in the fourth generation: the moves two by two, each
+     * a button in its type's colour (read from the game's own move buttons)
+     * with its name, its type and its PP; any extra choice (Mega Evolution,
+     * shifting) in a row beneath.
      */
     private boolean moves(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
         Bitmap sheet = image(BATTLE, "cursor_fight");
-        if (sheet == null || sheet.getWidth() < 2 * MOVE_WIDTH) return false;
         List<Integer> moveIndexes = new ArrayList<>();
         List<Integer> extras = new ArrayList<>();
         for (int i = 0; i < state.options.size(); i++) {
             BattleState.Option option = state.options.get(i);
-            boolean move = option.typeIcon >= 0 && option.pp >= 0
-                    && sheet.getHeight() >= (option.typeIcon + 1) * BUTTON_HEIGHT;
-            (move ? moveIndexes : extras).add(i);
+            (option.typeIcon >= 0 && option.pp >= 0 ? moveIndexes : extras).add(i);
             boxes.add(null);
         }
-        if (moveIndexes.isEmpty() || moveIndexes.size() > 4) {
+        if (moveIndexes.isEmpty() || moveIndexes.size() > 4 || moveIndexes.get(moveIndexes.size() - 1) >= 4) {
             boxes.clear();
             return false;
         }
-        int rows = moveIndexes.size();
-        int scale = 2;
-        if (rows * BUTTON_HEIGHT * 2 + (rows - 1) * GAP > bottom - top || MOVE_WIDTH * 2 + 160 > width - 2 * MARGIN) scale = 1;
-        int buttonWidth = MOVE_WIDTH * scale, buttonHeight = BUTTON_HEIGHT * scale;
-        int left = MARGIN;
-        Pixels.Font narrow = PanelStyle.narrowFont(art);
-        columns = 1;
-        for (int row = 0; row < rows; row++) {
-            int index = moveIndexes.get(row);
+        int gridBottom = bottom - (extras.isEmpty() ? 0 : ROW + GAP);
+        int rows = (moveIndexes.size() + 1) / 2;
+        int cellWidth = (width - 2 * MARGIN - GAP) / 2;
+        int cellHeight = Math.min(112, (gridBottom - top - (rows - 1) * GAP) / rows);
+        if (cellHeight < 56) {
+            boxes.clear();
+            return false;
+        }
+        int y0 = top + Math.max(0, (gridBottom - top - rows * cellHeight - (rows - 1) * GAP) / 2);
+        Pixels.Font small = PanelStyle.smallFont(art);
+        Bitmap types = image(GameFiles.UI, "types");
+        columns = 2;
+        for (int index : moveIndexes) {
             BattleState.Option option = state.options.get(index);
-            int y = top + row * (buttonHeight + GAP);
-            boxes.set(index, new int[]{left, y, buttonWidth, buttonHeight});
-            Pixels face = buttonFace();
-            int sourceY = option.typeIcon * BUTTON_HEIGHT;
-            int column = index == selected ? MOVE_WIDTH : 0;
-            face.image(sheet, column, sourceY, MOVE_WIDTH, BUTTON_HEIGHT, 0, 0);
-            // GET_MOVE_TEXT_COLOR_FROM_MOVE_BUTTON: the name takes the button's own colour.
-            // Añil's chosen button is the same light grey for every type, where most of
-            // those colours fade, so there the name takes the menu's text unless it reads well.
-            int base = sheet.getPixel(10, sourceY + 34) | 0xff000000;
-            int behind = sheet.getPixel(column + MOVE_WIDTH / 2, sourceY + 23) | 0xff000000;
-            int shadow = TEXT_SHADOW;
-            if (index == selected && contrast(base, behind) < 4.5) {
-                boolean light = luminance(behind) > 0.4;
-                base = light ? PanelStyle.DARK_BASE : TEXT;
-                shadow = light ? PanelStyle.DARK_SHADOW : TEXT_SHADOW;
-            }
-            face.textAt(narrow, option.label, MOVE_WIDTH / 2, 14, Pixels.CENTER, base, shadow);
-            pixels.alpha(option.enabled && !pending ? 255 : 128);
-            pixels.imageScaled(button, 0, 0, MOVE_WIDTH, BUTTON_HEIGHT, left, y, scale);
-            pixels.alpha(255);
-            if (index == selected && focused) PanelStyle.cursor(pixels, left - 2, y - 2, buttonWidth + 4, buttonHeight + 4);
-        }
-
-        // The chosen move's type and PP, as the fight menu shows them on its right.
-        int infoLeft = left + buttonWidth + GAP;
-        int infoWidth = width - MARGIN - infoLeft;
-        BattleState.Option chosen = selected >= 0 && selected < state.options.size() ? state.options.get(selected) : null;
-        int infoHeight = Math.min(bottom - top, 2 * buttonHeight + GAP);
-        if (!extras.isEmpty()) infoHeight = Math.min(infoHeight, bottom - top - extras.size() * (ROW + GAP));
-        boolean dark = PanelStyle.window(pixels, art, infoLeft, top, infoWidth, infoHeight);
-        if (chosen != null && chosen.typeIcon >= 0 && chosen.pp >= 0) {
-            Bitmap types = image(GameFiles.UI, "types");
-            int typeScale = infoWidth >= 2 * 64 + 24 ? 2 : 1;
-            int typeY = top + 14;
-            if (types != null && types.getHeight() >= (chosen.typeIcon + 1) * TYPE_HEIGHT) {
-                pixels.imageScaled(types, 0, chosen.typeIcon * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT,
-                        infoLeft + (infoWidth - 64 * typeScale) / 2, typeY, typeScale);
-            }
-            int ppTop = typeY + TYPE_HEIGHT * typeScale + 10;
-            if (chosen.maxPp > 0) {
-                int level = (int) Math.min(3, Math.ceil(4.0 * chosen.pp / chosen.maxPp));
-                int ppBase = level >= 3 ? PanelStyle.base(dark, true) : PP_BASE[level];
-                int ppShadow = level >= 3 ? PanelStyle.shadow(dark, true) : PP_SHADOW[level];
-                pixels.text(font, "PP: " + chosen.pp + "/" + chosen.maxPp, infoLeft + 6, ppTop, infoWidth - 12, 30,
-                        Pixels.CENTER, ppBase, ppShadow);
+            int x = MARGIN + (index % 2) * (cellWidth + GAP);
+            int y = y0 + (index / 2) * (cellHeight + GAP);
+            boxes.set(index, new int[]{x, y, cellWidth, cellHeight});
+            boolean enabled = option.enabled && !pending;
+            int color = typeColor(sheet, option.typeIcon);
+            button(pixels, x, y, cellWidth, cellHeight, 16, color, index == selected && focused, enabled);
+            label(pixels, font, option.label, x, y + 4, cellWidth, cellHeight / 2, 1, color, enabled);
+            int lineY = y + cellHeight - 12 - TYPE_HEIGHT;
+            if (types != null && types.getHeight() >= (option.typeIcon + 1) * TYPE_HEIGHT)
+                pixels.image(types, 0, option.typeIcon * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT,
+                        x + 14, lineY);
+            if (option.maxPp > 0) {
+                int level = (int) Math.min(3, Math.ceil(4.0 * option.pp / option.maxPp));
+                int ppBase = level >= 3 ? TEXT : PP_BASE[level];
+                int ppShadow = level >= 3 ? darker(color, 0.45f) : PP_SHADOW[level];
+                pixels.text(small, "PP " + option.pp + "/" + option.maxPp, x + 84, lineY, cellWidth - 98, TYPE_HEIGHT,
+                        Pixels.RIGHT, ppBase, ppShadow);
             }
         }
-        int extraY = top + infoHeight + GAP;
-        for (int index : extras) {
-            cell(pixels, font, state.options.get(index), index, infoLeft, extraY, infoWidth, ROW);
-            extraY += ROW + GAP;
+        int extraWidth = extras.isEmpty() ? 0 : (width - 2 * MARGIN - (extras.size() - 1) * GAP) / extras.size();
+        for (int i = 0; i < extras.size(); i++) {
+            int index = extras.get(i);
+            BattleState.Option option = state.options.get(index);
+            int x = MARGIN + i * (extraWidth + GAP), y = bottom - ROW;
+            boxes.set(index, new int[]{x, y, extraWidth, ROW});
+            boolean enabled = option.enabled && !pending;
+            button(pixels, x, y, extraWidth, ROW, 12, EXTRA_COLOR, index == selected && focused, enabled);
+            label(pixels, small, option.label, x, y, extraWidth, ROW, 1, EXTRA_COLOR, enabled);
         }
         return true;
     }
 
-    /** WCAG contrast ratio between two opaque colours. */
-    private static double contrast(int a, int b) {
-        double la = luminance(a), lb = luminance(b);
-        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    /**
+     * A button in the manner of the fourth generation, drawn here and not
+     * taken from any game: a rounded box in its colour, lighter on its top
+     * half, with a light rim inside a dark outline; a gold ring round the one
+     * the controller is on.
+     */
+    private static void button(Pixels pixels, int x, int y, int width, int height, int radius, int color,
+            boolean chosen, boolean enabled) {
+        if (!enabled) color = blend(color, Color.rgb(128, 128, 136), 0.65f);
+        if (chosen) pixels.roundRect(x - 4, y - 4, width + 8, height + 8, radius + 4, CHOSEN_RING);
+        pixels.roundRect(x, y, width, height, radius, darker(color, 0.5f));
+        pixels.roundRect(x + 2, y + 2, width - 4, height - 4, radius - 2, blend(color, Color.WHITE, 0.55f));
+        pixels.roundRect(x + 5, y + 5, width - 10, height - 10, radius - 5, color);
+        Canvas canvas = pixels.canvas();
+        canvas.save();
+        canvas.clipRect(x, y, x + width, y + height / 2);
+        pixels.roundRect(x + 5, y + 5, width - 10, height - 10, radius - 5, blend(color, Color.WHITE, 0.22f));
+        canvas.restore();
+        pixels.rect(x + radius, y + 8, width - 2 * radius, 2, blend(color, Color.WHITE, 0.5f));
     }
 
-    private static double luminance(int color) {
-        return 0.2126 * linear(Color.red(color)) + 0.7152 * linear(Color.green(color))
-                + 0.0722 * linear(Color.blue(color));
-    }
-
-    private static double linear(int channel) {
-        double c = channel / 255.0;
-        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-    }
-
-    /** A small canvas the size of one game button, reused for each. */
-    private Pixels buttonFace() {
-        if (button == null) {
-            button = Bitmap.createBitmap(MOVE_WIDTH, BUTTON_HEIGHT, Bitmap.Config.ARGB_8888);
-            buttonCanvas = new Canvas(button);
+    /** A button's label, white with a shadow in its colour; at {@code scale} 2 it is enlarged by whole pixels. */
+    private void label(Pixels pixels, Pixels.Font font, String text, int x, int y, int width, int height, int scale,
+            int color, boolean enabled) {
+        int base = enabled ? TEXT : Color.rgb(224, 224, 228);
+        int shadow = darker(color, 0.45f);
+        if (scale <= 1) {
+            pixels.text(font, text, x + 10, y, width - 20, height, Pixels.CENTER, base, shadow);
+            return;
         }
-        button.eraseColor(0);
-        return new Pixels(buttonCanvas);
+        int faceWidth = (width - 20) / scale, faceHeight = Math.min(height / scale, 48);
+        if (labelFace == null || labelFace.getWidth() < faceWidth || labelFace.getHeight() < faceHeight) {
+            labelFace = Bitmap.createBitmap(Math.max(faceWidth, 1), Math.max(faceHeight, 1), Bitmap.Config.ARGB_8888);
+            labelCanvas = new Canvas(labelFace);
+        }
+        labelFace.eraseColor(0);
+        new Pixels(labelCanvas).text(font, text, 0, 0, faceWidth, faceHeight, Pixels.CENTER, base, shadow);
+        pixels.imageScaled(labelFace, 0, 0, faceWidth, faceHeight, x + (width - faceWidth * scale) / 2,
+                y + (height - faceHeight * scale) / 2, scale);
+    }
+
+    /**
+     * A move type's colour, as the game's own move button has it (the pixel its
+     * text colour comes from), toned down when it is too light for white text
+     * (Añil's Normal is a pale grey).
+     */
+    private static int typeColor(Bitmap sheet, int typeIcon) {
+        if (sheet == null || typeIcon < 0 || sheet.getHeight() < (typeIcon + 1) * BUTTON_HEIGHT || sheet.getWidth() <= 10)
+            return Color.rgb(150, 150, 110);
+        int color = sheet.getPixel(10, typeIcon * BUTTON_HEIGHT + 34) | 0xff000000;
+        float light = (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f;
+        return light > MAX_LIGHT ? darker(color, 1 - MAX_LIGHT / light) : color;
+    }
+
+    private static int blend(int from, int to, float amount) {
+        return Color.rgb(Math.round(Color.red(from) + (Color.red(to) - Color.red(from)) * amount),
+                Math.round(Color.green(from) + (Color.green(to) - Color.green(from)) * amount),
+                Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * amount));
+    }
+
+    private static int darker(int color, float amount) {
+        return blend(color, Color.BLACK, amount);
     }
 
     /** Any other choice: one row each in the player's menu frame, scrolled to keep the chosen one in view. */
@@ -471,12 +478,11 @@ final class BattlePage extends PixelView {
     private void cancel(Pixels pixels, int width, int height) {
         Pixels.Font small = PanelStyle.smallFont(art);
         String label = "B: Volver";
-        int boxWidth = pixels.measure(small, label) + 28;
+        int boxWidth = pixels.measure(small, label) + 44;
         int x = width - MARGIN - boxWidth, y = height - GAP - CANCEL;
         cancelBox = new int[]{x, y, boxWidth, CANCEL};
-        boolean dark = PanelStyle.window(pixels, art, x, y, boxWidth, CANCEL);
-        pixels.text(small, label, x + 8, y, boxWidth - 16, CANCEL, Pixels.CENTER,
-                PanelStyle.base(dark, !pending), PanelStyle.shadow(dark, !pending));
+        button(pixels, x, y, boxWidth, CANCEL, 12, CANCEL_COLOR, false, !pending);
+        label(pixels, small, label, x, y, boxWidth, CANCEL, 1, CANCEL_COLOR, !pending);
     }
 
     private Bitmap image(String folder, String name) {
