@@ -15,6 +15,8 @@ public final class GameSettings {
     public static final String SWAP_AB = "indigo_swap_ab";
     /** B on the map opens the pause menu on the bottom screen (default) or the original one on top. */
     public static final String B_OPENS_PANEL = "indigo_b_opens_panel";
+    /** The companion plays the game's cursor, choose and back sounds. */
+    public static final String PANEL_SOUNDS = "indigo_panel_sounds";
 
     private GameSettings() {}
 
@@ -29,5 +31,9 @@ public final class GameSettings {
 
     public static boolean bOpensPanel(Context context) {
         return read(context).getBoolean(B_OPENS_PANEL, true);
+    }
+
+    public static boolean panelSounds(Context context) {
+        return read(context).getBoolean(PANEL_SOUNDS, true);
     }
 }

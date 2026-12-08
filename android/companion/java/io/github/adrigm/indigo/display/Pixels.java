@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.adrigm.indigo.display;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+
+/**
+ * Draws on a companion page in the game's own pixels: pictures at their
+ * size, text in the game's fonts with its drop shadow, and window frames cut
+ * from its windowskins. The page is then scaled up whole, without smoothing.
+ */
+final class Pixels {
+    static final int LEFT = 0, CENTER = 1, RIGHT = 2;
+
+    /** A font of the game at the size the game uses it, or a stand-in. */
+    static final class Font {
+        final Typeface typeface;
+        final int size;
+        final int yOffset;
+
+        Font(Typeface typeface, int size, int yOffset) {
+            this.typeface = typeface != null ? typeface : Typeface.MONOSPACE;
+            this.size = size;
+            this.yOffset = yOffset;
+        }
+    }
+
+    private final Canvas canvas;
+    private final Paint image = new Paint();
+    private final Paint text = new Paint();
+    private final Paint fill = new Paint();
+    private final Rect source = new Rect();
+    private final Rect target = new Rect();
+
+    Pixels(Canvas canvas) {
+        this.canvas = canvas;
+        image.setFilterBitmap(false);
+        image.setAntiAlias(false);
+        // The game's fonts are pixel fonts: at their own size they need no smoothing.
+        text.setAntiAlias(false);
+        text.setSubpixelText(false);
+        fill.setAntiAlias(false);
+    }
+
+    Canvas canvas() {
+        return canvas;
+    }
+
+    void clear(int color) {
+        canvas.drawColor(color);
+    }
+
+    void rect(int x, int y, int width, int height, int color) {
+        fill.setColor(color);
+        canvas.drawRect(x, y, x + width, y + height, fill);
+    }
+
+    /** A one-pixel outline inside the given box. */
+    void outline(int x, int y, int width, int height, int color) {
+        rect(x, y, width, 1, color);
+        rect(x, y + height - 1, width, 1, color);
+        rect(x, y + 1, 1, height - 2, color);
+        rect(x + width - 1, y + 1, 1, height - 2, color);
+    }
+
+    void image(Bitmap bitmap, int x, int y) {
+        if (bitmap != null) canvas.drawBitmap(bitmap, x, y, image);
+    }
+
+    void image(Bitmap bitmap, int sx, int sy, int width, int height, int x, int y) {
+        if (bitmap == null) return;
+        source.set(sx, sy, sx + width, sy + height);
+        target.set(x, y, x + width, y + height);
+        canvas.drawBitmap(bitmap, source, target, image);
+    }
+
+    /** Draws a picture scaled by a whole factor, still without smoothing. */
+    void imageScaled(Bitmap bitmap, int sx, int sy, int width, int height, int x, int y, int factor) {
+        if (bitmap == null) return;
+        source.set(sx, sy, sx + width, sy + height);
+        target.set(x, y, x + width * factor, y + height * factor);
+        canvas.drawBitmap(bitmap, source, target, image);
+    }
+
+    void alpha(int alpha) {
+        image.setAlpha(alpha);
+    }
+
+    /** Width of {@code value} in pixels. */
+    int measure(Font font, String value) {
+        apply(font);
+        return Math.round(text.measureText(value == null ? "" : value));
+    }
+
+    /**
+     * Writes one line inside a box, vertically centred like RGSS draw_text,
+     * with the game's shadow: the shadow colour one step right, down and
+     * diagonally (2 game pixels), then the base colour on top.
+     */
+    void text(Font font, String value, int x, int y, int width, int height, int align, int base, int shadow) {
+        if (value == null || value.isEmpty()) return;
+        apply(font);
+        String line = fit(value, width);
+        int drawn = Math.round(text.measureText(line));
+        int left = align == CENTER ? x + (width - drawn) / 2 : align == RIGHT ? x + width - drawn : x;
+        Paint.FontMetricsInt metrics = text.getFontMetricsInt();
+        int lineHeight = metrics.descent - metrics.ascent;
+        int baseline = y + (height - lineHeight) / 2 - metrics.ascent + font.yOffset;
+        if (shadow != 0) {
+            text.setColor(shadow);
+            canvas.drawText(line, left + 2, baseline, text);
+            canvas.drawText(line, left, baseline + 2, text);
+            canvas.drawText(line, left + 2, baseline + 2, text);
+        }
+        text.setColor(base);
+        canvas.drawText(line, left, baseline, text);
+    }
+
+    /** Cuts a line to the width with "…" when it does not fit. */
+    private String fit(String value, int width) {
+        if (width <= 0 || text.measureText(value) <= width) return value;
+        String ellipsis = "…";
+        int end = value.length();
+        while (end > 0 && text.measureText(value, 0, end) + text.measureText(ellipsis) > width) end--;
+        return value.substring(0, end) + ellipsis;
+    }
+
+    private void apply(Font font) {
+        text.setTypeface(font.typeface);
+        text.setTextSize(font.size);
+    }
+
+    /**
+     * A window frame from a windowskin, stretched by its middle. A 192x128
+     * skin is laid out as RPG Maker XP's (background on the left, frame at
+     * x 128) and a 128x128 one as VX's (background in the top left quarter,
+     * frame at x 64); any other skin, like Essentials' 48x48 menu frames, is
+     * cut in three equal parts each way.
+     */
+    void window(Bitmap skin, int x, int y, int width, int height, int fallbackFill, int fallbackBorder) {
+        if (skin == null) {
+            rect(x, y, width, height, fallbackFill);
+            outline(x, y, width, height, fallbackBorder);
+            outline(x + 1, y + 1, width - 2, height - 2, fallbackBorder);
+            return;
+        }
+        int frameX = rpgMakerFrame(skin);
+        if (frameX > 0) {
+            int background = frameX == 128 ? 128 : 64;
+            source.set(0, 0, background, background);
+            target.set(x + 2, y + 2, x + width - 2, y + height - 2);
+            canvas.drawBitmap(skin, source, target, image);
+            nine(skin, frameX, 0, 64, 64, 16, x, y, width, height, false);
+            return;
+        }
+        int corner = Math.min(skin.getWidth(), skin.getHeight()) / 3;
+        nine(skin, 0, 0, skin.getWidth(), skin.getHeight(), corner, x, y, width, height, true);
+    }
+
+    /** Where an RPG Maker skin keeps its frame (128 for XP, 64 for VX), or 0 for other skins. */
+    static int rpgMakerFrame(Bitmap skin) {
+        if (skin.getHeight() != 128) return 0;
+        return skin.getWidth() == 192 ? 128 : skin.getWidth() == 128 ? 64 : 0;
+    }
+
+    private void nine(Bitmap skin, int sx, int sy, int sw, int sh, int corner, int x, int y, int width, int height,
+            boolean middle) {
+        int c = Math.min(corner, Math.min(width, height) / 2);
+        int[] srcX = {sx, sx + corner, sx + sw - corner, sx + sw};
+        int[] srcY = {sy, sy + corner, sy + sh - corner, sy + sh};
+        int[] dstX = {x, x + c, x + width - c, x + width};
+        int[] dstY = {y, y + c, y + height - c, y + height};
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                if (!middle && row == 1 && column == 1) continue;
+                if (dstX[column + 1] <= dstX[column] || dstY[row + 1] <= dstY[row]) continue;
+                source.set(srcX[column], srcY[row], srcX[column + 1], srcY[row + 1]);
+                target.set(dstX[column], dstY[row], dstX[column + 1], dstY[row + 1]);
+                canvas.drawBitmap(skin, source, target, image);
+            }
+        }
+    }
+}

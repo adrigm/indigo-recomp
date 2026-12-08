@@ -47,7 +47,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private final String preferredPanel;
     private final PartyIcons icons;
     private final MapArtwork mapArtwork;
-    private final MenuArt menuArt;
+    private final GameArt gameArt;
+    private MenuSounds sounds;
     private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private final Set<Long> panelKeys = new HashSet<>();
     private boolean visible;
@@ -75,7 +76,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
         icons = partyRoot == null ? null : new PartyIcons(partyRoot);
         mapArtwork = partyRoot == null ? null : new MapArtwork(partyRoot);
-        menuArt = partyRoot == null ? null : new MenuArt(partyRoot);
+        gameArt = partyRoot == null ? null : new GameArt(partyRoot);
     }
 
     public void start() {
@@ -319,7 +320,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                 });
         panel.setIconLoader(icons);
         panel.setMapLoader(mapArtwork);
-        panel.setMenuArt(menuArt);
+        if (gameArt != null && sounds == null) sounds = new MenuSounds(game, gameArt.files());
+        panel.setGameArt(gameArt, sounds);
         return panel;
     }
 
@@ -441,8 +443,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         ExplorationPanel panel = (ExplorationPanel) view;
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) {
-            if (event.getRepeatCount() == 0 && !panel.dismissPrompt() && !panel.handleBattleCancel())
+            if (event.getRepeatCount() == 0 && !panel.dismissPrompt() && !panel.handleBattleCancel()) {
+                if (sounds != null) sounds.play(MenuSounds.CANCEL);
                 togglePanelFocus();
+            }
             return true;
         }
         return panel.handlePanelKey(event) || KeyEvent.isGamepadButton(key)

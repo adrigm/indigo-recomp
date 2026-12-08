@@ -67,9 +67,8 @@ public final class ExplorationPanel extends LinearLayout {
     private final boolean embedded;
     private final Runnable toggleFocus;
     private final Actions actions;
-    private final Button[] tabs = new Button[5];
-    private final Button focusButton;
-    private final View battleHeaderSpacer;
+    private static final String[] TAB_NAMES = {"Equipo", "Mapa", "Bolsa", "Combate", "Inicio"};
+    private final TabStrip tabStrip;
     private final TextView feedback;
     private final FrameLayout content;
     private final View[] pages = new View[5];
@@ -133,6 +132,9 @@ public final class ExplorationPanel extends LinearLayout {
     private String activeBattleId;
     private int beforeBattleTab;
     private boolean battleMode;
+    private GameArt art;
+    private MenuSounds sounds;
+    private int pixelScale;
 
     public ExplorationPanel(Context context, boolean embedded, Runnable close,
             Runnable toggleFocus, Actions actions) {
@@ -141,45 +143,20 @@ public final class ExplorationPanel extends LinearLayout {
         this.toggleFocus = toggleFocus;
         this.actions = actions;
         setOrientation(VERTICAL);
-        setPadding(dp(12), dp(10), dp(12), dp(10));
-        setBackgroundColor(BACKGROUND);
+        setBackgroundColor(PanelStyle.BACKGROUND_DARK);
         setFocusable(false);
         noDefaultHighlight(this);
 
-        LinearLayout header = row();
-        header.setBaselineAligned(false);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        String[] names = {"Equipo", "Mapa", "Bolsa", "Combate", "Inicio"};
-        int[] order = {HOME, TEAM, MAP, BAG, BATTLE};
-        for (int section : order) {
-            tabs[section] = button(names[section], false);
-            tabs[section].setOnClickListener(v -> selectTab(section, true));
-            LayoutParams params = new LayoutParams(0, dp(46), 1);
-            params.rightMargin = dp(5);
-            header.addView(tabs[section], params);
-        }
-        tabs[BATTLE].setVisibility(GONE);
-        battleHeaderSpacer = new View(context);
-        battleHeaderSpacer.setVisibility(GONE);
-        header.addView(battleHeaderSpacer, new LayoutParams(0, 1, 1));
-        focusButton = button("Mando: juego", true);
-        focusButton.setMinimumWidth(dp(124));
-        focusButton.setMinWidth(dp(124));
-        focusButton.setEnabled(toggleFocus != null);
-        focusButton.setContentDescription("Cambiar el mando entre el juego y el panel");
-        focusButton.setOnClickListener(v -> { if (this.toggleFocus != null) this.toggleFocus.run(); });
-        header.addView(focusButton, new LayoutParams(LayoutParams.WRAP_CONTENT, dp(46)));
-        Button closeButton = button(embedded ? "Volver" : "Cerrar", false);
-        closeButton.setEnabled(close != null);
-        closeButton.setOnClickListener(v -> { if (close != null) close.run(); });
-        LayoutParams closeParams = new LayoutParams(LayoutParams.WRAP_CONTENT, dp(46));
-        closeParams.leftMargin = dp(5);
-        header.addView(closeButton, closeParams);
-        addView(header, full(0));
+        tabStrip = new TabStrip(context, embedded ? "Volver" : "Cerrar", toggleFocus != null, close != null,
+                new TabStrip.Listener() {
+                    @Override public void selectTab(int section) { ExplorationPanel.this.selectTab(section, true); }
+                    @Override public void toggleFocus() { if (ExplorationPanel.this.toggleFocus != null) ExplorationPanel.this.toggleFocus.run(); }
+                    @Override public void close() { if (close != null) close.run(); }
+                });
+        showTabs(NAVIGATION);
+        addView(tabStrip, new LayoutParams(LayoutParams.MATCH_PARENT, dp(46)));
         content = new FrameLayout(context);
-        LayoutParams contentParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-        contentParams.topMargin = dp(8);
-        addView(content, contentParams);
+        addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout teamPage = column();
         party = new PartyPanel(context, embedded, close, toggleFocus);
@@ -283,7 +260,12 @@ public final class ExplorationPanel extends LinearLayout {
             else showActionResult("El menú se puede usar cuando vuelvas a moverte por el mapa.");
         });
         pages[HOME] = home;
-        for (View page : pages) content.addView(page, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        for (View page : pages) {
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+            // Pages not yet drawn in game pixels keep the margin the panel used to give them.
+            if (!(page instanceof PixelView)) params.setMargins(dp(12), dp(8), dp(12), dp(4));
+            content.addView(page, params);
+        }
 
         promptOverlay = column();
         promptOverlay.setPadding(dp(15), dp(13), dp(15), dp(13));
@@ -318,14 +300,29 @@ public final class ExplorationPanel extends LinearLayout {
         feedback.setEllipsize(TextUtils.TruncateAt.END);
         feedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         feedback.setVisibility(GONE);
-        addView(feedback, full(6));
+        LayoutParams feedbackParams = full(6);
+        feedbackParams.setMargins(dp(12), dp(4), dp(12), dp(8));
+        addView(feedback, feedbackParams);
         selectTab(HOME, false);
         updateActions();
     }
 
     public void setIconLoader(PartyPanel.IconLoader loader) { party.setIconLoader(loader); }
 
-    void setMenuArt(PauseMenuPage.ArtLoader loader) { home.setArtLoader(loader); }
+    /** The game's look for the pixel-drawn parts: fonts, frames, icons and menu sounds. */
+    void setGameArt(GameArt art, MenuSounds sounds) {
+        tabStrip.setArt(art);
+        home.setArt(art);
+        home.setSounds(sounds);
+        this.art = art;
+        this.sounds = sounds;
+    }
+
+    private void showTabs(int[] sections) {
+        String[] labels = new String[sections.length];
+        for (int i = 0; i < sections.length; i++) labels[i] = TAB_NAMES[sections[i]];
+        tabStrip.setTabs(sections, labels);
+    }
 
     /** B on the map: Inicio stands in for the pause menu, with the first entry selected. */
     public void showPauseMenu() {
@@ -351,6 +348,10 @@ public final class ExplorationPanel extends LinearLayout {
         this.connected = connected;
         if (changedSession) { dismissPrompt(); selectedItemId = null; mapKey = null; mapGeneration++; }
         if ((!connected || !ready()) && promptOverlay.getVisibility() == VISIBLE) dismissPrompt();
+        if (next != null) {
+            if (art != null) art.setMenuSkin(next.menuSkin);
+            if (sounds != null && next.seVolume >= 0) sounds.setGameVolume(next.seVolume);
+        }
         party.render(next, connected);
         battle.render(next == null ? null : next.battle, connected);
         home.render(next == null ? null : next.menu,
@@ -370,8 +371,7 @@ public final class ExplorationPanel extends LinearLayout {
     public void setPanelFocus(boolean focused) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setPanelFocus(focused)); return; }
         panelFocus = focused;
-        focusButton.setText(focused ? "Mando: panel" : "Mando: juego");
-        focusButton.setActivated(focused);
+        tabStrip.setPanelFocus(focused);
         party.setPanelFocus(focused && tab == TEAM);
         battle.setPanelFocus(focused && tab == BATTLE);
         home.setPanelFocus(focused && tab == HOME);
@@ -439,6 +439,7 @@ public final class ExplorationPanel extends LinearLayout {
                 for (int i = 0; i < NAVIGATION.length; i++) if (NAVIGATION[i] == tab) position = i;
                 int step = key == KeyEvent.KEYCODE_BUTTON_L1 ? NAVIGATION.length - 1 : 1;
                 selectTab(NAVIGATION[(position + step) % NAVIGATION.length], true);
+                if (sounds != null) sounds.play(MenuSounds.CURSOR);
             }
             return true;
         }
@@ -464,14 +465,32 @@ public final class ExplorationPanel extends LinearLayout {
             if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) height = Math.min(height, MeasureSpec.getSize(heightSpec));
             heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
         }
+        applyPixelScale(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
         super.onMeasure(widthSpec, heightSpec);
+    }
+
+    /**
+     * One whole factor for every pixel-drawn part, from the panel's size: x2
+     * on the Thor's bottom screen (1240x1080 becomes 620x540 game pixels).
+     */
+    private void applyPixelScale(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        int scale = PixelView.scaleFor(width, height);
+        if (scale == pixelScale) return;
+        pixelScale = scale;
+        tabStrip.setPixelScale(scale);
+        home.setPixelScale(scale);
+        LayoutParams params = (LayoutParams) tabStrip.getLayoutParams();
+        params.height = TabStrip.HEIGHT * scale;
+        tabStrip.setLayoutParams(params);
     }
 
     private void selectTab(int next, boolean notify) {
         if (battleMode && next != BATTLE) return;
         dismissPrompt();
         tab = battleMode ? BATTLE : (next == HOME || next == TEAM || next == MAP || next == BAG ? next : HOME);
-        for (int index = 0; index < pages.length; index++) { pages[index].setVisibility(index == tab ? VISIBLE : GONE); tabs[index].setSelected(index == tab); }
+        for (int index = 0; index < pages.length; index++) pages[index].setVisibility(index == tab ? VISIBLE : GONE);
+        tabStrip.setSelected(tab);
         party.setPanelFocus(panelFocus && tab == TEAM);
         battle.setPanelFocus(panelFocus && tab == BATTLE);
         home.setPanelFocus(panelFocus && tab == HOME);
@@ -486,8 +505,7 @@ public final class ExplorationPanel extends LinearLayout {
         if (enabled == battleMode) return;
         if (enabled) beforeBattleTab = tab != BATTLE ? tab : HOME;
         battleMode = enabled;
-        for (int index = 0; index < tabs.length; index++) tabs[index].setVisibility(!enabled && index != BATTLE ? VISIBLE : GONE);
-        battleHeaderSpacer.setVisibility(enabled ? VISIBLE : GONE);
+        showTabs(enabled ? new int[]{BATTLE} : NAVIGATION);
         if (enabled) selectTab(BATTLE, false);
         else {
             activeBattleId = null;

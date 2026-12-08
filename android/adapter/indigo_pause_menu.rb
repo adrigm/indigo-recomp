@@ -72,6 +72,25 @@ module IndigoAndroid
         "night" => night?, "gender" => read(player, :gender, 0).to_i == 1 ? 1 : 0 }
     end
 
+    SKIN_NAME = /\A[A-Za-z0-9 _.'()+-]{1,64}\z/.freeze
+
+    # The player's menu frame and sound volume from the game's options, so
+    # the companion draws its windows and plays its sounds the same way.
+    def self.look
+      system = defined?($PokemonSystem) ? $PokemonSystem : nil
+      return nil unless system
+      look = {}
+      if defined?(Settings::MENU_WINDOWSKINS)
+        name = Settings::MENU_WINDOWSKINS[read(system, :frame, 0).to_i]
+        look["menuSkin"] = name.to_s if name && name.to_s.match?(SKIN_NAME)
+      end
+      volume = read(system, :sevolume)
+      look["seVolume"] = volume.to_i.clamp(0, 100) if volume.is_a?(Numeric)
+      look
+    rescue StandardError
+      nil
+    end
+
     def self.choice(id, text, on = nil)
       entry = { "id" => id, "label" => text.to_s }
       entry["on"] = on unless on.nil?

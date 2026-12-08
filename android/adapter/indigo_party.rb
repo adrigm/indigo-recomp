@@ -151,6 +151,8 @@ module IndigoAndroid
         "capabilities" => player ? ["view_party"] : [],
         "party" => player ? player.party.first(6).compact.map { |pokemon| member(pokemon) } : []
       }
+      look = defined?(PauseMenu) ? PauseMenu.look : nil
+      state["look"] = look if look
       if player && defined?(Exploration) && defined?(ExplorationCommands)
         section, pocket, page = selection
         ready = scene == "overworld" && !!ExplorationCommands.ready?

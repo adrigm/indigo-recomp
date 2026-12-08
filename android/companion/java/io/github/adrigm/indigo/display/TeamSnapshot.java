@@ -34,6 +34,10 @@ public final class TeamSnapshot {
     public final boolean explorationReady;
     public final BattleState battle;
     public final PauseMenuState menu;
+    /** The menu frame chosen in the game's options, a name in Graphics/Windowskins, or null. */
+    public final String menuSkin;
+    /** The game's sound effect volume, 0 to 100, or -1 when unknown. */
+    public final int seVolume;
 
     private TeamSnapshot(String sessionId, long revision, String scene,
             List<String> capabilities, List<Member> party, JSONObject root) throws JSONException {
@@ -48,6 +52,10 @@ public final class TeamSnapshot {
         explorationReady = root.has("explorationReady") && flag(root, "explorationReady");
         battle = BattleState.parse(root);
         menu = PauseMenuState.parse(root);
+        JSONObject look = root.isNull("look") ? null : object(root.get("look"), "look");
+        String skin = look == null || look.isNull("menuSkin") ? null : string(look, "menuSkin", 64, false);
+        menuSkin = skin != null && skin.matches("[A-Za-z0-9 _.'()+-]{1,64}") ? skin : null;
+        seVolume = look == null || look.isNull("seVolume") ? -1 : integer(look, "seVolume", 0, 100);
     }
 
     public static final class Member {

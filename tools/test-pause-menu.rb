@@ -317,6 +317,19 @@ check([menu.run("vial", player), menu.run("radar", player), menu.run("repel", pl
       %w[opened opened opened], "shortcuts keep the menu open")
 check($calls.map(&:first) - %i[straighten map_update], %i[vial radar repel], "shortcut functions")
 
+# The look the companion copies from the game's options.
+check(menu.look, nil, "no options loaded yet")
+module Settings
+  MENU_WINDOWSKINS = ["black", "choice 2", "../escape"].freeze
+end
+Struct.new("System", :frame, :sevolume)
+$PokemonSystem = Struct::System.new(1, 80)
+check(menu.look, { "menuSkin" => "choice 2", "seVolume" => 80 }, "menu frame and volume")
+$PokemonSystem = Struct::System.new(2, 140)
+check(menu.look, { "seVolume" => 100 }, "an unsafe frame name is left out and the volume capped")
+$PokemonSystem = Struct::System.new(9, nil)
+check(menu.look, {}, "a frame out of the list")
+
 # B on the map.
 IndigoAndroid::PartyAdapter.instance_variable_set(:@battle_companion_visible, false)
 Android.answer = "ok"

@@ -56,6 +56,8 @@ public final class SettingsActivity extends Activity {
                 GameSettings.SWAP_AB, false, false);
         switchRow(column, "Botón B en el mapa", new String[]{"Menú en la pantalla de abajo", "Menú original arriba"},
                 GameSettings.B_OPENS_PANEL, true, true);
+        switchRow(column, "Sonidos del panel", new String[]{"Con los sonidos del juego", "Sin sonido"},
+                GameSettings.PANEL_SOUNDS, true, true);
         section(column, "Datos");
         row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas.",
                 v -> whenGameClosed("Copias de partidas", SAVES));

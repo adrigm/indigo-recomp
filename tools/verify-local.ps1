@@ -58,6 +58,12 @@ try {
         & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/setup" "io.github.adrigm.indigo.setup.$test" "$tmp/fixtures"
         if ($LASTEXITCODE -ne 0) { throw "Falló $test." }
     }
+    $display = 'io/github/adrigm/indigo/display'
+    $companion = "$linuxProject/android/companion"
+    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/display" "$companion/java/$display/GameFiles.java" "$companion/test/$display/GameFilesTest.java"
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de recursos del panel.' }
+    & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/display" 'io.github.adrigm.indigo.display.GameFilesTest'
+    if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas de recursos del panel.' }
 } finally {
     & wsl.exe @wslArgs rm -rf -- $tmp
 }
