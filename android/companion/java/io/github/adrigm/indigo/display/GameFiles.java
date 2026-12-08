@@ -31,6 +31,7 @@ final class GameFiles {
     static final String EGGS = "Graphics/Pokemon/Eggs";
     static final String FRONT = "Graphics/Pokemon/Front";
     static final String FRONT_SHINY = "Graphics/Pokemon/Front shiny";
+    static final String FOOTPRINTS = "Graphics/Pokemon/Footprints";
     static final String TRAINERS = "Graphics/Trainers";
     /** Plugins' own pictures, one folder each ("Graphics/Plugins/Enhanced Pokemon UI"). */
     static final String PLUGINS = "Graphics/Plugins";
@@ -39,7 +40,7 @@ final class GameFiles {
 
     /** Folders readable directly or, for UI, Pictures and Plugins, through one level of subfolders. */
     private static final Set<String> ROOTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            FONTS, WINDOWSKINS, UI, PICTURES, ITEMS, ICONS, SHINY_ICONS, EGGS, FRONT, FRONT_SHINY, TRAINERS, SE)));
+            FONTS, WINDOWSKINS, UI, PICTURES, ITEMS, ICONS, SHINY_ICONS, EGGS, FRONT, FRONT_SHINY, FOOTPRINTS, TRAINERS, SE)));
     private static final String NAME = "[A-Za-z0-9 _.'()+-]{1,64}";
 
     private final File root;

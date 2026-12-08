@@ -11,12 +11,19 @@ import java.util.List;
 /**
  * Inicio: Añil's pause menu on the bottom screen, drawn in game pixels. It
  * lists the entries and shortcuts the game reports, in the game's order, with
- * the game's icons, and hands each choice back to the game, which runs it as
- * its own menu does.
+ * the game's icons. Pokédex, Pokémon, Bolsa and the card open here, on the
+ * panel; X opens them in the game instead. Every other choice goes back to
+ * the game, which runs it as its own menu does.
  */
 final class PauseMenuPage extends PixelView {
     interface Listener {
-        void choose(String id);
+        /** {@code inGame}: X asked for the game's own screen rather than the panel's. */
+        void choose(String id, boolean inGame);
+    }
+
+    /** The entries the panel shows itself. */
+    static boolean onPanel(String id) {
+        return "pokedex".equals(id) || "party".equals(id) || "bag".equals(id) || "card".equals(id);
     }
 
     private static final int MARGIN = 6, STATUS = 40, NOTE = 22, SHORTCUTS = 58, GAP = 4;
@@ -82,7 +89,11 @@ final class PauseMenuPage extends PixelView {
         int next = cursor;
         int shortcuts = cells.size() - entryCount;
         if (key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
-            if (event.getRepeatCount() == 0) choose(cursor);
+            if (event.getRepeatCount() == 0) choose(cursor, false);
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_X) {
+            if (event.getRepeatCount() == 0 && cursor < cells.size() && onPanel(cells.get(cursor).id)) choose(cursor, true);
             return true;
         }
         if (cursor < entryCount) {
@@ -112,15 +123,25 @@ final class PauseMenuPage extends PixelView {
         return true;
     }
 
+    /** Whether the panel can open this choice now: its own screens can, even away from the map. */
+    private boolean available(String id) {
+        return usable || state != null && onPanel(id);
+    }
+
     private static boolean isDirection(int key) {
         return key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
                 || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
     }
 
-    private void choose(int index) {
-        if (!usable || index < 0 || index >= cells.size()) return;
+    private void choose(int index, boolean inGame) {
+        if (index < 0 || index >= cells.size()) return;
+        String id = cells.get(index).id;
+        if (inGame ? !usable : !available(id)) {
+            if (sounds != null) sounds.play(MenuSounds.BUZZER);
+            return;
+        }
         if (sounds != null) sounds.play(MenuSounds.DECISION);
-        listener.choose(cells.get(index).id);
+        listener.choose(id, inGame);
     }
 
     @Override protected boolean tap(int x, int y) {
@@ -129,7 +150,7 @@ final class PauseMenuPage extends PixelView {
             if (x >= box[0] && y >= box[1] && x < box[0] + box[2] && y < box[1] + box[3]) {
                 cursor = index;
                 redraw();
-                choose(index);
+                choose(index, false);
                 return true;
             }
         }
@@ -185,8 +206,11 @@ final class PauseMenuPage extends PixelView {
                         shortcutWidth, SHORTCUTS);
             }
         }
-        if (!note.isEmpty())
-            pixels.text(small, note, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
+        String foot = note;
+        if (foot.isEmpty() && focused && usable && cursor < entryCount && onPanel(cells.get(cursor).id))
+            foot = "X: abrir en el juego";
+        if (!foot.isEmpty())
+            pixels.text(small, foot, MARGIN, height - NOTE, width - 2 * MARGIN, NOTE, Pixels.CENTER,
                     PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
     }
 
@@ -203,13 +227,13 @@ final class PauseMenuPage extends PixelView {
         if (icon != null) {
             int size = Math.min(icon.getHeight(), column);
             int wide = Math.min(icon.getWidth(), column);
-            pixels.alpha(usable ? 255 : 128);
+            pixels.alpha(available(choice.id) ? 255 : 128);
             pixels.image(icon, 0, 0, wide, size, x + 8 + (column - wide) / 2, y + (height - size) / 2);
             pixels.alpha(255);
         }
         pixels.text(font, choice.label, textLeft, y, x + width - 8 - textLeft, height, Pixels.LEFT,
-                PanelStyle.base(dark || selected && focused, usable),
-                PanelStyle.shadow(dark || selected && focused, usable));
+                PanelStyle.base(dark || selected && focused, available(choice.id)),
+                PanelStyle.shadow(dark || selected && focused, available(choice.id)));
         if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
     }
 

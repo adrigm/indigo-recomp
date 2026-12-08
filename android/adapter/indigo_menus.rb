@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Original panel adapter: read-only data for the companion's own menu screens
-# (the Pokémon summary). No game source or assets are included here. Called
-# only on the Ruby game thread, from PartyAdapter.sample.
+# (the Pokémon summary, the trainer card and the Pokédex). No game source or
+# assets are included here. Called only on the Ruby game thread, from
+# PartyAdapter.sample. Nothing here writes to the save.
 module IndigoAndroid
   module Menus
     # The summary's six statistics, in the order of the game's stat arrays.
@@ -173,6 +174,196 @@ module IndigoAndroid
           "text" => text(read(move, :description, ""), 400)
         }
       end
+    end
+
+    # ------------------------------------------------------------ trainer card
+
+    # The game variable the card shows as PUNTOS.
+    POINTS_VARIABLE = 234
+
+    # What the trainer card shows, front and back. Values the game has not set
+    # yet (no start date, no Hall of Fame entry) stay nil: the card's own
+    # screen fills some of them in when it opens, and this one never writes.
+    def self.card
+      player = defined?($player) ? $player : nil
+      return nil unless player
+      badges = Array(read(player, :badges, [])).first(8).map { |badge| !!badge }
+      badges += [false] * (8 - badges.size)
+      money = number(read(player, :money, 0))
+      start = read($PokemonGlobal, :startTime)
+      {
+        "name" => text(read(player, :name, ""), 32),
+        "id" => number(read(player, :public_ID, 0)) & 0xFFFF,
+        "money" => text(read(money, :to_s_formatted, money.to_s), 32),
+        "points" => number(variable(POINTS_VARIABLE)),
+        "badgeCount" => number(read(player, :badge_count, badges.count(true))),
+        "badges" => badges,
+        "seconds" => play_seconds,
+        "start" => start.is_a?(Time) ? start_text(start) : nil,
+        "sprite" => trainer_sprite(player)
+      }
+    rescue StandardError => error
+      PartyAdapter.warn_once("card_error", error.class.name)
+      nil
+    end
+
+    def self.variable(index)
+      defined?($game_variables) && $game_variables ? $game_variables[index] : nil
+    rescue StandardError
+      nil
+    end
+
+    def self.play_seconds
+      stats = defined?($stats) ? $stats : nil
+      seconds = read(stats, :play_time)
+      if !seconds.is_a?(Numeric) && defined?(Graphics) && Graphics.respond_to?(:frame_count)
+        seconds = Graphics.frame_count / [Graphics.frame_rate.to_i, 1].max
+      end
+      [number(seconds), 0].max
+    rescue StandardError
+      0
+    end
+
+    def self.start_text(time)
+      month = defined?(pbGetAbbrevMonthName) ? pbGetAbbrevMonthName(time.mon) : time.mon.to_s
+      text("#{month} #{time.day}, #{time.year}", 32)
+    rescue StandardError
+      nil
+    end
+
+    def self.trainer_sprite(player)
+      type = read(player, :trainer_type)
+      return nil unless type && defined?(GameData::TrainerType)
+      path = read(GameData::TrainerType, :player_front_sprite_filename, nil, type)
+      path ? picture(path) : nil
+    end
+
+    # ------------------------------------------------------------------ Pokédex
+
+    DEX_PAGE = 40
+
+    def self.pokedex
+      player = defined?($player) ? $player : nil
+      dex = player ? read(player, :pokedex) : nil
+      dex && read(player, :has_pokedex, false) ? dex : nil
+    end
+
+    # The Pokédexes the game's own Pokédex menu offers, with their counts.
+    # -1 is the National Pokédex.
+    def self.dex_menu
+      dex = pokedex
+      return nil unless dex
+      Array(read(dex, :accessible_dexes, [])).first(16).map do |index|
+        total = defined?(pbGetRegionalDexLength) ? (pbGetRegionalDexLength(index) rescue 0) : 0
+        { "dex" => index, "name" => dex_name(dex, index), "total" => number(total),
+          "seen" => number(read(dex, :seen_count, 0, index)), "owned" => number(read(dex, :owned_count, 0, index)) }
+      end
+    end
+
+    def self.dex_name(dex, index)
+      names = defined?(Settings) && Settings.respond_to?(:pokedex_names) ? Settings.pokedex_names : nil
+      position = index < 0 ? number(read(dex, :dexes_count, 1)) - 1 : index
+      name = names.is_a?(Array) ? names[position] : nil
+      name = name[0] if name.is_a?(Array)
+      name.nil? || name.to_s.empty? ? "Pokédex" : text(name, 64)
+    rescue StandardError
+      "Pokédex"
+    end
+
+    def self.accessible?(dex, index)
+      Array(read(dex, :accessible_dexes, [])).include?(index)
+    end
+
+    # The species of Pokédex +index+ as the game's list orders them, each with
+    # its number, trimmed of unseen species at the end as the game's list is.
+    # Cached until the player sees another species.
+    def self.dex_species(dex, index)
+      seen_total = number(read(dex, :seen_count, 0, -1))
+      @dex_cache ||= {}
+      cached = @dex_cache[index]
+      return cached[1] if cached && cached[0] == seen_total
+      list = index >= 0 && defined?(pbAllRegionalSpecies) ? pbAllRegionalSpecies(index) : nil
+      if !list.is_a?(Array) || list.empty?
+        list = []
+        GameData::Species.each_species { |species| list << species.id }
+      end
+      shift = defined?(Settings::DEXES_WITH_OFFSETS) && Settings::DEXES_WITH_OFFSETS.include?(index)
+      rows = []
+      list.each_with_index { |species, i| rows << [species, shift ? i : i + 1] if species }
+      rows.shift if shift && rows.first && !seen?(dex, rows.first[0])
+      rows.pop while !rows.empty? && !seen?(dex, rows.last[0])
+      @dex_cache[index] = [seen_total, rows]
+      rows
+    end
+
+    def self.seen?(dex, species)
+      !!read(dex, :seen?, false, species)
+    end
+
+    def self.owned?(dex, species)
+      !!read(dex, :owned?, false, species)
+    end
+
+    # The form and gender the Pokédex shows for +species+, as the game's list picks them.
+    def self.dex_look(dex, species)
+      gender, form, _shiny = read(dex, :last_form_seen, [0, 0, false], species)
+      [number(gender), number(form)]
+    end
+
+    def self.dex_sprite(species, gender, form)
+      path = read(GameData::Species, :front_sprite_filename, nil, species, form, gender, false, false)
+      path ? picture(path) : nil
+    end
+
+    # Up to DEX_PAGE rows of Pokédex +index+'s list from row +start+. Unseen
+    # species give only their number.
+    def self.dex_page(index, start)
+      dex = pokedex
+      return nil unless dex && accessible?(dex, index)
+      rows = dex_species(dex, index)
+      start = start.clamp(0, [rows.size - 1, 0].max)
+      items = (rows[start, DEX_PAGE] || []).map do |species, shown|
+        row = { "number" => shown, "seen" => seen?(dex, species), "owned" => owned?(dex, species) }
+        if row["seen"]
+          gender, form = dex_look(dex, species)
+          data = GameData::Species.get_species_form(species, form)
+          row["name"] = text(read(data, :name, ""), 64)
+          row["sprite"] = dex_sprite(species, gender, form)
+        end
+        row
+      end
+      { "dex" => index, "name" => dex_name(dex, index), "start" => start, "count" => rows.size,
+        "seen" => number(read(dex, :seen_count, 0, index)), "owned" => number(read(dex, :owned_count, 0, index)),
+        "rows" => items }
+    rescue StandardError => error
+      PartyAdapter.warn_once("dex_error", error.class.name)
+      nil
+    end
+
+    # The Pokédex entry of row +position+ in Pokédex +index+: nothing for an
+    # unseen species, and only its name and picture for one seen but not caught.
+    def self.dex_entry(index, position)
+      dex = pokedex
+      return nil unless dex && accessible?(dex, index)
+      species, shown = dex_species(dex, index)[position]
+      return nil unless species && seen?(dex, species)
+      gender, form = dex_look(dex, species)
+      data = GameData::Species.get_species_form(species, form)
+      owned = owned?(dex, species)
+      entry = { "dex" => index, "position" => position, "number" => shown, "name" => text(read(data, :name, ""), 64),
+                "sprite" => dex_sprite(species, gender, form), "owned" => owned }
+      return entry unless owned
+      footprint = read(GameData::Species, :footprint_filename, nil, species, form)
+      entry.merge(
+        "category" => text(read(data, :category, ""), 64),
+        "height" => number(read(data, :height, 0)), "weight" => number(read(data, :weight, 0)),
+        "text" => text(read(data, :pokedex_entry, ""), 600),
+        "types" => Array(read(data, :types, [])).uniq.first(2).map { |type| type_row(type) },
+        "footprint" => footprint ? picture(footprint) : nil
+      )
+    rescue StandardError => error
+      PartyAdapter.warn_once("dex_error", error.class.name)
+      nil
     end
   end
 end

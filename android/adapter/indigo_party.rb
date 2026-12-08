@@ -190,7 +190,22 @@ module IndigoAndroid
         state["explorationReady"] = ready
         state["map"] = Exploration.map if section == "map" && scene != "battle"
         state["menu"] = PauseMenu.state(player) if section == "home" && scene != "battle" && defined?(PauseMenu)
-        state["summary"] = Menus.summary(pocket) if section == "summary" && scene != "battle" && defined?(Menus)
+        if scene != "battle" && defined?(Menus)
+          state["summary"] = Menus.summary(pocket) if section == "summary"
+          state["card"] = Menus.card if section == "card"
+          # The Pokédex: pocket 0 is the choice of Pokédex, otherwise it is the
+          # Pokédex shown plus two (1 for the National one, -1); page is the
+          # first row of the list asked for or, for an entry, its row, sent
+          # with the rows around it.
+          if section == "dex" || section == "dexentry"
+            state["dexMenu"] = Menus.dex_menu
+            if pocket > 0
+              entry = section == "dexentry"
+              state["dex"] = Menus.dex_page(pocket - 2, entry ? [page - Menus::DEX_PAGE / 2, 0].max : page)
+              state["dexEntry"] = Menus.dex_entry(pocket - 2, page) if entry
+            end
+          end
+        end
         if section == "bag" && scene != "battle"
           state["bag"] = Exploration.bag(pocket, page)
           state["bag"]["items"].each do |item|
@@ -431,7 +446,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary):([0-9]{1,2}):([0-9]{1,3}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary|card|dex|dexentry):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0

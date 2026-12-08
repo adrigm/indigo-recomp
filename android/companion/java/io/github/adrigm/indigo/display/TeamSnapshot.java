@@ -36,6 +36,10 @@ public final class TeamSnapshot {
     public final PauseMenuState menu;
     /** The party member the panel's summary shows, while it is open; otherwise null. */
     public final SummaryState summary;
+    /** The trainer card, while the panel shows it; otherwise null. */
+    public final CardState card;
+    /** The Pokédex, while the panel shows it; otherwise null. */
+    public final DexState dex;
     /** The menu frame chosen in the game's options, a name in Graphics/Windowskins, or null. */
     public final String menuSkin;
     /** The game's sound effect volume, 0 to 100, or -1 when unknown. */
@@ -55,6 +59,8 @@ public final class TeamSnapshot {
         battle = BattleState.parse(root);
         menu = PauseMenuState.parse(root);
         summary = SummaryState.parse(root);
+        card = CardState.parse(root);
+        dex = DexState.parse(root);
         JSONObject look = root.isNull("look") ? null : object(root.get("look"), "look");
         String skin = look == null || look.isNull("menuSkin") ? null : string(look, "menuSkin", 64, false);
         menuSkin = skin != null && skin.matches("[A-Za-z0-9 _.'()+-]{1,64}") ? skin : null;

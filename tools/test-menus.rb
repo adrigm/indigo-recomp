@@ -26,14 +26,35 @@ module GameData
     end
   end
   class Species
-    def self.front_sprite_filename(*) = "Graphics/Pokemon/Front/CHARMANDER"
+    Form = Struct.new(:id, :name, :category, :height, :weight, :pokedex_entry, :types)
+    FORMS = {
+      BULBASAUR: Form.new(:BULBASAUR, "Bulbasaur", "Semilla", 7, 69, "Una semilla en el lomo.", [:GRASS, :POISON]),
+      IVYSAUR: Form.new(:IVYSAUR, "Ivysaur", "Semilla", 10, 130, "Crece.", [:GRASS, :POISON]),
+      CHARMANDER: Form.new(:CHARMANDER, "Charmander", "Lagartija", 6, 85, "Llama en la cola.", [:FIRE, :FIRE]),
+      SQUIRTLE: Form.new(:SQUIRTLE, "Squirtle", "Tortuguita", 5, 90, "Agua.", [:WATER])
+    }.freeze
+    def self.front_sprite_filename(species = :CHARMANDER, *) = "Graphics/Pokemon/Front/#{species}"
     def self.egg_sprite_filename(*) = "Graphics/Pokemon/Eggs/000"
+    def self.footprint_filename(species, _form = 0) = "Graphics/Pokemon/Footprints/#{species}"
+    def self.get_species_form(species, _form) = FORMS.fetch(species)
+    def self.each_species(&block) = FORMS.each_value(&block)
+  end
+  class TrainerType
+    def self.player_front_sprite_filename(type) = "Graphics/Trainers/#{type}"
   end
   class GrowthRate
     def self.max_level = 100
   end
 end
 
+module Settings
+  DEXES_WITH_OFFSETS = [1].freeze
+  def self.pokedex_names = [["Kanto", 0], "Johto", "Nacional"]
+end
+
+def pbAllRegionalSpecies(index) = { 0 => [:BULBASAUR, :IVYSAUR, :CHARMANDER, :SQUIRTLE], 1 => [:SQUIRTLE, :BULBASAUR] }[index]
+def pbGetRegionalDexLength(index) = index.negative? ? 4 : pbAllRegionalSpecies(index).size
+def pbGetAbbrevMonthName(month) = %w[- ene feb mar abr may jun jul ago sep oct nov dic][month]
 def pbGetMapNameFromId(id) = id == 5 ? "Ruta 1" : ""
 def pbHiddenPower(_pokemon) = [:FIRE, 60]
 
@@ -106,8 +127,34 @@ class FakePokemon
   def steps_to_hatch = 300
 end
 
-$player = Struct.new(:party).new([FakePokemon.new, FakePokemon.new.tap { |pokemon| pokemon.egg = true }])
+class FakePokedex
+  attr_accessor :seen, :owned, :writes
+  def initialize
+    @seen = %i[BULBASAUR CHARMANDER]
+    @owned = %i[CHARMANDER]
+  end
+
+  def accessible_dexes = [0, 1, -1]
+  def dexes_count = 3
+  def seen?(species) = @seen.include?(species)
+  def owned?(species) = @owned.include?(species)
+  def last_form_seen(_species) = [1, 0, true]
+  def seen_count(dex = -1) = dex == 1 ? 1 : @seen.size
+  def owned_count(_dex = -1) = @owned.size
+end
+
+FakePlayer = Struct.new(:party, :name, :public_ID, :money, :badges, :trainer_type, :pokedex, :has_pokedex) do
+  def badge_count = badges.count(true)
+end
+$player = FakePlayer.new([FakePokemon.new, FakePokemon.new.tap { |pokemon| pokemon.egg = true }], "Rojo", 4567,
+                         12_345, [true, true, false], :POKEMONTRAINER_Red, FakePokedex.new, true)
 $player.party[0].item = GameData::Item.try_get(:ORANBERRY)
+$PokemonGlobal = Struct.new(:startTime).new(Time.new(2026, 12, 7, 10, 0, 0))
+$stats = Struct.new(:play_time).new(3 * 3600 + 25 * 60 + 9.5)
+$game_variables = Array.new(300, 0).tap { |values| values[234] = 77 }
+class Integer
+  def to_s_formatted = to_s.reverse.scan(/\d{1,3}/).join(".").reverse
+end
 
 load File.expand_path("../android/adapter/indigo_party.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_menus.rb", __dir__)
@@ -157,4 +204,44 @@ check(menus.picture("Audio/SE/x"), nil, "only Graphics")
 json = IndigoAndroid::PartyAdapter.json(summary)
 check(json.bytesize < 4096, true, "a summary is small")
 
-puts "#{$passed} comprobaciones del resumen correctas"
+card = menus.card
+check([card["name"], card["id"], card["money"], card["points"]], ["Rojo", 4567, "12.345", 77], "card front")
+check([card["badgeCount"], card["badges"]], [2, [true, true, false, false, false, false, false, false]], "badges")
+check([card["seconds"], card["start"]], [12_309, "dic 7, 2026"], "play time and start")
+check(card["sprite"], "Graphics/Trainers/POKEMONTRAINER_Red.png", "player sprite")
+$PokemonGlobal.startTime = nil
+check(menus.card["start"], nil, "no start date is left unset, not written")
+check($PokemonGlobal.startTime, nil, "the start date stays unset")
+
+check(menus.dex_menu, [{ "dex" => 0, "name" => "Kanto", "total" => 4, "seen" => 2, "owned" => 1 },
+                       { "dex" => 1, "name" => "Johto", "total" => 2, "seen" => 1, "owned" => 1 },
+                       { "dex" => -1, "name" => "Nacional", "total" => 4, "seen" => 2, "owned" => 1 }],
+      "the choice of Pokédex")
+kanto = menus.dex_page(0, 0)
+check([kanto["name"], kanto["count"], kanto["start"], kanto["seen"], kanto["owned"]], ["Kanto", 3, 0, 2, 1],
+      "the list ends at the last species seen")
+check(kanto["rows"][0], { "number" => 1, "seen" => true, "owned" => false, "name" => "Bulbasaur",
+                          "sprite" => "Graphics/Pokemon/Front/BULBASAUR.png" }, "a species seen")
+check(kanto["rows"][1], { "number" => 2, "seen" => false, "owned" => false }, "an unseen species gives its number only")
+check(kanto["rows"][2]["owned"], true, "a species caught")
+johto = menus.dex_page(1, 0)
+check(johto["rows"].map { |row| row["number"] }, [1], "an unseen number 0 is left out of a Pokédex with offsets")
+check(menus.dex_page(5, 0), nil, "a Pokédex that is not unlocked")
+check(menus.dex_page(-1, 9)["start"], 2, "a start past the end")
+check(menus.dex_page(0, 1)["rows"].map { |row| row["number"] }, [2, 3], "rows from a start")
+
+seen_only = menus.dex_entry(0, 0)
+check(seen_only, { "dex" => 0, "position" => 0, "number" => 1, "name" => "Bulbasaur",
+                   "sprite" => "Graphics/Pokemon/Front/BULBASAUR.png", "owned" => false },
+      "a species only seen shows no data")
+check(menus.dex_entry(0, 1), nil, "an unseen species shows nothing")
+owned = menus.dex_entry(0, 2)
+check([owned["category"], owned["height"], owned["weight"], owned["text"]], ["Lagartija", 6, 85, "Llama en la cola."],
+      "a species caught")
+check([owned["types"], owned["footprint"]], [[9], "Graphics/Pokemon/Footprints/CHARMANDER.png"], "types and footprint")
+$player.pokedex.seen << :SQUIRTLE
+check(menus.dex_page(0, 0)["count"], 4, "a new species seen lengthens the list")
+$player.has_pokedex = false
+check([menus.dex_menu, menus.dex_page(0, 0)], [nil, nil], "no Pokédex yet")
+
+puts "#{$passed} comprobaciones del resumen, la tarjeta y la Pokédex correctas"
