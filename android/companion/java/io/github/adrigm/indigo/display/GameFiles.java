@@ -27,12 +27,14 @@ final class GameFiles {
     static final String PICTURES = "Graphics/Pictures";
     static final String ITEMS = "Graphics/Items";
     static final String ICONS = "Graphics/Pokemon/Icons";
+    static final String SHINY_ICONS = "Graphics/Pokemon/Icons shiny";
+    static final String EGGS = "Graphics/Pokemon/Eggs";
     static final String SE = "Audio/SE";
     static final String PAUSE_MENU = "Graphics/Pictures/DP Pause Menu";
 
     /** Folders readable directly or, for UI and Pictures, through one level of subfolders. */
     private static final Set<String> ROOTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            FONTS, WINDOWSKINS, UI, PICTURES, ITEMS, ICONS, SE)));
+            FONTS, WINDOWSKINS, UI, PICTURES, ITEMS, ICONS, SHINY_ICONS, EGGS, SE)));
     private static final String NAME = "[A-Za-z0-9 _.'()+-]{1,64}";
 
     private final File root;
@@ -58,6 +60,19 @@ final class GameFiles {
             if (file != null) return file;
         }
         return null;
+    }
+
+    /**
+     * Splits a picture path the game reported ("Graphics/Pokemon/Icons/PIKACHU.png")
+     * into an allowed folder and a name without extension, or returns null.
+     */
+    static String[] picture(String path) {
+        if (path == null || !path.toLowerCase(Locale.ROOT).endsWith(".png")) return null;
+        int slash = path.lastIndexOf('/');
+        if (slash <= 0) return null;
+        String folder = path.substring(0, slash);
+        String name = path.substring(slash + 1, path.length() - 4);
+        return allowed(folder) && name.matches(NAME) ? new String[]{folder, name} : null;
     }
 
     private static boolean allowed(String folder) {

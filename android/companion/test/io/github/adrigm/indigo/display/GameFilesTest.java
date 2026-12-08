@@ -39,6 +39,11 @@ public final class GameFilesTest {
         check(files.find(GameFiles.ITEMS, "LINK", ".png"), null, "a link that leaves the copy");
         check(files.find(GameFiles.WINDOWSKINS, "secret", ".png"), null, "a linked folder that leaves the copy");
         check(new GameFiles(null).find(GameFiles.UI, "types", ".png"), null, "no imported copy");
+        check(String.join("|", GameFiles.picture("Graphics/Pokemon/Icons shiny/PIKACHU_1.png")),
+                "Graphics/Pokemon/Icons shiny|PIKACHU_1", "a reported icon path");
+        check(GameFiles.picture("Graphics/Pokemon/Back/PIKACHU.png"), null, "a picture folder outside the list");
+        check(GameFiles.picture("Graphics/Pokemon/Icons/../../Data/x.png"), null, "a reported path that climbs");
+        check(GameFiles.picture("Graphics/Pokemon/Icons/PIKACHU.gif"), null, "not a PNG");
         System.out.println(passed + " comprobaciones de lectura de recursos correctas");
     }
 

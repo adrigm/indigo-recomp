@@ -330,6 +330,33 @@ check(menu.look, { "seVolume" => 100 }, "an unsafe frame name is left out and th
 $PokemonSystem = Struct::System.new(9, nil)
 check(menu.look, {}, "a frame out of the list")
 
+# Icon rows for the party screen's status and type pictures.
+module GameData
+  Entry = Struct.new(:id, :icon_position)
+  module Status
+    ROWS = { SLEEP: 0, POISON: 1, BURN: 2, PARALYSIS: 3, FROZEN: 4 }.freeze
+    def self.try_get(id)
+      ROWS.key?(id) ? Entry.new(id, ROWS[id]) : nil
+    end
+    def self.count
+      6
+    end
+  end
+  module Type
+    def self.try_get(id)
+      { FIRE: Entry.new(:FIRE, 9), ODD: Entry.new(:ODD, "x") }[id]
+    end
+  end
+end
+Struct.new("Mon", :fainted?, :pokerusStage)
+party = IndigoAndroid::PartyAdapter
+check(party.status_icon(Struct::Mon.new(true, 0), :BURN), 5, "fainted wins over a status")
+check(party.status_icon(Struct::Mon.new(false, 0), :BURN), 2, "a status")
+check(party.status_icon(Struct::Mon.new(false, 1), :NONE), 6, "Pokérus with no status")
+check(party.status_icon(Struct::Mon.new(false, 0), :NONE), nil, "healthy")
+check([party.icon_row(GameData::Type, :FIRE), party.icon_row(GameData::Type, :ODD),
+       party.icon_row(GameData::Type, :NOPE)], [9, nil, nil], "type rows")
+
 # B on the map.
 IndigoAndroid::PartyAdapter.instance_variable_set(:@battle_companion_visible, false)
 Android.answer = "ok"

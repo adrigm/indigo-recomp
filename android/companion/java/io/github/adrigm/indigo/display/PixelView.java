@@ -18,8 +18,12 @@ import android.view.View;
  * A tap arrives in the same pixels through {@link #tap}.
  */
 abstract class PixelView extends View implements GameArt.Listener {
-    /** Smallest page the layouts are made for, in game pixels. */
-    static final int MIN_WIDTH = 480, MIN_HEIGHT = 300;
+    /**
+     * Smallest panel the layouts are made for, in game pixels: the game's
+     * 512-wide party grid with room around it. The Thor's bottom screen
+     * (1240x1080) and the panel over the game on one screen both get x2.
+     */
+    static final int MIN_WIDTH = 560, MIN_HEIGHT = 480;
 
     private final Paint blit = new Paint();
     private Bitmap frame;

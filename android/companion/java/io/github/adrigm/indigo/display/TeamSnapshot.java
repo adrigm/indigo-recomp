@@ -68,8 +68,18 @@ public final class TeamSnapshot {
         public final int maxHp;
         public final String status;
         public final String item;
+        /** The held item's id, the name of its picture in Graphics/Items, or null. */
+        public final String itemId;
         public final String iconPath;
+        /** 0 male, 1 female, 2 genderless, as the game counts them. */
+        public final int gender;
+        public final boolean shiny;
+        public final boolean egg;
+        /** Row in Graphics/UI/statuses.png the party screen shows, or -1. */
+        public final int statusIcon;
         public final List<String> types;
+        /** Row of each type in Graphics/UI/types.png, -1 when unknown. */
+        public final List<Integer> typeIcons;
         public final List<Move> moves;
 
         private Member(JSONObject object) throws JSONException {
@@ -82,9 +92,21 @@ public final class TeamSnapshot {
             hp = integer(object, "hp", 0, maxHp);
             status = nullableString(object, "status", 128);
             item = nullableString(object, "item", 128);
+            String itemName = object.has("itemId") ? nullableString(object, "itemId", 64) : null;
+            itemId = itemName != null && itemName.matches("[A-Za-z0-9_]{1,64}") ? itemName : null;
             // This model never opens paths. The view must resolve icons under the imported game.
             iconPath = nullableString(object, "iconPath", 512);
+            gender = object.has("gender") ? integer(object, "gender", 0, 2) : 2;
+            shiny = object.has("shiny") && flag(object, "shiny");
+            egg = object.has("egg") && flag(object, "egg");
+            statusIcon = object.has("statusIcon") && !object.isNull("statusIcon")
+                    ? integer(object, "statusIcon", 0, 63) : -1;
             types = immutable(strings(array(object, "types", 4), 128));
+            List<Integer> rows = new ArrayList<>(types.size());
+            JSONArray icons = object.has("typeIcons") ? array(object, "typeIcons", 4) : new JSONArray();
+            for (int i = 0; i < types.size(); i++)
+                rows.add(i < icons.length() && !icons.isNull(i) ? integer(icons, i, 0, 63) : -1);
+            typeIcons = immutable(rows);
             JSONArray entries = array(object, "moves", 8);
             List<Move> parsed = new ArrayList<>(entries.length());
             for (int i = 0; i < entries.length(); i++) {
@@ -308,6 +330,14 @@ public final class TeamSnapshot {
             throw invalid("Integer out of range: " + key);
         }
         return (int) value;
+    }
+
+    static int integer(JSONArray array, int index, int minimum, int maximum) throws JSONException {
+        Object value = array.get(index);
+        if (!(value instanceof Integer) && !(value instanceof Long)) throw invalid("Expected integer at " + index);
+        long number = ((Number) value).longValue();
+        if (number < minimum || number > maximum) throw invalid("Integer out of range at " + index);
+        return (int) number;
     }
 
     static boolean flag(JSONObject object, String key) throws JSONException {
