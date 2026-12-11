@@ -58,4 +58,10 @@ La firma se aplica en Windows con Build Tools 36.0.0, fuera de Gradle y WSL. `si
 
 Prepara la publicación preliminar en GitHub con los artefactos explícitos de `.local/releases/<tag>/`. Indica el commit exacto y añade el resultado de las pruebas de la Thor a las notas. Antes de publicar, contrasta los hashes de los assets subidos. Conserva la firma y aumenta el código de versión para cada publicación futura. [GitHub CLI para publicar](https://cli.github.com/manual/gh_release_create).
 
+### Firma en el Mac
+
+Desde la `0.3.0-beta.1` el certificado de distribución es uno nuevo, creado en el Mac del proyecto; el del PC queda retirado junto con las betas 0.2. El almacén PKCS12 está en `~/Library/Application Support/IndigoAndroid/signing/indigo-release.p12` (alias `indigo-release`) y su contraseña aleatoria en el Llavero de inicio de sesión, con el servicio `io.github.adrigm.indigo.release-signing`. La firma usa `apksigner` de Build Tools 36.0.0 con `--v4-signing-enabled false`, igual que `sign-release.ps1`, y la huella pública está fijada en [project.json](../project.json). Para firmar en el PC hay que copiar allí el almacén y crear su credencial de Windows con la misma contraseña.
+
+La `0.3.0-beta.1` se compiló en el Mac con Gradle y las bibliotecas nativas publicadas en la `0.2.0-beta.2`, porque los locks nativos y del runtime no cambiaron; el [registro de la 0.3](RELEASE-0.3.md) explica cómo se comprobó.
+
 Las claves de firma no se subirán a GitHub. Las APK públicas y sus fuentes correspondientes no incluirán los archivos privados del juego. No se activará Actions para compilar ni publicar releases salvo que el usuario cambie esta preferencia.

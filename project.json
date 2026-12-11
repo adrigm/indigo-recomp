@@ -41,6 +41,6 @@
     "requireSameApplicationId": true,
     "requireSameSigningCertificate": true,
     "requireHigherVersionCode": true,
-    "signingCertificateSha256": "db0d7676475d2c3706419a24890e6d138e58ea61c41412d793ce0c02c4de0309"
+    "signingCertificateSha256": "a49821603497da78bc95dd1d0a73663fc063345948d8aada7242d8f5bbbe5917"
   }
 }
