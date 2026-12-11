@@ -31,7 +31,8 @@ Para cambiar las pantallas, los botones del mando, qué hace B en el mapa, dónd
 | Botón | En el juego | En el panel |
 | --- | --- | --- |
 | B en el mapa | Abre **Inicio** abajo (o el menú original, según Ajustes) | Atrás; sin nada abierto, devuelve el mando al juego |
-| L1 / R1 (gatillos de arriba) | Pasan el mando al panel | Lo devuelven al juego (en combate, hasta que termine) |
+| L1 | Turbo de Añil: ×1, ×2, ×2,5 (un icono arriba a la izquierda indica la velocidad) | Igual, también en combate |
+| R1 | Pasa el mando al panel | Lo devuelve al juego (en combate, hasta que termine) |
 | L2 / R2 (gatillos de abajo) | Correr mientras los mantienes | Cambiar de pestaña |
 | Select | Pasa el mando al panel | Lo devuelve al juego |
 | Cruceta, A | Como siempre | Elegir y confirmar |
@@ -41,7 +42,7 @@ Para cambiar las pantallas, los botones del mando, qué hace B en el mapa, dónd
 
 Todo el panel se puede usar también tocando la pantalla, incluidas las órdenes de combate. Tocar «Mando» en la barra de arriba también pasa el mando.
 
-L1/R1 y L2/R2 siguen la disposición de PokeDaisy y se pueden desactivar en **Ajustes** (en el panel o en Ajustes de Indigo): sin ellos, L1/R1 vuelven a ser L y R del juego y L2/R2 no hacen nada. Correr con L2/R2 equivale a mantener el botón de correr del juego, así que respeta sus reglas (no se corre donde el juego no deja) y, si en las opciones del juego está «correr siempre», L2/R2 hacen andar.
+R1 y L2/R2 siguen la disposición de PokeDaisy; L1 se queda con el turbo, que en Añil es el botón L (en las opciones del juego, «Modo turbo» elige si se puede usar siempre o solo en combates). Todo se cambia en **Ajustes** (en el panel o en Ajustes de Indigo): L1 puede pasar el mando como R1, R1 puede volver a ser R del juego y L2/R2 pueden no hacer nada. Correr con L2/R2 equivale a mantener el botón de correr del juego, así que respeta sus reglas (no se corre donde el juego no deja) y, si en las opciones del juego está «correr siempre», L2/R2 hacen andar.
 
 ## Archivos del juego
 

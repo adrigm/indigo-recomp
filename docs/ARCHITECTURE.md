@@ -20,7 +20,7 @@ Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el 
 
 ## Pantallas y entrada
 
-`GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa, L1/R1 o Select). L2/R2 nunca llegan al juego: mientras se mantienen, `GameDisplays.runHeld()` responde a `indigo.run.held` y el adaptador hace que `Game_Player#can_run?` vea pulsado el botón de correr del juego. Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
+`GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa, R1 o Select). L1 llega siempre al juego, que lo usa para su turbo. L2/R2 nunca llegan al juego: mientras se mantienen, `GameDisplays.runHeld()` responde a `indigo.run.held` y el adaptador hace que `Game_Player#can_run?` vea pulsado el botón de correr del juego. Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
 
 ## Flujo de datos
 

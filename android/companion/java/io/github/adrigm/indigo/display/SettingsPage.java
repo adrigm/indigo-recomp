@@ -28,8 +28,10 @@ final class SettingsPage extends PixelView {
     }
 
     private static final Row[] ROWS = {
-        new Row("L1 / R1", GameSettings.SHOULDER_PANEL, true, true,
-                "Pasan el mando aquí", "L y R del juego"),
+        new Row("Botón L1", GameSettings.L1_TURBO, true, true,
+                "Turbo del juego", "Pasa el mando aquí"),
+        new Row("Botón R1", GameSettings.SHOULDER_PANEL, true, true,
+                "Pasa el mando aquí", "R del juego"),
         new Row("L2 / R2", GameSettings.TRIGGER_RUN, true, true,
                 "Correr al mantener", "Sin uso"),
         new Row("Botones A / B", GameSettings.SWAP_AB, false, false,

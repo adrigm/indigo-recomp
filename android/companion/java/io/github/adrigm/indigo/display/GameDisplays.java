@@ -600,8 +600,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         return running;
     }
 
-    private static boolean isShoulder(int key) {
-        return key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1;
+    /** R1, and L1 when it is not the turbo, pass the controller to the panel and back. */
+    private boolean shoulderOpensPanel(int key) {
+        if (key == KeyEvent.KEYCODE_BUTTON_R1) return GameSettings.shoulderPanel(game);
+        return key == KeyEvent.KEYCODE_BUTTON_L1 && !GameSettings.l1Turbo(game);
     }
 
     private static boolean isTrigger(int key) {
@@ -645,7 +647,10 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (event.getRepeatCount() > 0 && !panelKeys.contains(identity)) return false;
-        if ((key == KeyEvent.KEYCODE_BUTTON_SELECT || isShoulder(key) && GameSettings.shoulderPanel(game))
+        // L1 is Añil's turbo, its only use of L: it reaches the game even while
+        // the panel holds the controller, so a battle can be sped up too.
+        if (key == KeyEvent.KEYCODE_BUTTON_L1 && GameSettings.l1Turbo(game)) return false;
+        if ((key == KeyEvent.KEYCODE_BUTTON_SELECT || shoulderOpensPanel(key))
                 && visible && gameArt != null) {
             if (event.getRepeatCount() == 0) {
                 panelKeys.add(identity);
