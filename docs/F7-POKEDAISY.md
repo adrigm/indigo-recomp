@@ -85,6 +85,8 @@ Prueba real del mismo día, en la Thor y con la compilación de diagnóstico, co
 | Elegir la Poké Ball (con Super Ball y Honor Ball en la Bolsa) | Derecha en el botón pasa a Honor Ball ×1 y tocar la flecha derecha a Super Ball ×4; A la lanza y atrapa al Oddish. En el siguiente combate el botón ya sale con la Super Ball |
 | Mapa en Ciudad Verde sin mapa | «POKÉMON DE CIUDAD VERDE», 2/6 capturados: Hierba con Mankey y Pidgey en color y dos siluetas, Surfeando y Pescando con siluetas |
 | Inicio en Ciudad Verde | Los mismos grupos en la caja del mapa |
+| Mapa en Ciudad Verde con el Mapa en la Bolsa (dado solo en memoria por el disparador temporal) | El mapa de Kanto con el Pokérider y la línea «Cruceta: destino · A: volar · X: mapa · Y: Pokémon de la zona». Y, o tocar la caja de abajo, cambia a los Pokémon de la zona, con la leyenda; Y o A vuelven al mapa |
+| Inicio con el Mapa | La caja del mapa enseña el mapa alrededor del jugador, como antes |
 | Dex: filtro Capturadas, luego tipo Lucha | La lista de capturadas, luego solo Mankey; la tira dice «Filtro: Capturadas, tipo Lucha» |
 | Área de Mankey | Ciudad Verde y Ruta 20 (Hierba) y «Y en 1 sitio que aún no has visitado.» |
 | Área de Charmander | «Área desconocida», como en el juego |

@@ -182,7 +182,8 @@ final class MapPage extends PixelView {
         }
         if (accept) {
             if (first) {
-                if (flying) ask();
+                if (showingWild() && !mapMissing()) toggleWild();
+                else if (flying) ask();
                 else open();
             }
             return true;
@@ -400,7 +401,7 @@ final class MapPage extends PixelView {
         boolean dark = PanelStyle.window(pixels, art, MARGIN, infoY, width - 2 * MARGIN, infoHeight);
         infoBox = new int[]{MARGIN, infoY, width - 2 * MARGIN, infoHeight};
         String place = position == null ? null : clean(position.area);
-        if (flyCursor >= 0 && flyCursor < flights().size()) {
+        if (!wildShown && flyCursor >= 0 && flyCursor < flights().size()) {
             String target = clean(flights().get(flyCursor).name);
             place = "Destino: " + (target == null ? "sin nombre" : target);
         }
@@ -409,15 +410,21 @@ final class MapPage extends PixelView {
         if (place != null)
             pixels.text(font, place, MARGIN + 14, infoY + 8, width - 2 * MARGIN - 28, line, Pixels.LEFT,
                     PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+        boolean wild = WildList.any(position) && !mapMissing();
         String hint = canOpen ? "A: abrir el mapa del juego" : status;
-        if (!flights().isEmpty()) hint = "Cruceta: elegir destino · A: volar" + (canOpen ? " · X: mapa del juego" : "");
+        if (!flights().isEmpty())
+            hint = "Cruceta: " + (wild ? "destino" : "elegir destino") + " · A: volar" + (canOpen ? " · X: mapa del juego" : "");
         else if (canOpen && status != null) hint = status + " · " + hint;
-        if (WildList.any(position) && !mapMissing())
-            hint = wildShown ? "Y: volver al mapa" : (hint == null ? "" : hint + " · ") + "Y: Pokémon de la zona";
-        else if (wildShown)
-            hint = "Silueta: sin ver · Gris: visto · Color: capturado";
+        if (wildShown)
+            hint = (wild ? "Y: mapa · " : "") + "Silueta: sin ver · Gris: visto · Color: capturado";
+        else if (wild)
+            hint = (hint == null ? "" : hint + " · ") + "Y: Pokémon de la zona";
+        // A hint too long for the line loses what comes last, not its start: keep the beginning legible.
+        int hintWidth = width - 2 * MARGIN - 28;
+        if (hint != null && pixels.measure(small, hint) > hintWidth && hint.contains(" · X: mapa del juego"))
+            hint = hint.replace(" · X: mapa del juego", " · X: mapa");
         if (hint != null)
-            pixels.text(small, hint, MARGIN + 14, infoY + 8 + line, width - 2 * MARGIN - 28, line, Pixels.LEFT,
+            pixels.text(small, hint, MARGIN + 14, infoY + 8 + line, hintWidth, line, Pixels.LEFT,
                     PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));
     }
 
