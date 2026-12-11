@@ -534,6 +534,7 @@ module IndigoAndroid
       ExplorationCommands.install! if defined?(ExplorationCommands)
       PauseMenu.install! if defined?(PauseMenu)
       BattleAdapter.install! if defined?(BattleAdapter)
+      Widescreen.install! if defined?(Widescreen)
     end
 
     def self.arm!
