@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 8 de diciembre de 2026, versión 0.2.0-beta.2. Este documento describe lo que hay implementado. El detalle de cada hito está en los registros `M*-STATUS.md`, en el [protocolo del panel](bridge-protocol.md) y en los PR de cada fase.
+Estado a 11 de diciembre de 2026, versión 0.3.0-beta.1. Este documento describe lo que hay implementado. El detalle de cada hito está en los registros `M*-STATUS.md`, en el [protocolo del panel](bridge-protocol.md) y en los PR de cada fase.
 
 ## Componentes
 
@@ -10,7 +10,7 @@ Estado a 8 de diciembre de 2026, versión 0.2.0-beta.2. Este documento describe 
 | Motor | mkxp-z para ARM64 en el commit fijado, con SDL y Ruby; ejecuta los scripts de Añil en la pantalla de arriba | [runtime.lock.json](../runtime.lock.json), `patches/runtime/` |
 | Adaptadores Ruby | Se cargan con el juego. Publican lo que enseña el panel y ejecutan sus órdenes con las funciones del propio juego | `android/adapter/` |
 | Puente | `Android.bridge` (JNI): estado en JSON del juego al panel y una orden cada vez del panel al juego, con sesión y revisión | `PartyBridge`, `TeamFeed`, `ExplorationBridge` |
-| Panel | La pantalla de abajo: pestañas Inicio, Equipo, Mapa y Bolsa, vistas superpuestas (resumen, tarjeta, Pokédex, reglas) y combate | `android/companion/` |
+| Panel | La pantalla de abajo, al estilo de PokeDaisy: barra de estado, pestañas abajo (Inicio, Equipo, Dex, Mapa, Mochila, Más, Ajustes), vistas superpuestas (resumen, tarjeta, reglas) y combate | `android/companion/` |
 
 Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el panel vive en ese mismo proceso, así que no hace falta IPC entre ellos. Ajustes, el asistente y las actualizaciones corren en el proceso principal de la app.
 
@@ -20,7 +20,17 @@ Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el 
 
 ## Pantallas y entrada
 
-`GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa o Select). Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
+`GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa, R1 o Select). L1 llega siempre al juego, que lo usa para su turbo. L2/R2 nunca llegan al juego: mientras se mantienen, `GameDisplays.runHeld()` responde a `indigo.run.held` y el adaptador hace que `Game_Player#can_run?` vea pulsado el botón de correr del juego. Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
+
+## Mapa panorámico
+
+`indigo_widescreen.rb` agranda la pantalla del juego a 684×384 (16:9 a la altura del juego) mientras se ve el mapa, y la devuelve a 512×384 para todo lo que se dibujó para 4:3. El mapa ya se dibuja con `Graphics.width`, así que enseña más casillas sin estirarse. El adaptador:
+
+- Llama a `Graphics.resize_screen` y después a `Graphics.fixed_aspect_ratio = true`. En Android la ventana nunca cambia de tamaño, y sin esa segunda llamada mkxp-z no reajusta la imagen a la pantalla.
+- Cambia `Game_Player::SCREEN_CENTER_X` y mueve `$game_map.display_x` en el mismo paso, para que la cámara siga con el jugador en el centro. Si un evento había movido la cámara, conserva el mismo centro.
+- Crea las casillas del mapa (`TilemapRenderer`) siempre para el ancho panorámico, de modo que el ajuste se puede cambiar en marcha, y ajusta los visores que el mapa crea una sola vez (panorama, destellos e imágenes, estas centradas en 4:3).
+- Pasa a 4:3 dentro de los fundidos (`pbFadeOutIn` y sus variantes), desde el primer fotograma de la transición de un combate hasta que acaba lo que le sigue (una evolución), mientras hay imágenes de evento en pantalla, y al abrir pantallas que el juego dibuja sobre el mapa sin fundido: el menú de pausa original, las tiendas, la pantalla de objeto clave, el Salón de la Fama, el Radar y otras de Añil.
+- No cambia de ancho mientras hay un texto abierto: la caja de texto conserva el ancho con el que se abrió.
 
 ## Flujo de datos
 

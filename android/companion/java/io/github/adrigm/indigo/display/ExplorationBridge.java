@@ -25,6 +25,9 @@ final class ExplorationBridge {
     private static boolean panelActive;
     private static boolean secondaryPanel;
     private static String selection = ":home:0:0";
+    /** The Pokédex list's filter (Menus.filter_of), sent after the selection; empty for none. */
+    private static String dexFilter = "";
+    private static final Pattern DEX_FILTER = Pattern.compile("f[aoun](?:t[0-9]{1,2})?(?:l[a-z])?");
     private static long commandId;
     private static Request request;
 
@@ -37,14 +40,30 @@ final class ExplorationBridge {
             finish(request, "cancelled");
         }
         selection = ":home:0:0";
+        dexFilter = "";
     }
 
+    /**
+     * The section the panel shows, which the game samples for it. The
+     * Pokédex's list and entries may carry the list's filter after a colon:
+     * "dex:fo".
+     */
     static synchronized void selectSection(String tab, int pocket, int page) {
-        if (pocket < 0 || pocket > 64 || page < 0 || page > 9999) return;
-        if ("home".equals(tab) || "team".equals(tab) || "map".equals(tab) || "bag".equals(tab)
+        if (tab == null || pocket < 0 || pocket > 64 || page < 0 || page > 9999) return;
+        String filter = "";
+        int colon = tab.indexOf(':');
+        if (colon >= 0) {
+            filter = tab.substring(colon + 1);
+            tab = tab.substring(0, colon);
+            if (!("dex".equals(tab) || "dexentry".equals(tab)) || !DEX_FILTER.matcher(filter).matches()) return;
+            if ("fa".equals(filter)) filter = "";
+        }
+        if ("home".equals(tab) || "more".equals(tab) || "team".equals(tab) || "map".equals(tab) || "bag".equals(tab)
                 || "battle".equals(tab) || "summary".equals(tab) || "card".equals(tab) || "dex".equals(tab)
-                || "dexentry".equals(tab) || "rules".equals(tab))
+                || "dexentry".equals(tab) || "rules".equals(tab)) {
             selection = ":" + tab + ":" + pocket + ":" + page;
+            dexFilter = filter;
+        }
     }
 
     /** True while the panel is open on a screen of its own, where it can stand in for the pause menu. */
@@ -53,7 +72,7 @@ final class ExplorationBridge {
     }
 
     static synchronized String selection() {
-        return selection + (secondaryPanel ? ":1" : ":0");
+        return selection + (secondaryPanel ? ":1" : ":0") + (dexFilter.isEmpty() ? "" : ":" + dexFilter);
     }
 
     static synchronized boolean submit(String action, List<String> arguments, TeamSnapshot snapshot,

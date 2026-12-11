@@ -42,6 +42,8 @@ public final class TeamSnapshot {
     public final ChallengeState challenge;
     /** The Pokédex, while the panel shows it; otherwise null. */
     public final DexState dex;
+    /** Money, play time, badges and Pokédex counts, while Inicio shows them; otherwise null. */
+    public final TrainerState trainer;
     /** The menu frame chosen in the game's options, a name in Graphics/Windowskins, or null. */
     public final String menuSkin;
     /** The game's sound effect volume, 0 to 100, or -1 when unknown. */
@@ -64,6 +66,7 @@ public final class TeamSnapshot {
         card = CardState.parse(root);
         challenge = ChallengeState.parse(root);
         dex = DexState.parse(root);
+        trainer = TrainerState.parse(root);
         JSONObject look = root.isNull("look") ? null : object(root.get("look"), "look");
         String skin = look == null || look.isNull("menuSkin") ? null : string(look, "menuSkin", 64, false);
         menuSkin = skin != null && skin.matches("[A-Za-z0-9 _.'()+-]{1,64}") ? skin : null;
@@ -287,7 +290,7 @@ public final class TeamSnapshot {
         return (JSONArray) value;
     }
 
-    private static List<String> strings(JSONArray values, int maximumLength) throws JSONException {
+    static List<String> strings(JSONArray values, int maximumLength) throws JSONException {
         List<String> result = new ArrayList<>(values.length());
         for (int i = 0; i < values.length(); i++) {
             result.add(string(values.get(i), "array item", maximumLength, false));

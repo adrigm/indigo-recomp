@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Inicio: Añil's pause menu on the bottom screen, drawn in game pixels. It
+ * Más: Añil's pause menu on the bottom screen, drawn in game pixels. It
  * lists the entries and shortcuts the game reports, in the game's order, with
  * the game's icons. Pokédex, Pokémon, Bolsa and the card open here, on the
  * panel; X opens them in the game instead. Every other choice goes back to
@@ -46,7 +46,7 @@ final class PauseMenuPage extends PixelView {
     PauseMenuPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Inicio");
+        setContentDescription("Más");
     }
 
     void setSounds(MenuSounds value) {
@@ -189,11 +189,12 @@ final class PauseMenuPage extends PixelView {
         int height = pixelHeight();
         Pixels.Font font = PanelStyle.font(art);
         Pixels.Font small = PanelStyle.smallFont(art);
-        pixels.clear(PanelStyle.BACKGROUND);
+        DaisyStyle.backdrop(pixels, width, height);
         boxes.clear();
 
         // Status line: day or night, level cap and lives.
-        boolean statusDark = PanelStyle.window(pixels, art, MARGIN, 2, width - 2 * MARGIN, STATUS);
+        DaisyStyle.bar(pixels, MARGIN, 2, width - 2 * MARGIN, STATUS);
+        boolean statusDark = true;
         if (state != null) {
             Bitmap daytime = art == null ? null : art.image(GameFiles.PAUSE_MENU, state.night ? "moon" : "sun");
             int textLeft = MARGIN + 10;
@@ -248,8 +249,8 @@ final class PauseMenuPage extends PixelView {
             int x, int y, int width, int height) {
         boolean selected = index == cursor;
         boxes.add(new int[]{x, y, width, height});
-        boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
-        if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
+        DaisyStyle.box(pixels, x, y, width, height, selected && focused ? DaisyStyle.FILL_LIGHT : DaisyStyle.FILL);
+        boolean dark = true;
         Bitmap icon = icon(choice, selected);
         // Every entry keeps the same icon column, so the labels line up.
         int column = height - 8;
@@ -264,15 +265,15 @@ final class PauseMenuPage extends PixelView {
         pixels.text(font, choice.label, textLeft, y, x + width - 8 - textLeft, height, Pixels.LEFT,
                 PanelStyle.base(dark || selected && focused, available(choice.id)),
                 PanelStyle.shadow(dark || selected && focused, available(choice.id)));
-        if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
+        if (selected && focused) DaisyStyle.cursor(pixels, x, y, width, height);
     }
 
     private void shortcut(Pixels pixels, Pixels.Font font, PauseMenuState.Choice choice, int index,
             int x, int y, int width, int height) {
         boolean selected = index == cursor;
         boxes.add(new int[]{x, y, width, height});
-        boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
-        if (selected && focused) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
+        DaisyStyle.button(pixels, x, y, width, height, selected && focused);
+        boolean dark = true;
         Bitmap icon = icon(choice, selected);
         int labelTop = y + 4;
         if (icon != null) {
@@ -286,11 +287,15 @@ final class PauseMenuPage extends PixelView {
         pixels.text(font, label, x + 4, labelTop, width - 8, y + height - 4 - labelTop, Pixels.CENTER,
                 PanelStyle.base(dark || selected && focused, usable),
                 PanelStyle.shadow(dark || selected && focused, usable));
-        if (selected && focused) PanelStyle.cursor(pixels, x, y, width, height);
+        if (selected && focused) DaisyStyle.cursor(pixels, x, y, width, height);
+    }
+
+    private Bitmap icon(PauseMenuState.Choice choice, boolean selected) {
+        return choiceIcon(art, state, choice, selected);
     }
 
     /** The game's icon for a choice: its "A" picture, or "B" while selected. */
-    private Bitmap icon(PauseMenuState.Choice choice, boolean selected) {
+    static Bitmap choiceIcon(GameArt art, PauseMenuState state, PauseMenuState.Choice choice, boolean selected) {
         if (art == null || state == null) return null;
         String base = entryArt(choice.id);
         if (base != null) {

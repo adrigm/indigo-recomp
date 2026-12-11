@@ -300,6 +300,28 @@ module IndigoAndroid
       nil
     end
 
+    # What Inicio's trainer box and the panel's status bar show: money, play
+    # time, badges and the Pokédex counts (none before the player has one).
+    def self.trainer
+      player = defined?($player) ? $player : nil
+      return nil unless player
+      badges = Array(read(player, :badges, [])).first(8).map { |badge| !!badge }
+      badges += [false] * (8 - badges.size)
+      money = number(read(player, :money, 0))
+      dex = pokedex
+      {
+        "money" => text(read(money, :to_s_formatted, money.to_s), 32),
+        "seconds" => play_seconds,
+        "badgeCount" => number(read(player, :badge_count, badges.count(true))),
+        "badges" => badges,
+        "seen" => dex ? number(read(dex, :seen_count, 0, -1)) : nil,
+        "owned" => dex ? number(read(dex, :owned_count, 0, -1)) : nil
+      }
+    rescue StandardError => error
+      PartyAdapter.warn_once("trainer_error", error.class.name)
+      nil
+    end
+
     def self.variable(index)
       defined?($game_variables) && $game_variables ? $game_variables[index] : nil
     rescue StandardError
@@ -418,6 +440,65 @@ module IndigoAndroid
       !!read(dex, :seen?, false, species)
     end
 
+    # A filter on a Pokédex's list, as the panel asks for it: "f", then which
+    # species (a all, o caught, u not caught, n not seen); then maybe "t" and
+    # a type's icon row, for caught species of that type (the game's own
+    # search knows the types of caught species only); and "l" and an initial,
+    # for seen species whose name starts with it.
+    FILTER = /\Af([aoun])(?:t([0-9]{1,2}))?(?:l([a-z]))?\z/
+
+    def self.filter_of(filter)
+      match = FILTER.match(filter.to_s)
+      return nil if !match || (match[1] == "a" && !match[2] && !match[3])
+      { status: match[1], type: match[2] && match[2].to_i, letter: match[3] }
+    end
+
+    # A name's first letter, plain: accents taken off, as a search by initial reads it.
+    def self.initial(name)
+      name.to_s.strip[0].to_s.tr("ÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛáàäâéèëêíìïîóòöôúùüû",
+                                 "AAAAEEEEIIIIOOOOUUUUaaaaeeeeiiiioooouuuu").downcase
+    end
+
+    # The rows of Pokédex +index+'s list that the filter lets through, in order.
+    def self.dex_rows(dex, index, filter)
+      rows = dex_species(dex, index)
+      wanted = filter_of(filter)
+      return rows unless wanted
+      key = [index, filter, number(read(dex, :seen_count, 0, -1)), number(read(dex, :owned_count, 0, -1)), rows.size]
+      return @filtered[1] if @filtered && @filtered[0] == key
+      result = rows.select do |species, _shown|
+        seen = seen?(dex, species)
+        owned = seen && owned?(dex, species)
+        next false if wanted[:status] == "o" && !owned
+        next false if wanted[:status] == "u" && owned
+        next false if wanted[:status] == "n" && seen
+        if wanted[:type] || wanted[:letter]
+          next false unless wanted[:type] ? owned : seen
+          _gender, form = dex_look(dex, species)
+          data = GameData::Species.get_species_form(species, form)
+          next false if wanted[:type] && Array(read(data, :types, [])).none? { |type| type_row(type) == wanted[:type] }
+          next false if wanted[:letter] && initial(read(data, :name, "")) != wanted[:letter]
+        end
+        true
+      end
+      @filtered = [key, result]
+      result
+    end
+
+    # The types a Pokédex's list can be filtered by: their icon rows and names.
+    def self.dex_types
+      return @dex_types if @dex_types
+      types = []
+      GameData::Type.each do |type|
+        next if read(type, :pseudo_type, false)
+        row = type_row(read(type, :id))
+        types << { "row" => row, "name" => text(read(type, :name, ""), 32) } if row && types.none? { |t| t["row"] == row }
+      end
+      @dex_types = types.first(32)
+    rescue StandardError
+      []
+    end
+
     def self.owned?(dex, species)
       !!read(dex, :owned?, false, species)
     end
@@ -435,10 +516,11 @@ module IndigoAndroid
 
     # Up to DEX_PAGE rows of Pokédex +index+'s list from row +start+. Unseen
     # species give only their number.
-    def self.dex_page(index, start)
+    def self.dex_page(index, start, filter = nil)
       dex = pokedex
       return nil unless dex && accessible?(dex, index)
-      rows = dex_species(dex, index)
+      filter = nil unless filter_of(filter)
+      rows = dex_rows(dex, index, filter)
       start = start.clamp(0, [rows.size - 1, 0].max)
       items = (rows[start, DEX_PAGE] || []).map do |species, shown|
         row = { "number" => shown, "seen" => seen?(dex, species), "owned" => owned?(dex, species) }
@@ -452,7 +534,7 @@ module IndigoAndroid
       end
       { "dex" => index, "name" => dex_name(dex, index), "start" => start, "count" => rows.size,
         "seen" => number(read(dex, :seen_count, 0, index)), "owned" => number(read(dex, :owned_count, 0, index)),
-        "rows" => items }
+        "rows" => items, "filter" => filter || "fa", "types" => dex_types }
     rescue StandardError => error
       PartyAdapter.warn_once("dex_error", error.class.name)
       nil
@@ -460,16 +542,20 @@ module IndigoAndroid
 
     # The Pokédex entry of row +position+ in Pokédex +index+: nothing for an
     # unseen species, and only its name and picture for one seen but not caught.
-    def self.dex_entry(index, position)
+    def self.dex_entry(index, position, filter = nil)
       dex = pokedex
       return nil unless dex && accessible?(dex, index)
-      species, shown = dex_species(dex, index)[position]
+      filter = nil unless filter_of(filter)
+      species, shown = dex_rows(dex, index, filter)[position]
       return nil unless species && seen?(dex, species)
       gender, form = dex_look(dex, species)
       data = GameData::Species.get_species_form(species, form)
       owned = owned?(dex, species)
       entry = { "dex" => index, "position" => position, "number" => shown, "name" => text(read(data, :name, ""), 64),
-                "sprite" => dex_sprite(species, gender, form), "owned" => owned }
+                "sprite" => dex_sprite(species, gender, form), "owned" => owned, "filter" => filter || "fa" }
+      # Its area page, as the game's Pokédex offers it for any species seen.
+      areas = defined?(Exploration) ? Exploration.species_areas(species) : nil
+      entry["areas"] = areas if areas
       return entry unless owned
       footprint = read(GameData::Species, :footprint_filename, nil, species, form)
       entry.merge(

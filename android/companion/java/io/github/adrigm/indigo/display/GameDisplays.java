@@ -61,6 +61,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private MenuSounds sounds;
     private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private final Set<Long> panelKeys = new HashSet<>();
+    /** L2 and R2 held for running, by device and key; the game asks through {@link #runHeld}. */
+    private final Set<Long> runKeys = new HashSet<>();
+    private static volatile boolean running;
     private boolean visible;
     /** Whether the game is Android's top resumed activity, the one the controller's keys go to. */
     private boolean topResumed = true;
@@ -95,6 +98,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private Dialog dialog;
     private View view;
     private TeamSnapshot renderedSnapshot;
+    /** Told when the panel opens on or leaves the other screen; see {@link #panelOnOtherScreen}. */
+    private Runnable panelChanged;
+    private boolean panelElsewhere;
 
     public GameDisplays(Activity game, Intent intent, Renderer renderer, File partyRoot) {
         this.game = game;
@@ -196,6 +202,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         unregisterBench();
         closePanel();
         panelKeys.clear();
+        releaseRunKeys();
         reportedGameId = Display.INVALID_DISPLAY;
         reportedAvailableId = Display.INVALID_DISPLAY;
         Log.i(DisplayRouting.TAG, "game-state resumed=false display=" + DisplayRouting.currentId(game));
@@ -537,6 +544,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (companion != null)
             companion.releaseForwardedInput();
         panelFocus = focused;
+        if (focused) releaseRunKeys();
         hatX = hatY = 0;
         gameHat = false;
         // The presentation stays unfocusable even while it has the controller:
@@ -590,9 +598,56 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
     }
 
+    /** Whether the map should fill a wide top screen: asked by the game about once a second. */
+    public static boolean wideMap() {
+        GameDisplays owner = active;
+        return owner == null || GameSettings.wideMap(owner.game);
+    }
+
+    /** Whether the player holds a run button (L2 or R2) for the game: asked by the game every frame it moves. */
+    public static boolean runHeld() {
+        return running;
+    }
+
+    /** R1, and L1 when it is not the turbo, pass the controller to the panel and back. */
+    private boolean shoulderOpensPanel(int key) {
+        if (key == KeyEvent.KEYCODE_BUTTON_R1) return GameSettings.shoulderPanel(game);
+        return key == KeyEvent.KEYCODE_BUTTON_L1 && !GameSettings.l1Turbo(game);
+    }
+
+    private static boolean isTrigger(int key) {
+        return key == KeyEvent.KEYCODE_BUTTON_L2 || key == KeyEvent.KEYCODE_BUTTON_R2;
+    }
+
+    /**
+     * L2 and R2 outside the panel: running while held, as PokeDaisy's layout
+     * puts it on the lower shoulder buttons. They never reach the game.
+     */
+    private boolean dispatchRunKey(KeyEvent event, long identity) {
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (!runKeys.remove(identity)) return false;
+            running = !runKeys.isEmpty();
+            return true;
+        }
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        if (runKeys.contains(identity)) return true;
+        if (!GameSettings.triggerRun(game)) return false;
+        runKeys.add(identity);
+        running = true;
+        return true;
+    }
+
+    private void releaseRunKeys() {
+        runKeys.clear();
+        running = false;
+    }
+
     public boolean dispatchPanelKey(KeyEvent event) {
         int key = event.getKeyCode();
         long identity = ((long) event.getDeviceId() << 32) | (key & 0xffffffffL);
+        if (isTrigger(key) && (runKeys.contains(identity) || !panelFocus || battleIdle()
+                || !(view instanceof ExplorationPanel)))
+            return dispatchRunKey(event, identity);
         if (event.getAction() == KeyEvent.ACTION_UP) {
             if (!panelKeys.remove(identity)) return false;
             if (panelFocus && view instanceof ExplorationPanel)
@@ -601,7 +656,11 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (event.getRepeatCount() > 0 && !panelKeys.contains(identity)) return false;
-        if (key == KeyEvent.KEYCODE_BUTTON_SELECT && visible && gameArt != null) {
+        // L1 is Añil's turbo, its only use of L: it reaches the game even while
+        // the panel holds the controller, so a battle can be sped up too.
+        if (key == KeyEvent.KEYCODE_BUTTON_L1 && GameSettings.l1Turbo(game)) return false;
+        if ((key == KeyEvent.KEYCODE_BUTTON_SELECT || shoulderOpensPanel(key))
+                && visible && gameArt != null) {
             if (event.getRepeatCount() == 0) {
                 panelKeys.add(identity);
                 if (view == null) {
@@ -803,6 +862,27 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         renderedSnapshot = null;
         view = null;
+        setPanelElsewhere(false);
+    }
+
+    /**
+     * Run on the main thread whenever the panel opens on the other screen or
+     * leaves it, so the game's screen can drop the runtime's own ☰ button
+     * there: the panel has the menu, and Back still opens the drawer.
+     */
+    public void setOnPanelChanged(Runnable listener) {
+        panelChanged = listener;
+    }
+
+    /** Whether the Indigo panel is shown on a screen other than the game's. */
+    public boolean panelOnOtherScreen() {
+        return panelElsewhere;
+    }
+
+    private void setPanelElsewhere(boolean value) {
+        if (panelElsewhere == value) return;
+        panelElsewhere = value;
+        if (panelChanged != null) panelChanged.run();
     }
 
     private void setView(View contents, int displayId, String mode) {
@@ -811,9 +891,11 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (contents instanceof PanelView)
             ((PanelView) contents).setTouchCount(touchCount);
         if (contents instanceof ExplorationPanel) {
-            ExplorationBridge.setPanelActive(true, displayId != DisplayRouting.currentId(game));
+            boolean elsewhere = displayId != DisplayRouting.currentId(game);
+            ExplorationBridge.setPanelActive(true, elsewhere);
             TeamFeed.setEnabled(true);
             TeamFeed.addListener(listener);
+            setPanelElsewhere(elsewhere);
         }
         updateView(contents, displayId);
         Log.i(DisplayRouting.TAG, "panel-state mode=" + mode + " display=" + displayId);

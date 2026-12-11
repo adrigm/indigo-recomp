@@ -39,32 +39,39 @@ public final class ExplorationPanel extends LinearLayout {
         void load(ExplorationState.MapPosition position, Callback callback);
     }
 
-    // Page indices. HOME is drawn first in the header; the others keep their old positions.
-    private static final int TEAM = 0, MAP = 1, BAG = 2, BATTLE = 3, HOME = 4;
-    private static final String[] SECTIONS = {"team", "map", "bag", "battle", "home"};
-    /** Tab order for L/R and the header, outside battle. */
-    private static final int[] NAVIGATION = {HOME, TEAM, MAP, BAG};
+    // Page indices; the tab bar shows them in NAVIGATION's order.
+    private static final int TEAM = 0, MAP = 1, BAG = 2, BATTLE = 3, HOME = 4, MORE = 5, DEX = 6, SETTINGS = 7;
+    /** The section each page asks the game for; Ajustes needs only what Inicio does. */
+    private static final String[] SECTIONS = {"team", "map", "bag", "battle", "home", "more", "dex", "home"};
+    /** Tab order for L2/R2 and the tab bar outside battle, as PokeDaisy lays it out. */
+    private static final int[] NAVIGATION = {HOME, TEAM, DEX, MAP, BAG, MORE, SETTINGS};
 
     private final boolean embedded;
     private final Runnable toggleFocus;
     private final Actions actions;
-    private static final String[] TAB_NAMES = {"Equipo", "Mapa", "Bolsa", "Combate", "Inicio"};
-    private final TabStrip tabStrip;
+    private static final String[] TAB_NAMES = {"EQUIPO", "MAPA", "MOCHILA", "COMBATE", TabBar.HOUSE, TabBar.GRID,
+            "DEX", TabBar.GEAR};
+    private static final String[] TITLES = {"EQUIPO", "MAPA", "MOCHILA", "COMBATE", "AÑIL", "MÁS", "POKÉDEX",
+            "AJUSTES"};
+    private final StatusBar statusBar;
+    private final TabBar tabBar;
     private final NoteView note;
     private final FrameLayout content;
-    private final View[] pages = new View[5];
+    private final View[] pages = new View[8];
     private final TeamPage team;
     /** A party member's summary, over Equipo while it is open. */
     private final SummaryPage summary;
-    /** The trainer card and the Pokédex, over Inicio while one is open. */
+    /** The trainer card, over Inicio or Más while it is open. */
     private final CardPage card;
-    /** The Nuzlocke challenge's rules, over Inicio while open. */
+    /** The Nuzlocke challenge's rules, over Más while open. */
     private final RulesPage rules;
     private final DexPage dex;
-    /** The screen open over the current tab (summary, card or Pokédex), or null. */
+    /** The screen open over the current tab (summary, card or rules), or null. */
     private View overlay;
     private final BattlePage battle;
-    private final PauseMenuPage home;
+    private final HomePage home;
+    private final PauseMenuPage more;
+    private final SettingsPage settings;
     private final MapPage mapPage;
     private final BagPage bagPage;
     private final HashSet<Integer> heldKeys = new HashSet<>();
@@ -82,7 +89,7 @@ public final class ExplorationPanel extends LinearLayout {
     private MenuSounds sounds;
     private int pixelScale;
     /** Game pixels kept free under the panel on its own screen, for the gesture bar. */
-    private static final int FOOT = 18;
+    private static final int FOOT = 4;
     private int insetLeft, insetRight, insetBottom;
 
     public ExplorationPanel(Context context, boolean embedded, Runnable close,
@@ -92,21 +99,22 @@ public final class ExplorationPanel extends LinearLayout {
         this.toggleFocus = toggleFocus;
         this.actions = actions;
         setOrientation(VERTICAL);
-        setBackgroundColor(PanelStyle.BACKGROUND_DARK);
+        setBackgroundColor(DaisyStyle.NAVY_BOTTOM);
         setFocusable(false);
         noDefaultHighlight(this);
 
         // On its own screen the panel stays open: only over the game does it need a way back.
-        tabStrip = new TabStrip(context, "Volver", toggleFocus != null, embedded && close != null,
-                new TabStrip.Listener() {
-                    @Override public void selectTab(int section) { ExplorationPanel.this.selectTab(section, true); }
+        statusBar = new StatusBar(context, toggleFocus != null, embedded && close != null ? "VOLVER" : null,
+                new StatusBar.Listener() {
                     @Override public void toggleFocus() { if (ExplorationPanel.this.toggleFocus != null) ExplorationPanel.this.toggleFocus.run(); }
                     @Override public void close() { if (close != null) close.run(); }
                 });
+        tabBar = new TabBar(context, section -> ExplorationPanel.this.selectTab(section, true));
         showTabs(NAVIGATION);
-        addView(tabStrip, new LayoutParams(LayoutParams.MATCH_PARENT, dp(46)));
+        addView(statusBar, new LayoutParams(LayoutParams.MATCH_PARENT, dp(28)));
         content = new FrameLayout(context);
         addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        addView(tabBar, new LayoutParams(LayoutParams.MATCH_PARENT, dp(44)));
 
         team = new TeamPage(context, new TeamPage.Listener() {
             @Override public void reorder(List<String> memberIds) {
@@ -136,9 +144,11 @@ public final class ExplorationPanel extends LinearLayout {
                 if (ExplorationPanel.this.actions != null) ExplorationPanel.this.actions.selectSection(section, pocket, page);
             }
             @Override public void close() {
-                closeOverlay(true);
+                // B at the Pokédex's first screen: back to the game, as on any other tab.
+                if (ExplorationPanel.this.toggleFocus != null && panelFocus) ExplorationPanel.this.toggleFocus.run();
             }
         });
+        pages[DEX] = dex;
 
         mapPage = new MapPage(context, new MapPage.Listener() {
             @Override public void openMap() { openOriginalMenu("map"); }
@@ -177,19 +187,23 @@ public final class ExplorationPanel extends LinearLayout {
             }
         });
         pages[BATTLE] = battle;
-        home = new PauseMenuPage(context, (entry, inGame) -> {
-            if (PauseMenuPage.RULES.equals(entry)) openRules();
-            else if (!inGame && "party".equals(entry)) selectTab(TEAM, true);
-            else if (!inGame && "bag".equals(entry)) selectTab(BAG, true);
-            else if (!inGame && "card".equals(entry)) openCard();
-            else if (!inGame && "pokedex".equals(entry)) openDex();
-            else if (canAct("pause_menu")) sendAction(() -> this.actions.requestPauseMenu(entry));
-            else showActionResult("El menú se puede usar cuando vuelvas a moverte por el mapa.");
+        more = new PauseMenuPage(context, (entry, inGame) -> choosePauseEntry(entry, inGame));
+        pages[MORE] = more;
+        home = new HomePage(context, new HomePage.Listener() {
+            @Override public void showMember(int slot) {
+                selectTab(TEAM, true);
+                openSummary(slot);
+            }
+            @Override public void showMap() { selectTab(MAP, true); }
+            @Override public void showCard() { openCard(); }
+            @Override public void choose(String id) { choosePauseEntry(id, false); }
         });
         pages[HOME] = home;
+        settings = new SettingsPage(context);
+        pages[SETTINGS] = settings;
         for (View page : pages)
             content.addView(page, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        for (View screen : new View[]{summary, card, dex, rules}) {
+        for (View screen : new View[]{summary, card, rules}) {
             screen.setVisibility(GONE);
             content.addView(screen, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
@@ -200,11 +214,27 @@ public final class ExplorationPanel extends LinearLayout {
         updateActions();
     }
 
+    /** A pause-menu entry from Más or Inicio's shortcuts: the panel's own screens, or the game's. */
+    private void choosePauseEntry(String entry, boolean inGame) {
+        if (PauseMenuPage.RULES.equals(entry)) openRules();
+        else if (!inGame && "party".equals(entry)) selectTab(TEAM, true);
+        else if (!inGame && "bag".equals(entry)) selectTab(BAG, true);
+        else if (!inGame && "card".equals(entry)) openCard();
+        else if (!inGame && "pokedex".equals(entry)) selectTab(DEX, true);
+        else if (canAct("pause_menu")) sendAction(() -> this.actions.requestPauseMenu(entry));
+        else showActionResult("El menú se puede usar cuando vuelvas a moverte por el mapa.");
+    }
+
     /** The game's look for the pixel-drawn parts: fonts, frames, icons and menu sounds. */
     void setGameArt(GameArt art, MenuSounds sounds) {
-        tabStrip.setArt(art);
+        statusBar.setArt(art);
+        tabBar.setArt(art);
         home.setArt(art);
         home.setSounds(sounds);
+        more.setArt(art);
+        more.setSounds(sounds);
+        settings.setArt(art);
+        settings.setSounds(sounds);
         team.setArt(art);
         team.setSounds(sounds);
         summary.setArt(art);
@@ -229,7 +259,7 @@ public final class ExplorationPanel extends LinearLayout {
     private void showTabs(int[] sections) {
         String[] labels = new String[sections.length];
         for (int i = 0; i < sections.length; i++) labels[i] = TAB_NAMES[sections[i]];
-        tabStrip.setTabs(sections, labels);
+        tabBar.setTabs(sections, labels);
     }
 
     /** B on the map: Inicio stands in for the pause menu, with the first entry selected. */
@@ -237,12 +267,14 @@ public final class ExplorationPanel extends LinearLayout {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(this::showPauseMenu); return; }
         if (battleMode) return;
         home.resetCursor();
+        more.resetCursor();
         selectTab(HOME, true);
     }
 
     public void setMapLoader(MapLoader loader) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setMapLoader(loader)); return; }
         mapPage.setLoader(loader);
+        home.setLoader(loader);
     }
 
     public void render(TeamSnapshot next, boolean connected) {
@@ -258,11 +290,15 @@ public final class ExplorationPanel extends LinearLayout {
         if (overlay == summary) summary.render(next == null ? null : next.summary, next == null ? null : next.party, connected);
         else if (overlay == card) card.render(next == null ? null : next.card, connected);
         else if (overlay == rules) rules.render(next == null ? null : next.challenge, connected);
-        else if (overlay == dex) dex.render(next == null ? null : next.dex, connected);
+        if (tab == DEX) dex.render(next == null ? null : next.dex, connected);
         battle.render(next == null ? null : next.battle, next == null ? null : next.party, connected);
-        home.render(next == null ? null : next.menu,
-                connected && next != null && next.explorationReady && next.capabilities.contains("pause_menu"), connected,
+        boolean menuUsable = connected && next != null && next.explorationReady && next.capabilities.contains("pause_menu");
+        more.render(next == null ? null : next.menu, menuUsable, connected,
                 next != null && next.capabilities.contains("view_party"));
+        home.render(next, connected, menuUsable);
+        TrainerState trainer = home.trainer();
+        if (trainer != null) statusBar.setMoney(trainer.money);
+        else if (next != null && next.card != null && next.card.money != null) statusBar.setMoney(next.card.money);
         if (connected && next != null) {
             BattleState currentBattle = next.battle;
             boolean inBattle = currentBattle != null || "battle".equals(next.scene);
@@ -277,11 +313,9 @@ public final class ExplorationPanel extends LinearLayout {
     public void setPanelFocus(boolean focused) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setPanelFocus(focused)); return; }
         panelFocus = focused;
-        tabStrip.setPanelFocus(focused);
-        team.setPanelFocus(focused && tab == TEAM && overlay == null);
-        battle.setPanelFocus(focused && tab == BATTLE);
-        home.setPanelFocus(focused && tab == HOME && overlay == null);
-        bagPage.setPanelFocus(focused && tab == BAG);
+        statusBar.setPanelFocus(focused);
+        tabBar.setPanelFocus(focused);
+        pageFocus();
         setFocusable(focused);
         setFocusableInTouchMode(focused);
         if (focused) requestFocus();
@@ -307,7 +341,7 @@ public final class ExplorationPanel extends LinearLayout {
         if (overlay == summary) return summary.back();
         if (overlay == card) return card.back();
         if (overlay == rules) return rules.back();
-        if (overlay == dex) return dex.back();
+        if (tab == DEX) return dex.back();
         if (tab == TEAM && team.back()) return true;
         if (tab == BAG && bagPage.cancel()) return true;
         if (tab == MAP && mapPage.cancel()) return true;
@@ -357,12 +391,15 @@ public final class ExplorationPanel extends LinearLayout {
             if (event.getRepeatCount() == 0 && !back() && !battleMode && toggleFocus != null) toggleFocus.run();
             return true;
         }
-        if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
+        if (key == KeyEvent.KEYCODE_BUTTON_L2 || key == KeyEvent.KEYCODE_BUTTON_R2
+                || key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
+            // L2 and R2 change tabs, as in PokeDaisy; L1 and R1 do too where they do not pass the controller back.
             if (battleMode) return true;
             if (event.getRepeatCount() == 0) {
                 int position = 0;
                 for (int i = 0; i < NAVIGATION.length; i++) if (NAVIGATION[i] == tab) position = i;
-                int step = key == KeyEvent.KEYCODE_BUTTON_L1 ? NAVIGATION.length - 1 : 1;
+                boolean backwards = key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_L2;
+                int step = backwards ? NAVIGATION.length - 1 : 1;
                 selectTab(NAVIGATION[(position + step) % NAVIGATION.length], true);
                 if (sounds != null) sounds.play(MenuSounds.CURSOR);
             }
@@ -373,13 +410,15 @@ public final class ExplorationPanel extends LinearLayout {
         if (overlay == summary) return summary.handlePanelKey(event) || panelKey(key);
         if (overlay == card) return card.handlePanelKey(event) || panelKey(key);
         if (overlay == rules) return rules.handlePanelKey(event) || panelKey(key);
-        if (overlay == dex) return dex.handlePanelKey(event) || panelKey(key);
+        if (tab == DEX) return dex.handlePanelKey(event) || panelKey(key);
         if (tab == HOME) return home.handlePanelKey(event) || panelKey(key);
+        if (tab == MORE) return more.handlePanelKey(event) || panelKey(key);
+        if (tab == SETTINGS) return settings.handlePanelKey(event) || panelKey(key);
         if (tab == TEAM) return team.handlePanelKey(event) || panelKey(key);
         if (tab == MAP) {
             // The map takes the cross while it offers destinations; otherwise left and right change tabs.
             if (mapPage.handlePanelKey(event)) return true;
-            if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(TEAM, true);
+            if (key == KeyEvent.KEYCODE_DPAD_LEFT) selectTab(DEX, true);
             else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) selectTab(BAG, true);
             return true;
         }
@@ -448,8 +487,11 @@ public final class ExplorationPanel extends LinearLayout {
         int scale = PixelView.scaleFor(width, height);
         if (scale == pixelScale) return;
         pixelScale = scale;
-        tabStrip.setPixelScale(scale);
+        statusBar.setPixelScale(scale);
+        tabBar.setPixelScale(scale);
         home.setPixelScale(scale);
+        more.setPixelScale(scale);
+        settings.setPixelScale(scale);
         team.setPixelScale(scale);
         summary.setPixelScale(scale);
         card.setPixelScale(scale);
@@ -462,26 +504,44 @@ public final class ExplorationPanel extends LinearLayout {
         FrameLayout.LayoutParams noteParams = (FrameLayout.LayoutParams) note.getLayoutParams();
         noteParams.height = NoteView.HEIGHT * scale;
         note.setLayoutParams(noteParams);
-        LayoutParams params = (LayoutParams) tabStrip.getLayoutParams();
-        params.height = TabStrip.HEIGHT * scale;
-        tabStrip.setLayoutParams(params);
+        LayoutParams params = (LayoutParams) statusBar.getLayoutParams();
+        params.height = StatusBar.HEIGHT * scale;
+        statusBar.setLayoutParams(params);
+        LayoutParams tabs = (LayoutParams) tabBar.getLayoutParams();
+        tabs.height = TabBar.HEIGHT * scale;
+        tabBar.setLayoutParams(tabs);
     }
 
     private void selectTab(int next, boolean notify) {
         if (battleMode && next != BATTLE) return;
-        tab = battleMode ? BATTLE : (next == HOME || next == TEAM || next == MAP || next == BAG ? next : HOME);
+        boolean known = false;
+        for (int section : NAVIGATION) known |= section == next;
+        int previous = tab;
+        tab = battleMode ? BATTLE : known ? next : HOME;
         // Any change of tab, a tap on the open one included, leaves the screen over it.
         closeOverlay(false);
         for (int index = 0; index < pages.length; index++) pages[index].setVisibility(index == tab ? VISIBLE : GONE);
-        tabStrip.setSelected(tab);
-        team.setPanelFocus(panelFocus && tab == TEAM);
-        battle.setPanelFocus(panelFocus && tab == BATTLE);
-        home.setPanelFocus(panelFocus && tab == HOME);
-        bagPage.setPanelFocus(panelFocus && tab == BAG);
+        tabBar.setSelected(tab);
+        statusBar.setTitle(TITLES[tab]);
+        pageFocus();
         if (tab == MAP) renderMap();
         if (tab == BAG) renderBag();
-        if (notify && actions != null) actions.selectSection(SECTIONS[tab], currentPocket, currentPage);
+        if (tab == DEX) {
+            // The Pokédex asks the game for its own sections; it keeps its place while it stays open.
+            if (previous != DEX || !notify) dex.open();
+        } else if (notify && actions != null) actions.selectSection(SECTIONS[tab], currentPocket, currentPage);
         updateActions();
+    }
+
+    /** Hands the controller to the page on show, and to nothing under a screen open over it. */
+    private void pageFocus() {
+        boolean page = panelFocus && overlay == null;
+        team.setPanelFocus(page && tab == TEAM);
+        battle.setPanelFocus(panelFocus && tab == BATTLE);
+        home.setPanelFocus(page && tab == HOME);
+        more.setPanelFocus(page && tab == MORE);
+        settings.setPanelFocus(page && tab == SETTINGS);
+        bagPage.setPanelFocus(page && tab == BAG);
     }
 
     /** "Datos" on a party member: its summary over Equipo, filled in when the game sends it. */
@@ -493,9 +553,9 @@ public final class ExplorationPanel extends LinearLayout {
         if (actions != null) actions.selectSection("summary", slot, 0);
     }
 
-    /** Inicio's card entry: the trainer card over Inicio. */
+    /** The trainer's box on Inicio, or the card entry in Más: the trainer card over the tab. */
     private void openCard() {
-        if (tab != HOME || battleMode) return;
+        if (tab != HOME && tab != MORE || battleMode) return;
         showOverlay(card);
         card.open();
         card.render(null, connected);
@@ -522,9 +582,11 @@ public final class ExplorationPanel extends LinearLayout {
                 if (snapshot != null && slot >= 0 && slot < snapshot.party.size()) openSummary(slot);
                 break;
             }
+            case "more": selectTab(MORE, true); break;
+            case "settings": selectTab(SETTINGS, true); break;
             case "card": selectTab(HOME, true); openCard(); break;
-            case "dex": selectTab(HOME, true); openDex(); break;
-            case "rules": selectTab(HOME, true); openRules(); break;
+            case "dex": selectTab(DEX, true); break;
+            case "rules": selectTab(MORE, true); openRules(); break;
             default: break;
         }
     }
@@ -535,34 +597,26 @@ public final class ExplorationPanel extends LinearLayout {
      * and Bolsa take no bench keys, so the bench can never choose an action.
      */
     void benchKey(int code) {
-        if (overlay == null || !panelFocus) return;
+        if ((overlay == null && tab != DEX) || !panelFocus) return;
         long now = android.os.SystemClock.uptimeMillis();
         handlePanelKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
         handlePanelKey(new KeyEvent(now, now + 80, KeyEvent.ACTION_UP, code, 0));
     }
 
-    /** Y on Inicio, or a tap on its status line: the challenge's rules over Inicio. */
+    /** Y on Más, or a tap on its status line: the challenge's rules over Más. */
     private void openRules() {
-        if (tab != HOME || battleMode) return;
+        if (tab != MORE || battleMode) return;
         showOverlay(rules);
         rules.open();
         rules.render(null, connected);
         if (actions != null) actions.selectSection("rules", 0, 0);
     }
 
-    /** Inicio's Pokédex entry: the Pokédex over Inicio; it asks the game for what it shows. */
-    private void openDex() {
-        if (tab != HOME || battleMode) return;
-        showOverlay(dex);
-        dex.open();
-    }
-
     private void showOverlay(View screen) {
         overlay = screen;
         screen.setVisibility(VISIBLE);
         pages[tab].setVisibility(GONE);
-        team.setPanelFocus(false);
-        home.setPanelFocus(false);
+        pageFocus();
     }
 
     /** Back to the tab; {@code notify} asks the game for the tab's own section again. */
@@ -571,8 +625,7 @@ public final class ExplorationPanel extends LinearLayout {
         overlay.setVisibility(GONE);
         overlay = null;
         pages[tab].setVisibility(VISIBLE);
-        team.setPanelFocus(panelFocus && tab == TEAM);
-        home.setPanelFocus(panelFocus && tab == HOME);
+        pageFocus();
         if (notify && actions != null) actions.selectSection(SECTIONS[tab], currentPocket, currentPage);
     }
 
@@ -623,7 +676,7 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private boolean acceptKey(int key) { return key==KeyEvent.KEYCODE_BUTTON_A||key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER; }
-    private boolean panelKey(int key) { return acceptKey(key)||key==KeyEvent.KEYCODE_BUTTON_B||key==KeyEvent.KEYCODE_BACK||key==KeyEvent.KEYCODE_ESCAPE||key==KeyEvent.KEYCODE_BUTTON_X||key==KeyEvent.KEYCODE_BUTTON_Y||key==KeyEvent.KEYCODE_BUTTON_SELECT||key==KeyEvent.KEYCODE_BUTTON_L1||key==KeyEvent.KEYCODE_BUTTON_R1||key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT; }
+    private boolean panelKey(int key) { return acceptKey(key)||key==KeyEvent.KEYCODE_BUTTON_B||key==KeyEvent.KEYCODE_BACK||key==KeyEvent.KEYCODE_ESCAPE||key==KeyEvent.KEYCODE_BUTTON_X||key==KeyEvent.KEYCODE_BUTTON_Y||key==KeyEvent.KEYCODE_BUTTON_SELECT||key==KeyEvent.KEYCODE_BUTTON_L1||key==KeyEvent.KEYCODE_BUTTON_R1||key==KeyEvent.KEYCODE_BUTTON_L2||key==KeyEvent.KEYCODE_BUTTON_R2||key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT; }
     private String clean(String value) { return value==null||value.trim().isEmpty()?null:value.trim(); }
     private void noDefaultHighlight(View view) { if(Build.VERSION.SDK_INT>=26)view.setDefaultFocusHighlightEnabled(false); }
     private int dp(int value) { return IndigoTheme.dp(getContext(),value); }
