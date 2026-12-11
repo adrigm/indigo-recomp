@@ -7,10 +7,11 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 ## Qué hace
 
 - **Una sola app.** Al abrirla arranca el juego. La primera vez pide tu copia de Añil (ZIP o carpeta) y la prepara dentro de la app. El original no se modifica.
+- **Mapa panorámico arriba**, como PokeDaisy: en el mapa la pantalla de arriba usa todo el ancho de 16:9 y enseña más casillas a los lados, sin estirar nada. Los menús, los combates, las tiendas y las escenas con imágenes siguen en el 4:3 para el que se dibujaron. Ajustes › **Mapa arriba** lo quita o lo pone sin reiniciar.
 - **La pantalla de abajo se organiza como PokeDaisy**: una barra dorada arriba (sección, quién tiene el mando, dinero, hora y batería) y las pestañas abajo: casa (**Inicio**), **Equipo**, **Dex**, **Mapa**, **Mochila**, **Más** (cuadrícula) y **Ajustes** (engranaje).
 - **Inicio** reúne el equipo en tarjetas con su vida, un trozo del mapa con tu posición, el entrenador (tiempo, medallas y Pokédex) y cinco atajos (Guardar, Volar, Vial, Radar, Repelente, Opciones…). Una tarjeta abre el resumen del Pokémon; el mapa abre **Mapa**; el entrenador abre la tarjeta.
 - **Más** tiene todo el menú de pausa: Pokédex, Pokémon, Bolsa, Tarjeta, Guardar, Opciones y Salir, con los atajos, el nivel máximo y las vidas del desafío Nuzlocke. **B en el mapa** abre **Inicio** abajo.
-- **Ajustes** cambia desde el propio panel los botones del mando, qué hace B en el mapa, dónde se maneja el combate y los sonidos, y lleva a **Ajustes de Indigo**.
+- **Ajustes** cambia desde el propio panel los botones del mando, el mapa panorámico, qué hace B en el mapa, dónde se maneja el combate y los sonidos, y lleva a **Ajustes de Indigo**.
 - **Equipo**: los paneles del equipo del juego. **Datos** abre el resumen completo de Añil (información, notas, estadísticas, EV/IV y movimientos) y debajo enseña sus debilidades. **Cambiar**, o arrastrar un Pokémon sobre otro, cambia el orden.
 - **Bolsa** por bolsillos, como la del juego, para usar objetos.
 - **Mapa** de la región con tu posición. Con el Pokérider marca los destinos de vuelo y puedes volar desde abajo.
@@ -54,7 +55,7 @@ La carpeta local `Pokemon Anil v4.14/` y `.local/` están ignoradas por Git y so
 
 - Las compilaciones y la validación de PR se hacen en un PC con WSL2, sin GitHub Actions: [compilación local](docs/LOCAL-BUILDS.md).
 - Código: `android/app/` (la app, el asistente, ajustes, actualizaciones y copias), `android/companion/` (la pantalla de abajo y el puente), `android/adapter/` (adaptadores Ruby que se cargan con el juego) y `patches/runtime/` (cambios sobre el runtime mkxp-z fijado).
-- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb`, `tools/test-exploration-bridge.rb` y `tools/test-battle-panel.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
+- Pruebas: `ruby tools/test-menus.rb`, `tools/test-pause-menu.rb`, `tools/test-exploration-bridge.rb`, `tools/test-battle-panel.rb` y `tools/test-widescreen.rb`. `tools/verify-local.ps1` las reúne con el build. `tools/bench-screens.ps1` captura cada vista del panel en la Thor con la build de diagnóstico.
 - Documentos: [arquitectura](docs/ARCHITECTURE.md), [protocolo del panel](docs/bridge-protocol.md), [plan de pruebas](docs/TEST-PLAN.md) y [plan](docs/PLAN.md). El historial de los hitos M1 a M7 está en `docs/M*-STATUS.md`.
 
 ## Referencias

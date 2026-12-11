@@ -43,6 +43,9 @@ public final class PartyBridge {
         // L2 or R2 held on the controller: the game runs as with its own run button.
         if ("indigo.run.held".equals(command))
             return GameDisplays.runHeld() ? ON : OFF;
+        // Ajustes › Mapa arriba: "1" while the map may fill a wide top screen.
+        if ("indigo.widescreen".equals(command))
+            return GameDisplays.wideMap() ? ON : OFF;
         if ("indigo.party.metrics".equals(command)) {
             if (benchmark && data != null && data.length <= 240) {
                 String metrics = new String(data, StandardCharsets.US_ASCII);

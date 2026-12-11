@@ -16,8 +16,9 @@ La pantalla de abajo se reorganiza como la de PokeDaisy en la AYN Thor (estudiad
 | L1 | L del juego (turbo) | Turbo del juego, también con el mando en el panel |
 | R1 | Cambiar de pestaña en el panel | Pasar el mando al panel y devolverlo al juego |
 | L2/R2 | Sin uso | Correr mientras se mantienen; en el panel, cambiar de pestaña |
+| Pantalla de arriba | 4:3 con bandas negras a los lados | En el mapa, 16:9 con más casillas a los lados (sin estirar); menús, combates, tiendas y escenas con imágenes en 4:3 |
 
-Los ajustes nuevos («Botón L1», «Botón R1» y «Botones L2 y R2») están en su valor de PokeDaisy por defecto y se pueden cambiar en los dos sitios. La primera versión pasaba el mando también con L1, pero L es el turbo de Añil (su único uso del botón), así que L1 vuelve a ser el turbo.
+Los ajustes nuevos («Botón L1», «Botón R1», «Mapa arriba» y «Botones L2 y R2») están en su valor de PokeDaisy por defecto y se pueden cambiar en los dos sitios. La primera versión pasaba el mando también con L1, pero L es el turbo de Añil (su único uso del botón), así que L1 vuelve a ser el turbo.
 
 ## Prueba real
 
@@ -38,10 +39,27 @@ Fecha: 11 de diciembre de 2026. AYN Thor, Añil v4.14 (copia preparada M2), **co
 | Cambio de Pokémon en combate | El equipo en tarjetas 2×3 con «ACTIVO» en Charmander; B vuelve a las órdenes |
 | Toques | Una tarjeta abre el resumen en Equipo; las filas de Ajustes cambian el valor (comprobado en el archivo de preferencias) y «Más ajustes de Indigo…» abre Ajustes; Atrás vuelve al juego con el panel |
 
-Pruebas aisladas de Ruby: `test-pause-menu.rb` (66, con 8 nuevas de la carrera), `test-menus.rb` (74, con 5 nuevas del entrenador), `test-exploration-bridge.rb` (26) y `test-battle-panel.rb` (47, con 7 nuevas del INFO), todas correctas.
+Pruebas aisladas de Ruby: `test-pause-menu.rb` (66, con 8 nuevas de la carrera), `test-menus.rb` (74, con 5 nuevas del entrenador), `test-exploration-bridge.rb` (26), `test-battle-panel.rb` (47, con 7 nuevas del INFO) y `test-widescreen.rb` (41, nuevo), todas correctas.
+
+### Mapa panorámico
+
+Misma Thor y misma compilación de diagnóstico, con la partida en Ciudad Verde. Para provocar combates y tiendas se añadió un disparador temporal que no está en el código subido.
+
+| Caso | Resultado |
+| --- | --- |
+| Exterior (Ciudad Verde y la ruta del oeste) | La imagen ocupa los 1920 px de ancho con casi 3 casillas más a cada lado, sin estirar; el jugador queda en el centro y, junto al borde del mapa, la cámara se para en el borde |
+| Interior pequeño | Sale centrado con negro alrededor, como la sala es más estrecha que la pantalla |
+| Salir de un edificio y cambiar de mapa | Sigue panorámico, con el jugador en el centro |
+| Texto de un PNJ | La caja ocupa todo el ancho |
+| Ajuste «Mapa arriba» en marcha | Pasa a 4:3 y vuelve a 16:9 en un segundo sin moverse el jugador del centro; con un texto abierto espera a que se cierre |
+| Tarjeta de entrenador desde el panel | En 4:3 detrás del fundido; al cerrarla, el mapa vuelve a 16:9 |
+| Menú de pausa original (B con «Menú original») | En 4:3, con la columna de opciones entera |
+| Tienda | El saludo en 16:9; la lista de compra en 4:3; al salir, 16:9 |
+| Combate salvaje (interior y exterior) | Destellos de la transición, combate y huida en 4:3; el mapa vuelve con el fundido a pantalla completa en 16:9 |
 
 ## Pendiente
 
 - La compilación firmada de la versión se hace en el PC con la clave de release; esta prueba no la sustituye.
 - Abrir «Más ajustes de Indigo…» desde el panel tapa el juego hasta pulsar Atrás, como al abrirlo desde el menú lateral.
+- Mapa panorámico sin probar en la Thor: una escena de evento con imágenes, la evolución tras un combate y la pantalla de objeto clave (cubiertas por las pruebas aisladas). El ajuste «4:3 original» lo deja como antes.
 - El INFO no estima el porcentaje de daño ni marca el «mejor» Pokémon al cambiar, como hace PokeDaisy; tampoco hay atajo a la última Poké Ball.

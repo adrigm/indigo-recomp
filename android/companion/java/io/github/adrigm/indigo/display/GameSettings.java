@@ -23,6 +23,8 @@ public final class GameSettings {
     public static final String SHOULDER_PANEL = "indigo_shoulder_panel";
     /** L1 is the game's own L, its turbo (default); off, it passes the controller like R1. */
     public static final String L1_TURBO = "indigo_l1_turbo";
+    /** The map fills a wide top screen, showing more of it; menus and battles stay 4:3 (default). */
+    public static final String WIDE_MAP = "indigo_wide_map";
     /** L2 and R2, the lower ones, run while held (default). */
     public static final String TRIGGER_RUN = "indigo_trigger_run";
 
@@ -55,6 +57,10 @@ public final class GameSettings {
 
     public static boolean l1Turbo(Context context) {
         return read(context).getBoolean(L1_TURBO, true);
+    }
+
+    public static boolean wideMap(Context context) {
+        return read(context).getBoolean(WIDE_MAP, true);
     }
 
     public static boolean triggerRun(Context context) {

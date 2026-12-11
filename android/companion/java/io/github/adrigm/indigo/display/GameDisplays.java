@@ -595,6 +595,12 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
     }
 
+    /** Whether the map should fill a wide top screen: asked by the game about once a second. */
+    public static boolean wideMap() {
+        GameDisplays owner = active;
+        return owner == null || GameSettings.wideMap(owner.game);
+    }
+
     /** Whether the player holds a run button (L2 or R2) for the game: asked by the game every frame it moves. */
     public static boolean runHeld() {
         return running;

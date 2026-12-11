@@ -32,6 +32,8 @@ final class SettingsPage extends PixelView {
                 "Turbo del juego", "Pasa el mando aquí"),
         new Row("Botón R1", GameSettings.SHOULDER_PANEL, true, true,
                 "Pasa el mando aquí", "R del juego"),
+        new Row("Mapa arriba", GameSettings.WIDE_MAP, true, true,
+                "Panorámico", "4:3 original"),
         new Row("L2 / R2", GameSettings.TRIGGER_RUN, true, true,
                 "Correr al mantener", "Sin uso"),
         new Row("Botones A / B", GameSettings.SWAP_AB, false, false,

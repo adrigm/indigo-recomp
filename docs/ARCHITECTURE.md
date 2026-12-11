@@ -22,6 +22,16 @@ Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el 
 
 `GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa, R1 o Select). L1 llega siempre al juego, que lo usa para su turbo. L2/R2 nunca llegan al juego: mientras se mantienen, `GameDisplays.runHeld()` responde a `indigo.run.held` y el adaptador hace que `Game_Player#can_run?` vea pulsado el botón de correr del juego. Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
 
+## Mapa panorámico
+
+`indigo_widescreen.rb` agranda la pantalla del juego a 684×384 (16:9 a la altura del juego) mientras se ve el mapa, y la devuelve a 512×384 para todo lo que se dibujó para 4:3. El mapa ya se dibuja con `Graphics.width`, así que enseña más casillas sin estirarse. El adaptador:
+
+- Llama a `Graphics.resize_screen` y después a `Graphics.fixed_aspect_ratio = true`. En Android la ventana nunca cambia de tamaño, y sin esa segunda llamada mkxp-z no reajusta la imagen a la pantalla.
+- Cambia `Game_Player::SCREEN_CENTER_X` y mueve `$game_map.display_x` en el mismo paso, para que la cámara siga con el jugador en el centro. Si un evento había movido la cámara, conserva el mismo centro.
+- Crea las casillas del mapa (`TilemapRenderer`) siempre para el ancho panorámico, de modo que el ajuste se puede cambiar en marcha, y ajusta los visores que el mapa crea una sola vez (panorama, destellos e imágenes, estas centradas en 4:3).
+- Pasa a 4:3 dentro de los fundidos (`pbFadeOutIn` y sus variantes), desde el primer fotograma de la transición de un combate hasta que acaba lo que le sigue (una evolución), mientras hay imágenes de evento en pantalla, y al abrir pantallas que el juego dibuja sobre el mapa sin fundido: el menú de pausa original, las tiendas, la pantalla de objeto clave, el Salón de la Fama, el Radar y otras de Añil.
+- No cambia de ancho mientras hay un texto abierto: la caja de texto conserva el ancho con el que se abrió.
+
 ## Flujo de datos
 
 1. El panel pide una sección (`home`, `team`, `map`, `bag`, `battle`, `summary`, `card`, `dex`, `dexentry` o `rules`).
