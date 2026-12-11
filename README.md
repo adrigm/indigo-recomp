@@ -2,7 +2,7 @@
 
 Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en la pantalla de arriba y la de abajo hace de menú del propio juego. Todo se dibuja con las fuentes, ventanas, iconos y sonidos de tu copia de Añil.
 
-**Estado a 8 de diciembre de 2026: versión 0.2.0-beta.2.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1). El [registro de la 0.2](docs/RELEASE-0.2.md) recoge las pruebas.
+**Estado a 11 de diciembre de 2026: versión 0.3.0-beta.1.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1). El [registro de la 0.3](docs/RELEASE-0.3.md) recoge las pruebas; el de la [0.2](docs/RELEASE-0.2.md), las anteriores.
 
 ## Qué hace
 
