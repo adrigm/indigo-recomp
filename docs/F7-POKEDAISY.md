@@ -32,7 +32,7 @@ Fecha: 11 de diciembre de 2026. AYN Thor, Añil v4.14 (copia preparada M2), **co
 | Combate salvaje | Aparece solo la pestaña Combate, el panel toma el mando, Luchar y los movimientos funcionan; al terminar vuelve a Inicio con los niveles y la Pokédex al día |
 | B en el mapa | Abre Inicio abajo con el mando en el panel |
 | INFO en combate (Weedle y Caterpie salvajes) | Durante el texto: Charmander y el rival con tipos y vida, «Ascuas: Eficaz ×2», débil a volador, roca y fuego; resiste lucha, veneno, bicho, planta y hada (Weedle) o lucha, tierra y planta (Caterpie). Con el rival debilitado, la caja del rival queda vacía |
-| Y en combate | Abre y cierra INFO sobre la orden; A y B también la cierran |
+| Y en combate | Abre INFO sobre la orden y la vuelve a cerrar |
 | Cambio de Pokémon en combate | El equipo en tarjetas 2×3 con «ACTIVO» en Charmander; B vuelve a las órdenes |
 | Toques | Una tarjeta abre el resumen en Equipo; las filas de Ajustes cambian el valor (comprobado en el archivo de preferencias) y «Más ajustes de Indigo…» abre Ajustes; Atrás vuelve al juego con el panel |
 
