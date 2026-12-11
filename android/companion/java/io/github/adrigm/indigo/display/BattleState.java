@@ -34,6 +34,8 @@ public final class BattleState {
     /** The command menu's mode (regular, Safari Zone...), which picks its button pictures; -1 elsewhere. */
     public final int mode;
     public final List<Option> options;
+    /** The field as PokeDaisy's INFO view shows it, or null. */
+    public final Info info;
 
     private BattleState(JSONObject data) throws JSONException {
         battleId = string(data, "battleId", 96, false);
@@ -59,6 +61,100 @@ public final class BattleState {
             throw new JSONException("Battle options require a decision");
         }
         options = Collections.unmodifiableList(parsed);
+        Info read = null;
+        if (data.has("info") && !data.isNull("info")) {
+            try {
+                read = new Info(object(data.get("info"), "battle info"));
+            } catch (JSONException error) {
+                android.util.Log.w("IndigoDisplays", "battle-info-rejected reason=" + error.getMessage());
+            }
+        }
+        info = read;
+    }
+
+    /** A Pokémon on the field. */
+    public static final class Fighter {
+        public final String name;
+        public final int level;
+        /** Rows in Graphics/UI/types.png. */
+        public final List<Integer> types;
+        /** A row in statuses.png, or -1. */
+        public final int status;
+        public final int hpPercent;
+        /** The player's own: exact HP, and where it stands in the party (-1 if unknown). */
+        public final int hp, totalHp, slot;
+        public final String icon;
+
+        private Fighter(JSONObject data) throws JSONException {
+            name = string(data, "name", 64, true);
+            level = integer(data, "level", 0, 999);
+            types = rows(array(data, "types", 3));
+            status = data.has("status") && !data.isNull("status") ? integer(data, "status", 0, 63) : -1;
+            hpPercent = integer(data, "hpPercent", 0, 100);
+            totalHp = data.has("totalHp") ? integer(data, "totalHp", 1, 99999) : -1;
+            hp = data.has("hp") && totalHp > 0 ? integer(data, "hp", 0, totalHp) : -1;
+            slot = data.has("slot") && !data.isNull("slot") ? integer(data, "slot", 0, 5) : -1;
+            icon = data.has("icon") ? nullableString(data, "icon", 512) : null;
+        }
+    }
+
+    /** One of the player's moves against the first opponent. */
+    public static final class MoveInfo {
+        public final String name;
+        public final int typeIcon, pp, maxPp, power;
+        /** Quarters of normal damage by type (0 immune, 2 half, 4 normal, 8 double...), or -1 when unknown. */
+        public final int quarters;
+        /** False for a status move, which does no damage. */
+        public final boolean damaging;
+
+        private MoveInfo(JSONObject data) throws JSONException {
+            name = string(data, "name", 64, true);
+            typeIcon = data.has("typeIcon") && !data.isNull("typeIcon") ? integer(data, "typeIcon", 0, 63) : -1;
+            maxPp = integer(data, "maxPp", 0, 999);
+            pp = integer(data, "pp", 0, 999);
+            power = integer(data, "power", 0, 999);
+            quarters = data.has("quarters") && !data.isNull("quarters") ? integer(data, "quarters", 0, 16) : -1;
+            damaging = !data.has("damaging") || flag(data, "damaging");
+        }
+    }
+
+    public static final class Info {
+        public final List<Fighter> player, foe;
+        public final List<MoveInfo> moves;
+        /** Types the first opponent takes double (or more) from: {row, times}. */
+        public final List<int[]> weak;
+        public final List<Integer> resist, immune;
+
+        private Info(JSONObject data) throws JSONException {
+            player = fighters(array(data, "player", 3));
+            foe = fighters(array(data, "foe", 3));
+            JSONArray moveData = array(data, "moves", 4);
+            List<MoveInfo> parsedMoves = new ArrayList<>();
+            for (int i = 0; i < moveData.length(); i++) parsedMoves.add(new MoveInfo(object(moveData.get(i), "move")));
+            moves = Collections.unmodifiableList(parsedMoves);
+            JSONObject matchup = object(data.get("matchup"), "matchup");
+            JSONArray weakData = array(matchup, "weak", 24);
+            List<int[]> parsedWeak = new ArrayList<>();
+            for (int i = 0; i < weakData.length(); i++) {
+                JSONObject entry = object(weakData.get(i), "weak");
+                parsedWeak.add(new int[]{integer(entry, "type", 0, 63), integer(entry, "times", 1, 4)});
+            }
+            weak = Collections.unmodifiableList(parsedWeak);
+            resist = rows(array(matchup, "resist", 24));
+            immune = rows(array(matchup, "immune", 24));
+        }
+
+        private static List<Fighter> fighters(JSONArray values) throws JSONException {
+            List<Fighter> result = new ArrayList<>();
+            for (int i = 0; i < values.length(); i++) result.add(new Fighter(object(values.get(i), "fighter")));
+            return Collections.unmodifiableList(result);
+        }
+    }
+
+    private static List<Integer> rows(JSONArray values) throws JSONException {
+        List<Integer> result = new ArrayList<>();
+        for (int i = 0; i < values.length(); i++) result.add(TeamSnapshot.integer(values, i, 0, 63));
+        return Collections.unmodifiableList(result);
     }
 
     static BattleState parse(JSONObject root) throws JSONException {

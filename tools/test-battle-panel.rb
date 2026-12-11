@@ -309,8 +309,70 @@ battle_again = FakeTurnBattle.new
 adapter.begin_battle(menu, battle_again)
 check(menu.choose(0, 0), 0, "a new battle starts on Fight even on the same turn number")
 
+# INFO: the field, the player's moves against the first opponent and its
+# weak points, by a small stand-in type chart (in eighths, as Essentials 20).
+module Effectiveness
+  NORMAL_EFFECTIVE = 8
+  CHART = { [:FIRE, :BUG] => 16, [:FIRE, :GRASS] => 16, [:WATER, :FIRE] => 16, [:NORMAL, :GHOST] => 0,
+            [:BUG, :FIRE] => 4, [:GRASS, :BUG] => 4, [:GRASS, :FIRE] => 4, [:FIRE, :FIRE] => 4 }.freeze
+  def self.calculate(attack, *targets)
+    targets.reduce(8) { |total, target| total * CHART.fetch([attack, target], 8) / 8 }
+  end
+end
+module GameData
+  class Type
+    Entry = Struct.new(:id, :icon_position, :pseudo_type)
+    ALL = %i[NORMAL FIRE WATER GRASS BUG GHOST QMARKS].each_with_index.map { |id, row| Entry.new(id, row, id == :QMARKS) }
+    def self.each(&block) = ALL.each(&block)
+    def self.try_get(id) = ALL.find { |entry| entry.id == id }
+  end
+  class Status
+    def self.try_get(_id) = nil
+  end
+end
+module IndigoAndroid
+  module PartyAdapter
+    def self.icon_row(registry, id)
+      entry = id.nil? ? nil : registry.try_get(id)
+      entry && entry.respond_to?(:icon_position) ? entry.icon_position : nil
+    end
+  end
+end
+FakeMove = Struct.new(:id, :name, :type, :pp, :total_pp, :power, :status) do
+  def statusMove? = status
+end
+FakeBattler = Struct.new(:index, :name, :level, :hp, :totalhp, :types, :moves, :down) do
+  def pbTypes(_with_extra = false) = types
+  def fainted? = down
+  def status = :NONE
+end
+class FakeField
+  attr_reader :battlers
+  def initialize(battlers)
+    @battlers = battlers
+  end
+end
+ember = FakeMove.new(:EMBER, "Ascuas", :FIRE, 20, 25, 40, false)
+tackle = FakeMove.new(:SCRATCH, "Arañazo", :NORMAL, 35, 35, 40, false)
+growl = FakeMove.new(:GROWL, "Gruñido", :NORMAL, 40, 40, 0, true)
+mine = FakeBattler.new(0, "Charmander", 11, 20, 32, [:FIRE], [ember, tackle, growl, nil], false)
+wild = FakeBattler.new(1, "Paras", 8, 15, 30, [:BUG, :GRASS], [], false)
+adapter.begin_battle(Object.new, FakeField.new([mine, wild]))
+field = adapter.info
+check(field["player"].map { |fighter| [fighter["name"], fighter["level"], fighter["hp"], fighter["totalHp"], fighter["types"]] },
+      [["Charmander", 11, 20, 32, [1]]], "INFO: the player's Pokémon")
+check(field["foe"].map { |fighter| [fighter["name"], fighter["hpPercent"], fighter["types"], fighter.key?("hp")] },
+      [["Paras", 50, [4, 3], false]], "INFO: the opponent, by percentage only")
+check(field["moves"].map { |move| [move["name"], move["quarters"], move["damaging"]] },
+      [["Ascuas", 16, true], ["Arañazo", 4, true], ["Gruñido", nil, false]], "INFO: the moves against the opponent")
+check(field["matchup"]["weak"], [{ "type" => 1, "times" => 4 }], "INFO: four times weak to fire")
+check(field["matchup"]["resist"].sort, [3], "INFO: resists grass")
+wild.down = true
+check([adapter.info["foe"], adapter.info["moves"][0]["quarters"]], [[], nil], "INFO: no opponent standing")
+check(adapter.busy_snapshot(nil)["info"]["player"].length, 1, "INFO travels with the waiting snapshot")
+
 if $failures.zero?
-  puts "#{$checks} comprobaciones de la Bolsa y los comandos del combate correctas"
+  puts "#{$checks} comprobaciones de la Bolsa, los comandos y el INFO del combate correctas"
 else
   warn "#{$failures} de #{$checks} comprobaciones fallaron"
   exit 1

@@ -11,6 +11,7 @@ La pantalla de abajo se reorganiza como la de PokeDaisy en la AYN Thor (estudiad
 | Inicio | Menú de pausa | Equipo en tarjetas 2×3 con vida, mapa alrededor del jugador, entrenador (tiempo, medallas, Pokédex, nivel máximo y vidas) y cinco atajos |
 | Menú de pausa | En Inicio | En **Más**, con el estilo nuevo |
 | Pokédex | Superpuesta a Inicio | Pestaña propia |
+| Combate | Fondo azul, marco dorado en la opción, lista para cambiar de Pokémon | Fondo y cajas de PokeDaisy, esquinas rojas, Poké Balls del equipo, vista INFO durante el texto (y con Y), eficacia en los movimientos, equipo en tarjetas con «ACTIVO» al cambiar |
 | Ajustes | Solo en Ajustes de Indigo | También en el panel, con acceso a Ajustes de Indigo |
 | L1/R1 | Cambiar de pestaña en el panel | Pasar el mando al panel y devolverlo al juego |
 | L2/R2 | Sin uso | Correr mientras se mantienen; en el panel, cambiar de pestaña |
@@ -30,12 +31,15 @@ Fecha: 11 de diciembre de 2026. AYN Thor, Añil v4.14 (copia preparada M2), **co
 | L2 mantenido en el mapa | El jugador corre (más del doble de casillas en 1 s que andando); soltarlo vuelve a andar; L2 solo no abre nada |
 | Combate salvaje | Aparece solo la pestaña Combate, el panel toma el mando, Luchar y los movimientos funcionan; al terminar vuelve a Inicio con los niveles y la Pokédex al día |
 | B en el mapa | Abre Inicio abajo con el mando en el panel |
+| INFO en combate (Weedle y Caterpie salvajes) | Durante el texto: Charmander y el rival con tipos y vida, «Ascuas: Eficaz ×2», débil a volador, roca y fuego; resiste lucha, veneno, bicho, planta y hada (Weedle) o lucha, tierra y planta (Caterpie). Con el rival debilitado, la caja del rival queda vacía |
+| Y en combate | Abre y cierra INFO sobre la orden; A y B también la cierran |
+| Cambio de Pokémon en combate | El equipo en tarjetas 2×3 con «ACTIVO» en Charmander; B vuelve a las órdenes |
 | Toques | Una tarjeta abre el resumen en Equipo; las filas de Ajustes cambian el valor (comprobado en el archivo de preferencias) y «Más ajustes de Indigo…» abre Ajustes; Atrás vuelve al juego con el panel |
 
-Pruebas aisladas de Ruby: `test-pause-menu.rb` (66, con 8 nuevas de la carrera), `test-menus.rb` (74, con 5 nuevas del entrenador), `test-exploration-bridge.rb` (26) y `test-battle-panel.rb` (40), todas correctas.
+Pruebas aisladas de Ruby: `test-pause-menu.rb` (66, con 8 nuevas de la carrera), `test-menus.rb` (74, con 5 nuevas del entrenador), `test-exploration-bridge.rb` (26) y `test-battle-panel.rb` (47, con 7 nuevas del INFO), todas correctas.
 
 ## Pendiente
 
 - La compilación firmada de la versión se hace en el PC con la clave de release; esta prueba no la sustituye.
 - Abrir «Más ajustes de Indigo…» desde el panel tapa el juego hasta pulsar Atrás, como al abrirlo desde el menú lateral.
-- La vista INFO de PokeDaisy durante el texto del combate no está hecha: el panel sigue diciendo «Continúa en la pantalla del juego».
+- El INFO no estima el porcentaje de daño ni marca el «mejor» Pokémon al cambiar, como hace PokeDaisy; tampoco hay atajo a la última Poké Ball.

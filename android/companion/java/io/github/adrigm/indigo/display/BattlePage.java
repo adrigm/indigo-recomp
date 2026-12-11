@@ -17,7 +17,11 @@ import java.util.Objects;
  * manner of the fourth generation. The command menu is a large Luchar button
  * over a row of three, and the fight menu the moves two by two, coloured by
  * type; the buttons are drawn here, not taken from any game. Other choices
- * (targets, party, bag, questions) are listed in the player's menu frame.
+ * (targets, bag, questions) are listed in bronze boxes, and a switch shows the
+ * party as cards. The frame is PokeDaisy's: the party's Poké Balls in the
+ * header, red corners on the choice under the cursor, and the INFO view
+ * (the field, the moves against the opponent and its weaknesses) while the
+ * game shows text, or over a choice with Y.
  */
 final class BattlePage extends PixelView {
     interface Actions {
@@ -41,8 +45,6 @@ final class BattlePage extends PixelView {
     private static final int[] COMMAND_COLORS = {
             Color.rgb(216, 60, 52), Color.rgb(228, 150, 36), Color.rgb(68, 168, 76), Color.rgb(52, 116, 212)};
     private static final int EXTRA_COLOR = Color.rgb(132, 108, 196), CANCEL_COLOR = Color.rgb(104, 112, 140);
-    /** The selection frame: gold, edged in dark so it reads on any colour. */
-    private static final int CHOSEN_RING = Color.rgb(248, 208, 56), CHOSEN_EDGE = Color.rgb(48, 40, 24);
     /** The least contrast a button's colour keeps with its white label (WCAG's ratio). */
     private static final double WHITE_CONTRAST = 3.0;
     /** The rings behind the buttons: how far apart, how large and how thick. */
@@ -71,6 +73,9 @@ final class BattlePage extends PixelView {
     private final List<Integer> gridItems = new ArrayList<>();
     private int gridPerPage = 8, gridPage;
     private int[] previousPageBox, nextPageBox;
+    /** The INFO view over a decision (Y or the INFO button), as PokeDaisy offers it; always shown while idle. */
+    private boolean showInfo;
+    private int[] infoBox;
     /** A small canvas for a label drawn twice the font's size, reused. */
     private Bitmap labelFace;
     private Canvas labelCanvas;
@@ -96,6 +101,7 @@ final class BattlePage extends PixelView {
         if (next != null && connected && next.decisionId != null && !next.options.isEmpty()) {
             int nativeCursor = cursorIndex(next.cursorToken);
             boolean newDecision = !Objects.equals(oldBattle, next.battleId) || !Objects.equals(oldDecision, next.decisionId);
+            if (newDecision) showInfo = false;
             if (!focused && nativeCursor >= 0) selected = nativeCursor;
             else if (newDecision) selected = preferredIndex();
             else if (oldToken != null) {
@@ -163,10 +169,23 @@ final class BattlePage extends PixelView {
         if (!focused || event.getAction() != KeyEvent.ACTION_DOWN || !handledKey(key)) return false;
         held.add(key);
         if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_ESCAPE) {
+            if (showInfo) {
+                if (event.getRepeatCount() == 0) toggleInfo();
+                return true;
+            }
             if (event.getRepeatCount() == 0) return handleBattleCancel();
             return true;
         }
         if (pending || state == null || state.decisionId == null) return true;
+        if (key == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (event.getRepeatCount() == 0) toggleInfo();
+            return true;
+        }
+        if (showInfo) {
+            // A closes the INFO view and goes back to the choice; the cross does nothing under it.
+            if (acceptKey(key) && event.getRepeatCount() == 0) toggleInfo();
+            return true;
+        }
         if (acceptKey(key)) {
             if (event.getRepeatCount() == 0 && selected >= 0 && selected < state.options.size())
                 choose(state.options.get(selected).token, state.decisionId, state.battleId);
@@ -207,6 +226,16 @@ final class BattlePage extends PixelView {
         return true;
     }
 
+    private void toggleInfo() {
+        if (!showInfo && (state == null || state.info == null)) {
+            if (sounds != null) sounds.play(MenuSounds.BUZZER);
+            return;
+        }
+        showInfo = !showInfo;
+        if (sounds != null) sounds.play(showInfo ? MenuSounds.DECISION : MenuSounds.CANCEL);
+        redraw();
+    }
+
     private void choose(String token, String decisionId, String battleId) {
         if (!connected || pending || actions == null || state == null || !Objects.equals(decisionId, state.decisionId)
                 || !Objects.equals(battleId, state.battleId))
@@ -221,6 +250,14 @@ final class BattlePage extends PixelView {
     }
 
     @Override protected boolean tap(int x, int y) {
+        if (infoBox != null && inside(infoBox, x, y)) {
+            toggleInfo();
+            return true;
+        }
+        if (showInfo && state != null && state.decisionId != null) {
+            toggleInfo();
+            return true;
+        }
         if (cancelBox != null && inside(cancelBox, x, y)) return handleBattleCancel();
         if (state == null || state.decisionId == null) return false;
         if (previousPageBox != null && inside(previousPageBox, x, y)) return turnPage(-1);
@@ -251,16 +288,37 @@ final class BattlePage extends PixelView {
     @Override protected void paint(Pixels pixels) {
         int width = pixelWidth();
         int height = pixelHeight();
-        pixels.clear(PanelStyle.BACKGROUND);
+        DaisyStyle.backdrop(pixels, width, height);
         pattern(pixels, width, height);
         boxes.clear();
         cancelBox = null;
+        infoBox = null;
         Pixels.Font font = PanelStyle.font(art);
         boolean offered = connected && state != null && state.decisionId != null && !state.options.isEmpty();
+        boolean info = connected && state != null && state.info != null && (!offered || showInfo);
 
-        boolean dark = PanelStyle.window(pixels, art, MARGIN, TOP, width - 2 * MARGIN, HEADER);
-        pixels.text(font, header(), MARGIN + 14, TOP, width - 2 * MARGIN - 28, HEADER, offered ? Pixels.LEFT : Pixels.CENTER,
-                PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
+        // Header: the game's prompt, the INFO button while a choice is open, the party's Poké Balls.
+        DaisyStyle.box(pixels, MARGIN, TOP, width - 2 * MARGIN, HEADER);
+        int textRight = width - MARGIN - 10 - balls(pixels, width - MARGIN - 10, TOP + HEADER / 2);
+        if (offered && state.info != null) {
+            Pixels.Font small = PanelStyle.smallFont(art);
+            int chipWidth = pixels.measure(small, "Y: INFO") + 16, chipHeight = HEADER - 22;
+            int chipLeft = textRight - 8 - chipWidth, chipTop = TOP + 11;
+            infoBox = new int[]{chipLeft, chipTop, chipWidth, chipHeight};
+            DaisyStyle.button(pixels, chipLeft, chipTop, chipWidth, chipHeight, showInfo);
+            DaisyStyle.text(pixels, small, "Y: INFO", chipLeft, chipTop, chipWidth, chipHeight, Pixels.CENTER,
+                    showInfo ? DaisyStyle.WHITE : DaisyStyle.MUTED);
+            textRight = chipLeft - 6;
+        }
+        String title = info && !offered ? infoTitle() : header();
+        int textWidth = textRight - MARGIN - 14;
+        DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, title, textWidth), title, MARGIN + 14, TOP, textWidth,
+                HEADER, offered || info ? Pixels.LEFT : Pixels.CENTER, DaisyStyle.WHITE);
+        if (info) {
+            columns = 1;
+            info(pixels, font, TOP + HEADER + GAP, width, height - GAP);
+            return;
+        }
         if (!offered) {
             columns = 1;
             return;
@@ -270,6 +328,7 @@ final class BattlePage extends PixelView {
         boolean drawn = false;
         previousPageBox = nextPageBox = null;
         if ("command".equals(state.phase)) drawn = commands(pixels, font, top, width, bottom);
+        else if (partyLayout()) drawn = partyGrid(pixels, font, top, width, bottom);
         else if ("fight".equals(state.phase)) drawn = moves(pixels, font, top, width, bottom);
         else if (bagLayout()) {
             bag(pixels, font, top, width, bottom, height);
@@ -359,7 +418,7 @@ final class BattlePage extends PixelView {
      * battle screens.
      */
     private static void pattern(Pixels pixels, int width, int height) {
-        int color = blend(PanelStyle.BACKGROUND, Color.WHITE, 0.07f);
+        int color = blend(DaisyStyle.NAVY_BOTTOM, Color.WHITE, 0.05f);
         for (int row = 0; row * PATTERN_STEP - PATTERN_STEP / 2 < height + PATTERN_RADIUS; row++) {
             int y = row * PATTERN_STEP;
             for (int x = (row % 2) * PATTERN_STEP / 2; x < width + PATTERN_RADIUS; x += PATTERN_STEP)
@@ -442,6 +501,13 @@ final class BattlePage extends PixelView {
             button(pixels, x, y, cellWidth, cellHeight, 16, color, marked(index), enabled);
             label(pixels, font, option.label, x, y + 4, cellWidth, cellHeight / 2, 1, color, enabled);
             int lineY = y + cellHeight - 12 - TYPE_HEIGHT;
+            // As in PokeDaisy: how hard the move hits the opponent, when it is not plain damage.
+            BattleState.MoveInfo known = state.info != null && index < state.info.moves.size()
+                    ? state.info.moves.get(index) : null;
+            if (known != null && known.name.trim().equals(option.label.trim()) && known.damaging
+                    && known.quarters >= 0 && known.quarters != 4)
+                pixels.outlined(small, effect(known.quarters), x + 10, y + cellHeight / 2 - 8, cellWidth - 20, 22,
+                        Pixels.CENTER, effectColor(known.quarters), DaisyStyle.EDGE);
             if (types != null && types.getHeight() >= (option.typeIcon + 1) * TYPE_HEIGHT)
                 pixels.image(types, 0, option.typeIcon * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT,
                         x + 14, lineY);
@@ -491,10 +557,9 @@ final class BattlePage extends PixelView {
         pixels.rect(x + radius, y + 8, width - 2 * radius, 2, blend(color, Color.WHITE, 0.55f));
     }
 
-    /** The selection frame: a gold band with a dark edge on both sides, five pixels in all, inside the box. */
+    /** The selection frame: PokeDaisy's red corners round the box. */
     private static void frame(Pixels pixels, int x, int y, int width, int height, int radius) {
-        pixels.roundOutline(x, y, width, height, radius, 5, CHOSEN_EDGE);
-        pixels.roundOutline(x + 1, y + 1, width - 2, height - 2, radius - 1, 3, CHOSEN_RING);
+        DaisyStyle.cursor(pixels, x + 2, y + 2, width - 4, height - 4);
     }
 
     /**
@@ -664,8 +729,8 @@ final class BattlePage extends PixelView {
         previousPageBox = new int[]{MARGIN, y, 64, CANCEL};
         nextPageBox = new int[]{MARGIN + 64 + whereWidth, y, 64, CANCEL};
         pageButton(pixels, previousPageBox, false, gridPage > 0);
-        pixels.text(small, where, MARGIN + 64, y, whereWidth, CANCEL, Pixels.CENTER, PanelStyle.LIGHT_BASE,
-                PanelStyle.LIGHT_SHADOW);
+        pixels.text(small, where, MARGIN + 64, y, whereWidth, CANCEL, Pixels.CENTER, DaisyStyle.WHITE,
+                DaisyStyle.SHADOW);
         pageButton(pixels, nextPageBox, true, gridPage + 1 < pages);
     }
 
@@ -750,9 +815,9 @@ final class BattlePage extends PixelView {
         }
         Pixels.Font small = PanelStyle.smallFont(art);
         if (first > 0)
-            pixels.text(small, "▲", width - MARGIN - 24, top - GAP - 14, 20, 14, Pixels.CENTER, PanelStyle.LIGHT_BASE, 0);
+            pixels.text(small, "▲", width - MARGIN - 24, top - GAP - 14, 20, 14, Pixels.CENTER, DaisyStyle.WHITE, 0);
         if (first + visible < count)
-            pixels.text(small, "▼", width - MARGIN - 24, bottom, 20, 14, Pixels.CENTER, PanelStyle.LIGHT_BASE, 0);
+            pixels.text(small, "▼", width - MARGIN - 24, bottom, 20, 14, Pixels.CENTER, DaisyStyle.WHITE, 0);
     }
 
     private void cell(Pixels pixels, Pixels.Font font, BattleState.Option option, int index, int x, int y, int width,
@@ -760,17 +825,295 @@ final class BattlePage extends PixelView {
         boolean chosen = marked(index);
         boolean enabled = option.enabled && !pending;
         boxes.set(index, new int[]{x, y, width, height});
-        boolean dark = PanelStyle.window(pixels, art, x, y, width, height);
-        if (chosen) pixels.rect(x + 4, y + 4, width - 8, height - 8, PanelStyle.HIGHLIGHT);
+        DaisyStyle.box(pixels, x, y, width, height, chosen ? DaisyStyle.FILL_LIGHT : DaisyStyle.FILL);
         Pixels.Font small = PanelStyle.smallFont(art);
         int detailWidth = option.detail == null || option.detail.isEmpty() ? 0
                 : Math.min(width / 2, pixels.measure(small, option.detail) + 8);
-        pixels.text(font, option.label, x + 12, y, width - 24 - detailWidth, height, Pixels.LEFT,
-                PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
+        DaisyStyle.text(pixels, font, option.label, x + 12, y, width - 24 - detailWidth, height, Pixels.LEFT,
+                enabled ? DaisyStyle.WHITE : DaisyStyle.DIM);
         if (detailWidth > 0)
-            pixels.text(small, option.detail, x + width - 12 - detailWidth, y, detailWidth, height, Pixels.RIGHT,
-                    PanelStyle.base(dark || chosen, enabled), PanelStyle.shadow(dark || chosen, enabled));
+            DaisyStyle.text(pixels, small, option.detail, x + width - 12 - detailWidth, y, detailWidth, height,
+                    Pixels.RIGHT, enabled ? DaisyStyle.YELLOW : DaisyStyle.DIM);
         if (chosen) frame(pixels, x, y, width, height, 6);
+    }
+
+    // ------------------------------------------------------------------ PokeDaisy additions
+
+    /** The party's Poké Balls, right-aligned at {@code right}; returns the width used. */
+    private int balls(Pixels pixels, int right, int cy) {
+        int radius = 8, step = 2 * radius + 4;
+        int count = 6;
+        int left = right - count * step + 4;
+        for (int i = 0; i < count; i++) {
+            TeamSnapshot.Member member = i < party.size() ? party.get(i) : null;
+            ball(pixels, left + i * step + radius, cy, radius, member);
+        }
+        return count * step;
+    }
+
+    /** A Poké Ball for a party slot: red and white, grey when fainted, empty socket when there is no one. */
+    private static void ball(Pixels pixels, int cx, int cy, int radius, TeamSnapshot.Member member) {
+        pixels.ring(cx, cy, radius, radius, DaisyStyle.EDGE);
+        if (member == null) {
+            pixels.ring(cx, cy, radius - 2, 1, DaisyStyle.DIM);
+            return;
+        }
+        boolean fainted = !member.egg && member.hp <= 0;
+        boolean ailing = !fainted && member.status != null && !member.status.isEmpty();
+        int upper = fainted ? Color.rgb(110, 110, 110) : ailing ? DaisyStyle.ORANGE : Color.rgb(232, 64, 48);
+        int lower = fainted ? Color.rgb(150, 150, 150) : Color.rgb(244, 244, 244);
+        Canvas canvas = pixels.canvas();
+        canvas.save();
+        canvas.clipRect(cx - radius, cy - radius, cx + radius + 1, cy);
+        pixels.ring(cx, cy, radius - 1, radius - 1, upper);
+        canvas.restore();
+        canvas.save();
+        canvas.clipRect(cx - radius, cy, cx + radius + 1, cy + radius + 1);
+        pixels.ring(cx, cy, radius - 1, radius - 1, lower);
+        canvas.restore();
+        pixels.rect(cx - radius + 1, cy - 1, 2 * radius - 1, 2, DaisyStyle.EDGE);
+        pixels.ring(cx, cy, 3, 3, DaisyStyle.EDGE);
+        pixels.ring(cx, cy, 2, 2, lower);
+    }
+
+    private String infoTitle() {
+        return "INFO" + (state != null && state.turn > 0 ? " · TURNO " + state.turn : "");
+    }
+
+    /**
+     * PokeDaisy's INFO view: the player's Pokémon and the opponent side by
+     * side, the player's moves with how hard they hit the opponent, and what
+     * the opponent is weak to, resists and is immune to.
+     */
+    private void info(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
+        BattleState.Info info = state.info;
+        Pixels.Font small = PanelStyle.smallFont(art);
+        int inner = width - 2 * MARGIN;
+        int half = (inner - GAP) / 2;
+        int fightersHeight = 112;
+        side(pixels, font, small, "TÚ", info.player, MARGIN, top, half, fightersHeight);
+        side(pixels, font, small, "RIVAL", info.foe, MARGIN + half + GAP, top, inner - half - GAP, fightersHeight);
+        int y = top + fightersHeight + GAP;
+        int matchupHeight = 3 * 32 + 12;
+        int movesHeight = Math.max(60, bottom - y - GAP - matchupHeight);
+        moveBox(pixels, font, small, info, MARGIN, y, inner, movesHeight);
+        y += movesHeight + GAP;
+        matchupBox(pixels, small, info, MARGIN, y, inner, bottom - y);
+    }
+
+    private void side(Pixels pixels, Pixels.Font font, Pixels.Font small, String title,
+            List<BattleState.Fighter> fighters, int x, int y, int width, int height) {
+        DaisyStyle.box(pixels, x, y, width, height);
+        if (fighters.isEmpty()) {
+            DaisyStyle.text(pixels, small, title, x, y, width, height, Pixels.CENTER, DaisyStyle.DIM);
+            return;
+        }
+        int each = (height - 6) / fighters.size();
+        for (int i = 0; i < fighters.size(); i++)
+            fighter(pixels, font, small, fighters.get(i), x + 3, y + 3 + i * each, width - 6, each, i == 0 ? title : null);
+    }
+
+    private void fighter(Pixels pixels, Pixels.Font font, Pixels.Font small, BattleState.Fighter fighter,
+            int x, int y, int width, int height, String title) {
+        boolean compact = height < 80;
+        int iconArea = compact ? 0 : 64;
+        if (!compact) {
+            String[] where = GameFiles.picture(fighter.icon);
+            Bitmap sheet = where == null ? null : image(where[0], where[1]);
+            if (sheet != null && sheet.getHeight() > 0) {
+                int size = sheet.getHeight();
+                pixels.image(sheet, 0, 0, Math.min(size, sheet.getWidth()), size, x + 2 + (iconArea - size) / 2,
+                        y + 18 + (height - 18 - size) / 2);
+            }
+        }
+        int left = x + 6 + iconArea, w = x + width - 6 - left;
+        if (title != null)
+            DaisyStyle.text(pixels, small, title, x + 6, y + 2, width - 12, 18, Pixels.LEFT, DaisyStyle.YELLOW);
+        int row = y + (title != null ? 18 : 2);
+        DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, fighter.name, w - 56), fighter.name, left, row, w - 56, 24,
+                Pixels.LEFT, DaisyStyle.WHITE);
+        DaisyStyle.text(pixels, small, "Nv." + fighter.level, left, row, w, 24, Pixels.RIGHT, DaisyStyle.YELLOW);
+        row += 26;
+        int hp = fighter.hp >= 0 ? fighter.hp : fighter.hpPercent;
+        int max = fighter.hp >= 0 ? fighter.totalHp : 100;
+        DaisyStyle.hpBar(pixels, left, row, w, 8, hp, max);
+        String amount = fighter.hp >= 0 ? fighter.hp + "/" + fighter.totalHp : fighter.hpPercent + "%";
+        row += 10;
+        DaisyStyle.text(pixels, small, amount, left, row, w, 18, Pixels.RIGHT, DaisyStyle.WHITE);
+        if (!compact) {
+            Bitmap types = image(GameFiles.UI, "types");
+            int typeX = left;
+            for (int typeRow : fighter.types) {
+                if (types == null || types.getHeight() < (typeRow + 1) * TYPE_HEIGHT || typeX + 64 > left + w - 60) break;
+                pixels.image(types, 0, typeRow * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT, typeX,
+                        row + 20);
+                typeX += 66;
+            }
+            Bitmap statuses = fighter.status >= 0 ? image(GameFiles.UI, "statuses") : null;
+            if (statuses != null && statuses.getHeight() >= (fighter.status + 1) * 16)
+                pixels.image(statuses, 0, fighter.status * 16, Math.min(44, statuses.getWidth()), 16, left, row + 1);
+        }
+    }
+
+    private void moveBox(Pixels pixels, Pixels.Font font, Pixels.Font small, BattleState.Info info,
+            int x, int y, int width, int height) {
+        DaisyStyle.box(pixels, x, y, width, height);
+        String foe = info.foe.isEmpty() ? null : info.foe.get(0).name;
+        DaisyStyle.bar(pixels, x + 3, y + 3, width - 6, 22);
+        DaisyStyle.text(pixels, small, foe == null ? "MOVIMIENTOS" : "MOVIMIENTOS CONTRA " + foe.toUpperCase(),
+                x + 10, y + 3, width - 20, 22, Pixels.LEFT, DaisyStyle.WHITE);
+        if (info.moves.isEmpty()) return;
+        Bitmap types = image(GameFiles.UI, "types");
+        int top = y + 28, rows = (info.moves.size() + 1) / 2;
+        int cellWidth = (width - 12 - GAP) / 2;
+        int cellHeight = Math.min(52, (y + height - 4 - top - (rows - 1) * 4) / Math.max(1, rows));
+        for (int i = 0; i < info.moves.size(); i++) {
+            BattleState.MoveInfo move = info.moves.get(i);
+            int cx = x + 6 + (i % 2) * (cellWidth + GAP), cy = top + (i / 2) * (cellHeight + 4);
+            DaisyStyle.button(pixels, cx, cy, cellWidth, cellHeight, false);
+            int textLeft = cx + 8;
+            if (types != null && move.typeIcon >= 0 && types.getHeight() >= (move.typeIcon + 1) * TYPE_HEIGHT) {
+                pixels.image(types, 0, move.typeIcon * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT,
+                        cx + 6, cy + (cellHeight - TYPE_HEIGHT) / 2);
+                textLeft = cx + 74;
+            }
+            String effect = move.damaging ? (move.quarters < 0 ? "" : effect(move.quarters)) : "Estado";
+            int effectColor = move.damaging ? effectColor(move.quarters) : DaisyStyle.MUTED;
+            int effectWidth = pixels.measure(small, effect) + 4;
+            int nameWidth = cx + cellWidth - 8 - textLeft;
+            DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, move.name, nameWidth), move.name, textLeft, cy + 1,
+                    nameWidth, cellHeight / 2 + 2, Pixels.LEFT, move.pp > 0 ? DaisyStyle.WHITE : DaisyStyle.DIM);
+            DaisyStyle.text(pixels, small, effect, textLeft, cy + cellHeight / 2 - 2, effectWidth, cellHeight / 2,
+                    Pixels.LEFT, effectColor);
+            DaisyStyle.text(pixels, small, "PP " + move.pp + "/" + move.maxPp, textLeft + effectWidth, cy + cellHeight / 2 - 2,
+                    cx + cellWidth - 8 - textLeft - effectWidth, cellHeight / 2, Pixels.RIGHT, DaisyStyle.MUTED);
+        }
+    }
+
+    private static String effect(int quarters) {
+        if (quarters < 0) return "";
+        if (quarters == 0) return "No afecta";
+        if (quarters >= 16) return "Eficaz ×4";
+        if (quarters >= 8) return "Eficaz ×2";
+        if (quarters <= 1) return "Poco ×¼";
+        if (quarters < 4) return "Poco ×½";
+        return "Normal";
+    }
+
+    private static int effectColor(int quarters) {
+        if (quarters < 0) return DaisyStyle.MUTED;
+        if (quarters == 0) return DaisyStyle.HP_RED;
+        if (quarters >= 8) return DaisyStyle.HP_GREEN;
+        if (quarters < 4) return DaisyStyle.ORANGE;
+        return DaisyStyle.WHITE;
+    }
+
+    private void matchupBox(Pixels pixels, Pixels.Font small, BattleState.Info info, int x, int y, int width,
+            int height) {
+        DaisyStyle.box(pixels, x, y, width, height);
+        if (info.foe.isEmpty()) return;
+        List<Integer> weak = new ArrayList<>();
+        List<Integer> doubled = new ArrayList<>();
+        for (int[] entry : info.weak) {
+            weak.add(entry[0]);
+            if (entry[1] >= 4) doubled.add(entry[0]);
+        }
+        int rowHeight = (height - 8) / 3;
+        typeRow(pixels, small, "DÉBIL", weak, doubled, x + 6, y + 4, width - 12, rowHeight, DaisyStyle.HP_GREEN);
+        typeRow(pixels, small, "RESISTE", info.resist, null, x + 6, y + 4 + rowHeight, width - 12, rowHeight,
+                DaisyStyle.ORANGE);
+        typeRow(pixels, small, "INMUNE", info.immune, null, x + 6, y + 4 + 2 * rowHeight, width - 12, rowHeight,
+                DaisyStyle.HP_RED);
+    }
+
+    /** A label and type icons in a row; ×4 marks the types in {@code marked}; what does not fit is counted. */
+    private void typeRow(Pixels pixels, Pixels.Font small, String label, List<Integer> rows, List<Integer> marked,
+            int x, int y, int width, int height, int color) {
+        int labelWidth = 86;
+        DaisyStyle.text(pixels, small, label, x + 4, y, labelWidth, height, Pixels.LEFT, color);
+        Bitmap types = image(GameFiles.UI, "types");
+        int left = x + labelWidth, right = x + width;
+        if (rows.isEmpty()) {
+            DaisyStyle.text(pixels, small, "—", left, y, 40, height, Pixels.LEFT, DaisyStyle.DIM);
+            return;
+        }
+        int step = 66;
+        int fits = Math.max(1, (right - left) / step);
+        int shown = rows.size() > fits ? fits - 1 : rows.size();
+        for (int i = 0; i < shown; i++) {
+            int row = rows.get(i);
+            int tx = left + i * step, ty = y + (height - TYPE_HEIGHT) / 2;
+            if (types != null && types.getHeight() >= (row + 1) * TYPE_HEIGHT)
+                pixels.image(types, 0, row * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT, tx, ty);
+            if (marked != null && marked.contains(row)) {
+                pixels.rect(tx + 44, ty - 4, 22, 14, DaisyStyle.EDGE);
+                DaisyStyle.text(pixels, small, "×4", tx + 44, ty - 6, 22, 16, Pixels.CENTER, DaisyStyle.YELLOW);
+            }
+        }
+        if (shown < rows.size())
+            DaisyStyle.text(pixels, small, "+" + (rows.size() - shown), left + shown * step, y, step, height,
+                    Pixels.CENTER, DaisyStyle.MUTED);
+    }
+
+    /** A switch in battle whose choices are the player's party, in order: drawn as PokeDaisy's grid of cards. */
+    private boolean partyLayout() {
+        if (state == null || !"switch".equals(state.phase)) return false;
+        int count = state.options.size();
+        if (count < 1 || count > 6 || count != party.size()) return false;
+        for (int i = 0; i < count; i++) {
+            String name = party.get(i).name;
+            if (name == null || !name.trim().equals(state.options.get(i).label.trim())) return false;
+        }
+        return true;
+    }
+
+    private boolean partyGrid(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
+        Pixels.Font small = PanelStyle.smallFont(art);
+        int count = state.options.size();
+        columns = 2;
+        int cellWidth = (width - 2 * MARGIN - SPACE) / 2;
+        int cellHeight = Math.min(110, (bottom - top - 2 * SPACE) / 3);
+        java.util.Set<Integer> active = new java.util.HashSet<>();
+        if (state.info != null) for (BattleState.Fighter own : state.info.player) if (own.slot >= 0) active.add(own.slot);
+        for (int i = 0; i < count; i++) {
+            BattleState.Option option = state.options.get(i);
+            TeamSnapshot.Member member = party.get(i);
+            int x = MARGIN + (i % 2) * (cellWidth + SPACE), y = top + 4 + (i / 2) * (cellHeight + SPACE);
+            boxes.add(new int[]{x, y, cellWidth, cellHeight});
+            boolean enabled = option.enabled && !pending;
+            boolean fainted = !member.egg && member.hp <= 0;
+            DaisyStyle.box(pixels, x, y, cellWidth, cellHeight, marked(i) ? DaisyStyle.FILL_LIGHT : DaisyStyle.FILL);
+            String[] where = GameFiles.picture(member.iconPath);
+            Bitmap sheet = where == null ? null : image(where[0], where[1]);
+            if (sheet != null && sheet.getHeight() > 0) {
+                int size = sheet.getHeight();
+                if (fainted || !enabled) pixels.alpha(130);
+                pixels.image(sheet, 0, 0, Math.min(size, sheet.getWidth()), size, x + 4, y + (cellHeight - size) / 2);
+                pixels.alpha(255);
+            }
+            int left = x + 72, w = x + cellWidth - 8 - left;
+            DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, option.label, w), option.label, left, y + 6, w, 24,
+                    Pixels.LEFT, enabled ? DaisyStyle.WHITE : DaisyStyle.DIM);
+            DaisyStyle.text(pixels, small, member.egg ? "" : "Nv." + member.level, left, y + 30, w, 20, Pixels.LEFT,
+                    DaisyStyle.YELLOW);
+            String tag = active.contains(i) ? "ACTIVO" : fainted ? "DEB." : null;
+            if (tag != null) {
+                int tagWidth = pixels.measure(small, tag) + 10;
+                int tagLeft = x + cellWidth - 8 - tagWidth;
+                pixels.rect(tagLeft, y + 32, tagWidth, 18, DaisyStyle.EDGE);
+                pixels.rect(tagLeft + 1, y + 33, tagWidth - 2, 16, active.contains(i) ? DaisyStyle.GOLD : DaisyStyle.HP_EMPTY);
+                DaisyStyle.text(pixels, small, tag, tagLeft, y + 32, tagWidth, 18, Pixels.CENTER, DaisyStyle.WHITE);
+            }
+            if (!member.egg) {
+                int barTop = y + cellHeight - 30;
+                DaisyStyle.hpBar(pixels, left, barTop, w, 8, member.hp, member.maxHp);
+                DaisyStyle.text(pixels, small, member.hp + "/" + member.maxHp, left, barTop + 8, w, 18, Pixels.RIGHT,
+                        DaisyStyle.WHITE);
+            }
+            if (marked(i)) frame(pixels, x - FRAME_OUT, y - FRAME_OUT, cellWidth + 2 * FRAME_OUT,
+                    cellHeight + 2 * FRAME_OUT, 0);
+        }
+        return true;
     }
 
     private void cancel(Pixels pixels, int width, int height) {
@@ -779,8 +1122,9 @@ final class BattlePage extends PixelView {
         int boxWidth = pixels.measure(small, label) + 44;
         int x = width - MARGIN - boxWidth, y = height - GAP - CANCEL;
         cancelBox = new int[]{x, y, boxWidth, CANCEL};
-        button(pixels, x, y, boxWidth, CANCEL, 12, CANCEL_COLOR, false, !pending);
-        label(pixels, small, label, x, y, boxWidth, CANCEL, 1, CANCEL_COLOR, !pending);
+        DaisyStyle.button(pixels, x, y, boxWidth, CANCEL, false);
+        DaisyStyle.text(pixels, small, label, x, y, boxWidth, CANCEL, Pixels.CENTER,
+                pending ? DaisyStyle.DIM : DaisyStyle.WHITE);
     }
 
     private Bitmap image(String folder, String name) {
@@ -804,7 +1148,7 @@ final class BattlePage extends PixelView {
 
     private static boolean handledKey(int key) {
         return acceptKey(key) || key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_BACK
-                || key == KeyEvent.KEYCODE_ESCAPE || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+                || key == KeyEvent.KEYCODE_ESCAPE || key == KeyEvent.KEYCODE_BUTTON_Y || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
                 || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
     }
 }

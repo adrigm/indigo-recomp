@@ -404,7 +404,111 @@ module IndigoAndroid
         "actorIndex" => actor, "actorName" => battler ? text(read(battler, :name), 128) : nil,
         "actorParty" => party_slot(battler),
         "prompt" => "Continúa en la pantalla del juego.", "canCancel" => false,
-        "cursorToken" => nil, "options" => [] }
+        "cursorToken" => nil, "options" => [], "info" => info(entry) }
+    end
+
+    # ---------------------------------------------------------------- INFO
+    # What the panel shows while the game tells the battle, as PokeDaisy's
+    # INFO view: the Pokémon on the field, how hard the player's moves hit the
+    # first opponent by the game's own type chart, and what that opponent is
+    # weak to, resists or is immune to. Abilities, items and weather are not
+    # counted. Everything is read; nothing in the battle changes.
+
+    def self.normal_effective
+      return 1.0 unless defined?(Effectiveness)
+      if Effectiveness.const_defined?(:NORMAL_EFFECTIVE_MULTIPLIER)
+        Effectiveness::NORMAL_EFFECTIVE_MULTIPLIER.to_f
+      elsif Effectiveness.const_defined?(:NORMAL_EFFECTIVE)
+        Effectiveness::NORMAL_EFFECTIVE.to_f
+      else
+        1.0
+      end
+    end
+
+    # How many quarters of normal damage a type does to these types (0, 1, 2, 4, 8 or 16); nil without a chart.
+    def self.quarters(type, targets)
+      return nil if type.nil? || targets.empty? || !defined?(Effectiveness) || !Effectiveness.respond_to?(:calculate)
+      (Effectiveness.calculate(type, *targets).to_f / normal_effective * 4).round.clamp(0, 16)
+    rescue StandardError
+      nil
+    end
+
+    def self.battler_types(battler)
+      types = battler.respond_to?(:pbTypes) ? battler.pbTypes(true) : read(battler, :types, [])
+      Array(types).compact.uniq.first(3)
+    rescue StandardError
+      []
+    end
+
+    def self.fighter(battler, own)
+      pokemon = read(battler, :displayPokemon) || read(battler, :pokemon)
+      hp = read(battler, :hp, 0).to_i
+      total = [read(battler, :totalhp, 1).to_i, 1].max
+      status = read(battler, :status)
+      icon = begin
+        pokemon && pokemon.respond_to?(:form_simple) ? PartyAdapter.icon_path(pokemon) : nil
+      rescue StandardError
+        nil
+      end
+      entry = {
+        "name" => text(read(battler, :name), 64), "level" => read(battler, :level, 0).to_i.clamp(0, 999),
+        "types" => battler_types(battler).filter_map { |type| PartyAdapter.icon_row(GameData::Type, type) },
+        "status" => status && status != :NONE ? PartyAdapter.icon_row(GameData::Status, status) : nil,
+        "hpPercent" => (hp * 100.0 / total).ceil.clamp(0, 100), "icon" => icon
+      }
+      if own
+        entry["hp"] = hp.clamp(0, total)
+        entry["totalHp"] = total
+        entry["slot"] = party_slot(battler)
+      end
+      entry
+    end
+
+    def self.matchup(types)
+      key = types.map(&:to_s).join(",")
+      return @matchups[key] if @matchups && @matchups.key?(key)
+      result = { "weak" => [], "resist" => [], "immune" => [] }
+      if !types.empty? && defined?(GameData::Type)
+        GameData::Type.each do |type|
+          next if read(type, :pseudo_type, false)
+          times = quarters(type.id, types)
+          row = PartyAdapter.icon_row(GameData::Type, type.id)
+          next unless times && row
+          if times.zero? then result["immune"] << row
+          elsif times >= 8 then result["weak"] << { "type" => row, "times" => times / 4 }
+          elsif times < 4 then result["resist"] << row
+          end
+        end
+        result["weak"].sort_by! { |weak| -weak["times"] }
+      end
+      @matchups = {} if !@matchups || @matchups.length > 32
+      @matchups[key] = result
+    end
+
+    def self.info(entry = context)
+      battlers = Array(read(@battle, :battlers, [])).compact
+      return nil if battlers.empty?
+      standing = battlers.reject { |battler| read(battler, :fainted?, false) }
+      own = standing.select { |battler| read(battler, :index, 0).to_i.even? }.first(3)
+      foes = standing.select { |battler| read(battler, :index, 0).to_i.odd? }.first(3)
+      actor_index = entry ? entry[:actor].to_i : -1
+      actor = own.find { |battler| read(battler, :index).to_i == actor_index } || own.first
+      foe_types = foes.first ? battler_types(foes.first) : []
+      moves = actor ? Array(read(actor, :moves, [])).first(4).compact.filter_map do |move|
+        next unless read(move, :id)
+        type = move.respond_to?(:display_type) ? move.display_type(actor) : read(move, :type)
+        damaging = !read(move, :statusMove?, false)
+        { "name" => text(read(move, :name), 64), "typeIcon" => PartyAdapter.icon_row(GameData::Type, type),
+          "pp" => read(move, :pp, 0).to_i.clamp(0, 999), "maxPp" => read(move, :total_pp, 0).to_i.clamp(0, 999),
+          "power" => damaging ? read(move, :power, 0).to_i.clamp(0, 999) : 0, "damaging" => damaging,
+          "quarters" => damaging ? quarters(type, foe_types) : nil }
+      end : []
+      { "player" => own.map { |battler| fighter(battler, true) },
+        "foe" => foes.map { |battler| fighter(battler, false) },
+        "moves" => moves, "matchup" => matchup(foe_types) }
+    rescue StandardError => error
+      warn_error(error)
+      nil
     end
 
     def self.snapshot
