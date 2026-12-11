@@ -43,7 +43,7 @@ Pruebas aisladas de Ruby: `test-pause-menu.rb` (66, con 8 nuevas de la carrera),
 
 ### Mapa panorámico
 
-Misma Thor y misma compilación de diagnóstico, con la partida en Ciudad Verde. Para provocar combates y tiendas se añadió un disparador temporal que no está en el código subido.
+Misma Thor y misma compilación de diagnóstico, con la partida en Ciudad Verde. Para provocar combates, tiendas, imágenes, la evolución y el objeto clave se añadió un disparador temporal que no está en el código subido.
 
 | Caso | Resultado |
 | --- | --- |
@@ -56,10 +56,12 @@ Misma Thor y misma compilación de diagnóstico, con la partida en Ciudad Verde.
 | Menú de pausa original (B con «Menú original») | En 4:3, con la columna de opciones entera |
 | Tienda | El saludo en 16:9; la lista de compra en 4:3; al salir, 16:9 |
 | Combate salvaje (interior y exterior) | Destellos de la transición, combate y huida en 4:3; el mapa vuelve con el fundido a pantalla completa en 16:9 |
+| Imagen de evento sobre el mapa (créditos de Añil) | Mientras se ve, el mapa pasa a 4:3 con la imagen centrada y el jugador en el centro; al quitarla vuelve a 16:9 |
+| Evolución al acabar un combate (dentro de la transición, como la del juego) | La pantalla de evolución en 4:3; cancelada con B, Charmander no cambia y el mapa vuelve en 16:9 |
+| Pantalla de objeto clave («¡Has obtenido PokéRadar!») | En 4:3 y centrada; al cerrarla, el mapa vuelve a 16:9 |
 
 ## Pendiente
 
 - La compilación firmada de la versión se hace en el PC con la clave de release; esta prueba no la sustituye.
 - Abrir «Más ajustes de Indigo…» desde el panel tapa el juego hasta pulsar Atrás, como al abrirlo desde el menú lateral.
-- Mapa panorámico sin probar en la Thor: una escena de evento con imágenes, la evolución tras un combate y la pantalla de objeto clave (cubiertas por las pruebas aisladas). El ajuste «4:3 original» lo deja como antes.
 - El INFO no estima el porcentaje de daño ni marca el «mejor» Pokémon al cambiar, como hace PokeDaisy; tampoco hay atajo a la última Poké Ball.
