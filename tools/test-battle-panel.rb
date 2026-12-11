@@ -519,24 +519,31 @@ labels = %w[Luchar Mochila Pokémon Huir]
 adapter.with_context(scene, :command, "command", 0, labels: labels, prompt: "¿Qué hará?") do
   scene.frame
   live = adapter.snapshot
-  ball = live["options"].last
-  check([ball["label"], ball["detail"], ball["item"], ball["quick"]], ["Super Ball", "×2", "GREATBALL", true],
-        "quick ball: the one thrown last")
-  check(live["options"].length, 5, "quick ball: beside the four commands")
+  balls = live["options"].last(2)
+  check(balls.map { |ball| [ball["label"], ball["detail"], ball["item"], ball["quick"], ball["current"]] },
+        [["Poké Ball", "×5", "POKEBALL", true, nil], ["Super Ball", "×2", "GREATBALL", true, true]],
+        "quick ball: every ball in the pocket's order, the last thrown current")
+  check(live["options"].length, 6, "quick ball: beside the four commands")
   ItemHandlers.allowed = false
   IndigoAndroid::PartyAdapter.requests << ["b1", "Super Ball"]
   scene.frame
   check(IndigoAndroid::PartyAdapter.finished.last, ["b1", "unavailable"], "quick ball: the game says no")
   check([quick.registered, scene.windows], [nil, [1]], "quick ball: nothing thrown, the command box back")
   ItemHandlers.allowed = true
-  $bag.set_last_viewed_index(3, 0)
   scene.frame
   IndigoAndroid::PartyAdapter.requests << ["b2", "Poké Ball"]
   scene.frame
-  check(quick.registered, [0, :POKEBALL, 1], "quick ball: registered at the opponent")
+  check(quick.registered, [0, :POKEBALL, 1], "quick ball: another ball, registered at the opponent")
   check(ItemHandlers.asked.last, [:POKEBALL, 1, true], "quick ball: checked by the game first")
+  check($bag.last_viewed_index(3), 0, "quick ball: remembered as the last one, as the game's menu does")
   scene.frame
   check([scene.chosen, IndigoAndroid::PartyAdapter.finished.last], [1, ["b2", "ok"]], "quick ball: the Bag confirmed")
+end
+$bag.set_last_viewed_index(3, 7)
+adapter.with_context(scene, :command, "command", 0, labels: labels, prompt: "¿Qué hará?") do
+  scene.frame
+  check(adapter.snapshot["options"].select { |option| option["current"] }.map { |option| option["item"] }, ["POKEBALL"],
+        "quick ball: the first one current when the last one is gone")
 end
 quick.can = false
 adapter.with_context(scene, :command, "command", 0, labels: labels, prompt: "¿Qué hará?") do

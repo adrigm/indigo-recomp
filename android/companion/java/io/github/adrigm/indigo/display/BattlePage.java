@@ -46,6 +46,7 @@ final class BattlePage extends PixelView {
             Color.rgb(216, 60, 52), Color.rgb(228, 150, 36), Color.rgb(68, 168, 76), Color.rgb(52, 116, 212)};
     private static final int EXTRA_COLOR = Color.rgb(132, 108, 196), CANCEL_COLOR = Color.rgb(104, 112, 140);
     /** The quick Poké Ball beneath the commands: its colour and height. */
+    private static final int QUICK_ARROW = 40;
     private static final int QUICK_COLOR = Color.rgb(196, 72, 132), QUICK_HEIGHT = 56;
     /** The «MEJOR» tag on the party member worth sending out. */
     private static final int BEST_COLOR = Color.rgb(48, 144, 72);
@@ -63,6 +64,10 @@ final class BattlePage extends PixelView {
     private final HashSet<Integer> held = new HashSet<>();
     private final List<int[]> boxes = new ArrayList<>();
     private int[] cancelBox;
+    /** The Poké Ball shown on the quick button, by item; null for the one the game's menu opens on. */
+    private String quickItem;
+    /** The quick button's arrows, which show the Bag's other Poké Balls. */
+    private int[] quickPrevBox, quickNextBox;
     private MenuSounds sounds;
     private BattleState state;
     /** The player's party, for the icon of the Pokémon whose turn it is. */
@@ -106,6 +111,7 @@ final class BattlePage extends PixelView {
             int nativeCursor = cursorIndex(next.cursorToken);
             boolean newDecision = !Objects.equals(oldBattle, next.battleId) || !Objects.equals(oldDecision, next.decisionId);
             if (newDecision) showInfo = false;
+            if (!Objects.equals(oldBattle, next.battleId)) quickItem = null;
             if (!focused && nativeCursor >= 0) selected = nativeCursor;
             else if (newDecision) selected = preferredIndex();
             else if (oldToken != null) {
@@ -208,6 +214,7 @@ final class BattlePage extends PixelView {
         if (commandLayout()) {
             int next = commandStep(key);
             if (next >= 0 && next != selected) {
+                if (isQuick(next)) quickItem = state.options.get(next).item;
                 selected = next;
                 if (sounds != null) sounds.play(MenuSounds.CURSOR);
                 describe();
@@ -265,6 +272,8 @@ final class BattlePage extends PixelView {
         if (cancelBox != null && inside(cancelBox, x, y)) return handleBattleCancel();
         if (state == null || state.decisionId == null) return false;
         if (previousPageBox != null && inside(previousPageBox, x, y)) return turnPage(-1);
+        if (quickPrevBox != null && inside(quickPrevBox, x, y)) return turnQuick(-1);
+        if (quickNextBox != null && inside(quickNextBox, x, y)) return turnQuick(1);
         if (nextPageBox != null && inside(nextPageBox, x, y)) return turnPage(1);
         for (int i = 0; i < boxes.size() && i < state.options.size(); i++) {
             int[] box = boxes.get(i);
@@ -297,6 +306,7 @@ final class BattlePage extends PixelView {
         boxes.clear();
         cancelBox = null;
         infoBox = null;
+        quickPrevBox = quickNextBox = null;
         Pixels.Font font = PanelStyle.font(art);
         boolean offered = connected && state != null && state.decisionId != null && !state.options.isEmpty();
         boolean info = connected && state != null && state.info != null && (!offered || showInfo);
@@ -366,7 +376,7 @@ final class BattlePage extends PixelView {
     private boolean commands(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
         if (!commandLayout()) return false;
         int count = commandCount();
-        int quick = quickIndex();
+        int quick = shownQuick();
         int quickRoom = quick >= 0 ? ROW_GAP + QUICK_HEIGHT : 0;
         int room = bottom - top;
         int smallHeight = Math.max(48, Math.min(80, room / 5));
@@ -406,39 +416,71 @@ final class BattlePage extends PixelView {
             label(pixels, font, option.label, textLeft - 10, place[1], Math.min(textWidth + 20,
                     place[0] + place[2] - textLeft), place[3], 2, color, enabled);
         }
-        if (quick >= 0) quickBall(pixels, font, state.options.get(quick), quick, (width - 2 * smallWidth - 12) / 2,
-                y0 + used - QUICK_HEIGHT, 2 * smallWidth + 12);
+        if (quick >= 0) {
+            // Wider with arrows, so the ball's name keeps its room.
+            int quickWidth = Math.min(rowWidth, 2 * smallWidth + 12 + (quickCount() > 1 ? 2 * QUICK_ARROW : 0));
+            quickBall(pixels, font, state.options.get(quick), quick, (width - quickWidth) / 2,
+                    y0 + used - QUICK_HEIGHT, quickWidth);
+        }
         return true;
     }
 
     /**
-     * The Poké Ball thrown last, as a button beneath the commands: its
-     * picture, its name and how many are left. Choosing it throws it at the
-     * opponent, through the game's own quick-ball menu.
+     * A Poké Ball as a button beneath the commands, at first the one thrown
+     * last: its picture, its name and how many are left. With more than one
+     * in the Bag, arrows at its ends (or left and right on it) show the
+     * others, in the Bag's order, as the game's quick-ball menu does.
+     * Choosing it throws the one shown at the opponent, through that menu.
      */
     private void quickBall(Pixels pixels, Pixels.Font font, BattleState.Option option, int index, int x, int y,
             int width) {
+        while (boxes.size() < index) boxes.add(null);
         boxes.add(new int[]{x, y, width, QUICK_HEIGHT});
         boolean enabled = option.enabled && !pending;
         int color = readable(QUICK_COLOR);
         button(pixels, x, y, width, QUICK_HEIGHT, 14, color, marked(index), enabled);
         Pixels.Font small = PanelStyle.smallFont(art);
-        int textLeft = x + 16;
+        int base = enabled ? TEXT : Color.rgb(224, 224, 228), outline = darker(color, 0.6f);
+        int left = x, right = x + width;
+        if (quickCount() > 1) {
+            // The arrows take the ends of the button; a touch there shows the previous or next ball.
+            quickPrevBox = new int[]{x, y, QUICK_ARROW, QUICK_HEIGHT};
+            quickNextBox = new int[]{x + width - QUICK_ARROW, y, QUICK_ARROW, QUICK_HEIGHT};
+            pixels.outlined(font, "◀", x, y, QUICK_ARROW, QUICK_HEIGHT, Pixels.CENTER, base, outline);
+            pixels.outlined(font, "▶", x + width - QUICK_ARROW, y, QUICK_ARROW, QUICK_HEIGHT, Pixels.CENTER, base,
+                    outline);
+            left += QUICK_ARROW - 8;
+            right -= QUICK_ARROW - 4;
+        }
+        int textLeft = left + 16;
         Bitmap icon = option.item == null ? null : image(GameFiles.ITEMS, option.item);
         if (icon != null) {
             int size = Math.min(48, Math.min(icon.getWidth(), icon.getHeight()));
-            pixels.image(icon, 0, 0, size, size, x + 8 + (48 - size) / 2, y + (QUICK_HEIGHT - size) / 2);
-            textLeft = x + 60;
+            pixels.image(icon, 0, 0, size, size, left + 8 + (48 - size) / 2, y + (QUICK_HEIGHT - size) / 2);
+            textLeft = left + 60;
         }
-        int base = enabled ? TEXT : Color.rgb(224, 224, 228), outline = darker(color, 0.6f);
         int detailWidth = option.detail == null || option.detail.isEmpty() ? 0 : pixels.measure(small, option.detail) + 8;
         String text = "Lanzar " + option.label;
-        int textWidth = x + width - 14 - detailWidth - textLeft;
+        int textWidth = right - 14 - detailWidth - textLeft;
         pixels.outlined(DaisyStyle.fit(pixels, art, text, textWidth), text, textLeft, y, textWidth, QUICK_HEIGHT,
                 Pixels.LEFT, base, outline);
         if (detailWidth > 0)
-            pixels.outlined(small, option.detail, x + width - 14 - detailWidth, y, detailWidth, QUICK_HEIGHT,
+            pixels.outlined(small, option.detail, right - 14 - detailWidth, y, detailWidth, QUICK_HEIGHT,
                     Pixels.RIGHT, base, outline);
+    }
+
+    /** Shows the previous or next Poké Ball of the Bag on the quick button, and marks it. */
+    private boolean turnQuick(int step) {
+        int shown = shownQuick();
+        if (shown < 0 || pending || !commandLayout()) return true;
+        int next = cycleQuick(shown, step);
+        if (next == shown) return true;
+        quickItem = state.options.get(next).item;
+        selected = next;
+        if (sounds != null) sounds.play(MenuSounds.CURSOR);
+        describe();
+        redraw();
+        return true;
     }
 
     /** The first frame of the icon of the player's Pokémon whose turn it is, or null. */
@@ -471,19 +513,51 @@ final class BattlePage extends PixelView {
     private boolean commandLayout() {
         if (state == null || !"command".equals(state.phase)) return false;
         int count = commandCount();
-        int quick = quickIndex();
-        return count >= 1 && count <= 4 && (quick < 0 || quick == count);
+        if (count < 1 || count > 4) return false;
+        for (int i = count; i < state.options.size(); i++) if (!state.options.get(i).quick) return false;
+        return true;
     }
 
-    /** Where the quick Poké Ball stands among the choices, or -1. */
-    private int quickIndex() {
+    /** Where the Poké Balls start among the choices (after the commands), or -1. */
+    private int firstQuick() {
         if (state != null) for (int i = 0; i < state.options.size(); i++) if (state.options.get(i).quick) return i;
         return -1;
     }
 
-    /** The commands proper, without the quick Poké Ball. */
+    private boolean isQuick(int index) {
+        return state != null && index >= 0 && index < state.options.size() && state.options.get(index).quick;
+    }
+
+    private int quickCount() {
+        int first = firstQuick();
+        return first < 0 ? 0 : state.options.size() - first;
+    }
+
+    /** The Poké Ball on the quick button: the one chosen here, else the game's (current), else the first. */
+    private int shownQuick() {
+        int first = firstQuick();
+        if (first < 0) return -1;
+        int current = -1;
+        for (int i = first; i < state.options.size(); i++) {
+            BattleState.Option option = state.options.get(i);
+            if (!option.quick) continue;
+            if (quickItem != null && quickItem.equals(option.item)) return i;
+            if (option.current && current < 0) current = i;
+        }
+        return current >= 0 ? current : first;
+    }
+
+    /** The Poké Ball before or after {@code from}, round the Bag as the game's menu goes. */
+    private int cycleQuick(int from, int step) {
+        int first = firstQuick(), count = quickCount();
+        if (first < 0 || count < 2) return from;
+        return first + Math.floorMod(from - first + step, count);
+    }
+
+    /** The commands proper, without the Poké Balls. */
     private int commandCount() {
-        return state.options.size() - (quickIndex() >= 0 ? 1 : 0);
+        int first = firstQuick();
+        return first >= 0 ? first : state.options.size();
     }
 
     /**
@@ -493,14 +567,16 @@ final class BattlePage extends PixelView {
      */
     private int commandStep(int key) {
         int count = commandCount();
-        int quick = quickIndex();
+        int quick = shownQuick();
         int[] row = {1, 3, 2};
         int position = -1;
         for (int i = 0; i < row.length; i++) if (row[i] == selected) position = i;
         int next = -1;
         // The quick Poké Ball lies beneath the row: down from it, and up from the ball to the centre.
-        if (quick >= 0 && selected == quick) {
+        if (isQuick(selected)) {
             if (key == KeyEvent.KEYCODE_DPAD_UP) next = count > 3 ? 3 : count > 1 ? 1 : 0;
+            else if (key == KeyEvent.KEYCODE_DPAD_LEFT) next = cycleQuick(selected, -1);
+            else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) next = cycleQuick(selected, 1);
         } else if (quick >= 0 && position >= 0 && key == KeyEvent.KEYCODE_DPAD_DOWN) {
             next = quick;
         } else if (selected == 0) {
@@ -515,7 +591,7 @@ final class BattlePage extends PixelView {
                     if (row[i] < count && state.options.get(row[i]).enabled) { next = row[i]; break; }
             }
         }
-        return next >= 0 && (next < count || next == quick) && state.options.get(next).enabled ? next : -1;
+        return next >= 0 && (next < count || isQuick(next)) && state.options.get(next).enabled ? next : -1;
     }
 
     /**

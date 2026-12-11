@@ -254,8 +254,7 @@ module IndigoAndroid
           label = label.first if label.is_a?(Array)
           row(label, [:cursor, index])
         }
-        quick = entry[:kind] == :command ? quick_ball_row(entry) : nil
-        result << quick if quick
+        result.concat(quick_ball_rows(entry)) if entry[:kind] == :command
         result
       when :fight
         battler = @battle.battlers[entry[:actor]]
@@ -595,45 +594,57 @@ module IndigoAndroid
     end
 
     # ---------------------------------------------------------------- quick Poké Ball
-    # The Poké Ball thrown last, which the game's own quick-ball menu (Deluxe
-    # Battle Kit) opens on, offered beside the commands whenever the game
+    # The Poké Balls of the Bag, as the game's own quick-ball menu (Deluxe
+    # Battle Kit) lists them, offered beside the commands whenever the game
     # would offer that menu: a wild battle against one Pokémon, with balls in
-    # the Bag. Throwing it goes through the game as that menu does: the
-    # game's checks (and its messages), the ball registered as the action and
-    # the Bag command confirmed.
-    def self.quick_ball(actor)
-      return nil unless @battle.respond_to?(:pbCanUsePokeBall?) && @battle.pbCanUsePokeBall?(actor)
+    # the Bag. They come in the pocket's order, the one the menu opens on
+    # (the last thrown) marked current. Throwing one goes through the game as
+    # that menu does: the game's checks (and its messages), the ball
+    # registered as the action, remembered as the last one, and the Bag
+    # command confirmed.
+    QUICK_BALLS = 32
+
+    def self.quick_balls(actor)
+      return [] unless @battle.respond_to?(:pbCanUsePokeBall?) && @battle.pbCanUsePokeBall?(actor)
       bag = defined?($bag) ? $bag : nil
-      return nil unless bag.respond_to?(:get_ball_pocket)
+      return [] unless bag.respond_to?(:get_ball_pocket)
       pocket = bag.get_ball_pocket
-      return nil unless pocket.is_a?(Integer) && pocket > 0
+      return [] unless pocket.is_a?(Integer) && pocket > 0
       items = Array(Array(read(bag, :pockets, []))[pocket])
-      return nil if items.empty?
-      index = bag.respond_to?(:last_viewed_index) ? bag.last_viewed_index(pocket).to_i : 0
-      index = 0 unless index.between?(0, items.length - 1)
-      item, quantity = items[index]
-      return nil unless item && quantity.to_i > 0
       battler = read(@battle, :battlers, [])[actor]
       target = battler.respond_to?(:pbDirectOpposing) ? battler.pbDirectOpposing(true) : nil
-      return nil unless target
-      { item: item, quantity: quantity.to_i, pocket: pocket, index: index, target: target }
+      return [] if items.empty? || !target
+      viewed = bag.respond_to?(:last_viewed_index) ? bag.last_viewed_index(pocket).to_i : 0
+      balls = items.each_with_index.filter_map do |(item, quantity), index|
+        next unless item && quantity.to_i > 0
+        { item: item, quantity: quantity.to_i, pocket: pocket, index: index, target: target, current: index == viewed }
+      end
+      balls.first[:current] = true if balls.any? && balls.none? { |ball| ball[:current] }
+      if balls.length > QUICK_BALLS
+        # Too many to list: the current one stays among those offered.
+        current = balls.find { |ball| ball[:current] }
+        balls = balls.first(QUICK_BALLS)
+        balls[-1] = current unless balls.include?(current)
+      end
+      balls
     rescue StandardError => error
       warn_error(error)
-      nil
+      []
     end
 
-    def self.quick_ball_row(entry)
-      ball = quick_ball(entry[:actor])
-      return nil unless ball
-      data = defined?(GameData::Item) ? GameData::Item.try_get(ball[:item]) : nil
-      name = data ? read(data, :name, ball[:item]) : ball[:item]
-      row(name, [:ball, ball[:item]], "×#{ball[:quantity]}", true, false,
-          { "item" => text(ball[:item], 64), "quick" => true })
+    def self.quick_ball_rows(entry)
+      quick_balls(entry[:actor]).map do |ball|
+        data = defined?(GameData::Item) ? GameData::Item.try_get(ball[:item]) : nil
+        name = data ? read(data, :name, ball[:item]) : ball[:item]
+        art = { "item" => text(ball[:item], 64), "quick" => true }
+        art["current"] = true if ball[:current]
+        row(name, [:ball, ball[:item]], "×#{ball[:quantity]}", true, false, art)
+      end
     end
 
     def self.throw_quick_ball(entry, id, item)
-      ball = quick_ball(entry[:actor])
-      return finish(id, "stale") unless ball && ball[:item] == item
+      ball = quick_balls(entry[:actor]).find { |candidate| candidate[:item] == item }
+      return finish(id, "stale") unless ball
       target = ball[:target]
       scene = entry[:owner]
       unless ItemHandlers.triggerCanUseInBattle(item, read(target, :pokemon), target, nil, true, @battle, scene)

@@ -196,12 +196,12 @@ public final class BattleState {
         public final int maxPp;
         /** An item's id, for its picture in Graphics/Items, or null. */
         public final String item;
-        /** The Bag's pocket this choice opens (from 1), or -1; and whether it is the one shown. */
+        /** The Bag's pocket this choice opens (from 1), or -1; and whether it is the one shown (or the last ball thrown). */
         public final int pocket;
         public final boolean current;
         /** A party member the adapter thinks best to send out against the opponent. */
         public final boolean best;
-        /** The Poké Ball thrown last, offered beside the commands. */
+        /** A Poké Ball of the Bag, offered beside the commands; {@link #current} marks the one thrown last. */
         public final boolean quick;
 
         private Option(JSONObject data) throws JSONException {
