@@ -290,7 +290,7 @@ public final class TeamSnapshot {
         return (JSONArray) value;
     }
 
-    private static List<String> strings(JSONArray values, int maximumLength) throws JSONException {
+    static List<String> strings(JSONArray values, int maximumLength) throws JSONException {
         List<String> result = new ArrayList<>(values.length());
         for (int i = 0; i < values.length(); i++) {
             result.add(string(values.get(i), "array item", maximumLength, false));

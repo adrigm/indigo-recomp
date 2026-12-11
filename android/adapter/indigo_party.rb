@@ -185,7 +185,7 @@ module IndigoAndroid
       look = defined?(PauseMenu) ? PauseMenu.look : nil
       state["look"] = look if look
       if player && defined?(Exploration) && defined?(ExplorationCommands)
-        section, pocket, page = selection
+        section, pocket, page, filter = selection
         ready = scene == "overworld" && !!ExplorationCommands.ready?
         state["explorationReady"] = ready
         # Inicio shows the map around the player and the trainer box; Más lists the pause menu.
@@ -206,8 +206,8 @@ module IndigoAndroid
             state["dexMenu"] = Menus.dex_menu
             if pocket > 0
               entry = section == "dexentry"
-              state["dex"] = Menus.dex_page(pocket - 2, entry ? [page - Menus::DEX_PAGE / 2, 0].max : page)
-              state["dexEntry"] = Menus.dex_entry(pocket - 2, page) if entry
+              state["dex"] = Menus.dex_page(pocket - 2, entry ? [page - Menus::DEX_PAGE / 2, 0].max : page, filter)
+              state["dexEntry"] = Menus.dex_entry(pocket - 2, page, filter) if entry
             end
           end
         end
@@ -461,7 +461,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(home|more|team|map|bag|battle|summary|card|dex|dexentry|rules):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|more|team|map|bag|battle|summary|card|dex|dexentry|rules):([0-9]{1,2}):([0-9]{1,4}):([01])(?::(f[a-z0-9]{1,8}))?\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0
@@ -477,7 +477,7 @@ module IndigoAndroid
           return
         end
         force = gate != @last_gate
-        @selection = [match[1], match[2].to_i, match[3].to_i]
+        @selection = [match[1], match[2].to_i, match[3].to_i, match[5]]
         sample_started = clock
         state = sample(@selection)
         # Comparing the plain snapshot is the fingerprint; no engine object is

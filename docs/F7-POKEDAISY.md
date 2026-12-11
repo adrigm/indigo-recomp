@@ -60,8 +60,42 @@ Misma Thor y misma compilación de diagnóstico, con la partida en Ciudad Verde.
 | Evolución al acabar un combate (dentro de la transición, como la del juego) | La pantalla de evolución en 4:3; cancelada con B, Charmander no cambia y el mapa vuelve en 16:9 |
 | Pantalla de objeto clave («¡Has obtenido PokéRadar!») | En 4:3 y centrada; al cerrarla, el mapa vuelve a 16:9 |
 
+### Calidad de vida
+
+Cuatro mejoras después del rework, en la misma línea de PokeDaisy y del propio Añil:
+
+| Parte | Qué hace |
+| --- | --- |
+| Daño estimado | Cada movimiento de daño dice, en Luchar y en INFO, qué porcentaje de la vida del rival quitaría («35-42%») y si lo debilita seguro («KO», en amarillo) o puede debilitarlo («KO posible»). Usa la fórmula de daño del juego con estadísticas, cambios de estadísticas, bonus de tipo, tabla de tipos, quemadura y sol o lluvia; no cuenta críticos, objetos, la mayoría de habilidades ni efectos de campo |
+| «MEJOR» al cambiar | En el equipo del cambio, la tarjeta del que más daño haría por tipos al rival para el que recibiría, entre los que pueden salir. Si hay empate no se marca a nadie |
+| Poké Ball rápida | En combates salvajes con Poké Balls en la Bolsa, un botón bajo las órdenes lanza una sin pasar por la Mochila, como el menú rápido de Añil: sale la última usada y ◀ ▶ (o sus flechas) recorren las demás en el orden del bolsillo. Pasa por las comprobaciones del juego y gasta la Poké Ball como si se eligiera en la Mochila |
+| Pokémon de la zona | En **Mapa** (Y, o tocando la caja de abajo) y en **Inicio** cuando aún no hay mapa: los Pokémon salvajes del mapa por forma de encuentro, con la regla del Radar (silueta sin ver, gris visto, color capturado con su Poké Ball) y cuántos se tienen |
+| Área en la Dex | La ficha de una especie tiene la página **Área** (derecha/izquierda o tocando la pestaña), sobre el fondo de área del juego: los lugares visitados donde vive y cómo se encuentra; los no visitados solo se cuentan |
+| Filtros de la Dex | X en la lista abre un filtro: todas, capturadas, sin capturar o no vistas; un tipo (de las capturadas) y una inicial (de las vistas) |
+| Botón ☰ | Con el panel en la pantalla de abajo, el botón del menú lateral ya no tapa el juego arriba; Atrás sigue abriendo el menú |
+
+Prueba real del mismo día, en la Thor y con la compilación de diagnóstico, con la copia de la partida en Ciudad Verde y un disparador temporal de combate que no está en el código subido. No se guardó la partida.
+
+| Caso | Resultado |
+| --- | --- |
+| Arriba con el panel abajo | Sin el botón ☰ |
+| Combate salvaje contra Oddish Nv. 8 con Charmander Nv. 12 | Arañazo 23-31 %, Ascuas «Eficaz ×2 · 76-93 %», Dragoaliento 34-43 %, Gruñido sin cifra; lo mismo en INFO |
+| Pokémon en ese combate | «MEJOR» en Nidoran♂ (Picotazo le hace el doble y resiste planta y veneno), «ACTIVO» en Charmander |
+| Lanzar Poké Ball (×7) | El juego anuncia el lanzamiento, el Oddish se escapa, el turno sigue y el botón pasa a ×6; la cruceta llega al botón desde la fila de abajo y vuelve |
+| Elegir la Poké Ball (con Super Ball y Honor Ball en la Bolsa) | Derecha en el botón pasa a Honor Ball ×1 y tocar la flecha derecha a Super Ball ×4; A la lanza y atrapa al Oddish. En el siguiente combate el botón ya sale con la Super Ball |
+| Mapa en Ciudad Verde sin mapa | «POKÉMON DE CIUDAD VERDE», 2/6 capturados: Hierba con Mankey y Pidgey en color y dos siluetas, Surfeando y Pescando con siluetas |
+| Inicio en Ciudad Verde | Los mismos grupos en la caja del mapa |
+| Mapa en Ciudad Verde con el Mapa en la Bolsa (dado solo en memoria por el disparador temporal) | El mapa de Kanto con el Pokérider y la línea «Cruceta: destino · A: volar · X: mapa · Y: Pokémon de la zona». Y, o tocar la caja de abajo, cambia a los Pokémon de la zona, con la leyenda; Y o A vuelven al mapa |
+| Inicio con el Mapa | La caja del mapa enseña el mapa alrededor del jugador, como antes |
+| Dex: filtro Capturadas, luego tipo Lucha | La lista de capturadas, luego solo Mankey; la tira dice «Filtro: Capturadas, tipo Lucha» |
+| Área de Mankey | Ciudad Verde y Ruta 20 (Hierba) y «Y en 1 sitio que aún no has visitado.» |
+| Área de Charmander | «Área desconocida», como en el juego |
+
+Pruebas aisladas: `test-battle-panel.rb` 68 (21 nuevas del daño, «MEJOR» y las Poké Balls), `test-menus.rb` 90 (16 nuevas de filtros, Pokémon salvajes y áreas), y las demás sin cambios.
+
 ## Pendiente
 
 - La compilación firmada de la versión se hace en el PC con la clave de release; esta prueba no la sustituye.
 - Abrir «Más ajustes de Indigo…» desde el panel tapa el juego hasta pulsar Atrás, como al abrirlo desde el menú lateral.
-- El INFO no estima el porcentaje de daño ni marca el «mejor» Pokémon al cambiar, como hace PokeDaisy; tampoco hay atajo a la última Poké Ball.
+- El daño estimado no cuenta críticos, objetos, la mayoría de habilidades ni efectos de campo, y en combates dobles mira solo al primer rival.
+- El área de la Dex es una lista de lugares; no se dibuja sobre el mapa de la región como en el juego.

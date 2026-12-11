@@ -40,6 +40,8 @@ public final class ExplorationState {
         public final String details;
         /** Where the Pokérider can fly from here, or empty. */
         public final List<FlyPoint> fly;
+        /** The wild Pokémon of the map the player is on, by how they are met, or empty. */
+        public final List<EncounterGroup> encounters;
 
         private MapPosition(JSONObject data) throws JSONException {
             area = string(data, "area", 120, true);
@@ -68,10 +70,44 @@ public final class ExplorationState {
                 for (int i = 0; i < values.length(); i++) points.add(new FlyPoint(object(values.get(i), "fly")));
             }
             fly = Collections.unmodifiableList(points);
+            List<EncounterGroup> groups = new ArrayList<>();
+            if (data.has("encounters") && !data.isNull("encounters")) {
+                JSONArray values = array(data, "encounters", 8);
+                for (int i = 0; i < values.length(); i++)
+                    groups.add(new EncounterGroup(object(values.get(i), "encounters")));
+            }
+            encounters = Collections.unmodifiableList(groups);
         }
 
         static MapPosition parse(JSONObject root) throws JSONException {
             return root.isNull("map") ? null : new MapPosition(object(root.get("map"), "map"));
+        }
+    }
+
+    /** How some wild Pokémon are met on this map (Hierba, Surfeando...), and which. */
+    public static final class EncounterGroup {
+        public final String method;
+        public final List<WildSpecies> species;
+
+        private EncounterGroup(JSONObject data) throws JSONException {
+            method = string(data, "method", 64, true);
+            JSONArray values = array(data, "species", 16);
+            List<WildSpecies> parsed = new ArrayList<>(values.length());
+            for (int i = 0; i < values.length(); i++) parsed.add(new WildSpecies(object(values.get(i), "species")));
+            species = Collections.unmodifiableList(parsed);
+        }
+    }
+
+    /** A wild species: its icon, and its name only once seen, as the game's encounter list shows it. */
+    public static final class WildSpecies {
+        public final boolean seen, owned;
+        public final String name, icon;
+
+        private WildSpecies(JSONObject data) throws JSONException {
+            seen = flag(data, "seen");
+            owned = seen && flag(data, "owned");
+            name = seen && data.has("name") ? nullableString(data, "name", 64) : null;
+            icon = data.has("icon") ? nullableString(data, "icon", 512) : null;
         }
     }
 

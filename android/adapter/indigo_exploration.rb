@@ -164,12 +164,16 @@ module IndigoAndroid
     # This getter avoids MapMetadata#name, which substitutes the player's name
     # with gsub! on a localized string in the imported version of Essentials.
     def self.area_name(map, meta)
+      place_name(read(map, :map_id), meta)
+    end
+
+    def self.place_name(map_id, meta)
       name = read(meta, :real_name)
       if name && defined?(MessageTypes::MAP_NAMES) && respond_to?(:pbGetMessageFromHash, true)
         name = pbGetMessageFromHash(MessageTypes::MAP_NAMES, name)
       end
       if name.to_s.empty? && respond_to?(:pbGetBasicMapNameFromId, true)
-        name = pbGetBasicMapNameFromId(read(map, :map_id))
+        name = pbGetBasicMapNameFromId(map_id)
       end
       name = name.to_s.dup
       player = defined?($player) ? $player : nil
@@ -255,7 +259,8 @@ module IndigoAndroid
         "outdoors" => !!read(meta, :outdoor_map, false),
         "mapUnlocked" => allowed,
         "playerIcon" => path ? player_icon : nil,
-        "fly" => path ? fly_points(location[0]) : []
+        "fly" => path ? fly_points(location[0]) : [],
+        "encounters" => route_encounters || []
       }
     end
 
@@ -369,6 +374,180 @@ module IndigoAndroid
       path = name.start_with?(IMAGE_ROOT) ? image_path(name[IMAGE_ROOT.length..]) : nil
       @player_icon = [key, path]
       path
+    rescue StandardError
+      nil
+    end
+
+    # ---------------------------------------------------------------- wild Pokémon
+    # Where wild Pokémon live, by the game's own encounter tables, read as its
+    # encounter list (the Radar) and the Pokédex's area page read them: the
+    # tables of the encounter version in use, the classic ones only in
+    # classic mode and the others outside it. Nothing is rolled or written.
+
+    # Añil's switch for classic mode (MODO_CLASICO).
+    def self.classic_mode?
+      return false unless Object.const_defined?(:MODO_CLASICO)
+      switch = Object.const_get(:MODO_CLASICO)
+      !!(switch.is_a?(Integer) && defined?($game_switches) && $game_switches && $game_switches[switch])
+    rescue StandardError
+      false
+    end
+
+    def self.encounter_version
+      global = defined?($PokemonGlobal) ? $PokemonGlobal : nil
+      version = read(global, :encounter_version, 0)
+      version.is_a?(Integer) ? version : 0
+    end
+
+    # {encounter type => slots} of one map's encounter data that apply now.
+    def self.encounter_tables(data)
+      types = read(data, :types, {})
+      return {} unless types.is_a?(Hash)
+      classic = classic_mode?
+      types.select { |kind, slots| kind.to_s.end_with?("Classic") == classic && slots.is_a?(Array) }
+    end
+
+    # The species data a slot ([chance, species, lowest, highest]) names, or nil.
+    def self.slot_species(slot)
+      return nil unless slot.is_a?(Array) && defined?(GameData::Species)
+      GameData::Species.try_get(slot[1])
+    rescue StandardError
+      nil
+    end
+
+    # How the game's encounter list names an encounter type (Hierba, Surfeando,
+    # Pescando...), or the type's own name.
+    def self.method_name(kind)
+      names = Object.const_defined?(:USER_DEFINED_NAMES) ? Object.const_get(:USER_DEFINED_NAMES) : nil
+      name = names.is_a?(Hash) ? names[kind] : nil
+      if name.nil? && defined?(GameData::EncounterType)
+        type = GameData::EncounterType.try_get(kind)
+        name = read(type, :real_name)
+      end
+      text(name || kind, 48)
+    rescue StandardError
+      text(kind, 48)
+    end
+
+    def self.species_icon(data)
+      return nil unless data && GameData::Species.respond_to?(:icon_filename)
+      path = GameData::Species.icon_filename(read(data, :species), read(data, :form, 0), 0, false, false, false)
+      path = path.to_s.tr("\\", "/")
+      return nil if !path.start_with?("Graphics/") || path.split("/").include?("..") || path.bytesize > 512 ||
+                    path.include?("\0")
+      path.match?(/\.(?:png|bmp|gif|jpe?g)\z/i) ? path : nil
+    rescue StandardError
+      nil
+    end
+
+    def self.pokedex_counts
+      player = defined?($player) ? $player : nil
+      dex = read(player, :pokedex)
+      [read(dex, :seen_count, 0), read(dex, :owned_count, 0)]
+    rescue StandardError
+      [0, 0]
+    end
+
+    def self.player_seen?(species)
+      player = defined?($player) ? $player : nil
+      !!(player.respond_to?(:seen?) && player.seen?(species))
+    rescue StandardError
+      false
+    end
+
+    def self.player_owned?(species)
+      player = defined?($player) ? $player : nil
+      !!(player.respond_to?(:owned?) && player.owned?(species))
+    rescue StandardError
+      false
+    end
+
+    # The wild Pokémon of the map the player is on, as the game's encounter
+    # list shows them: by how they are met, commonest first, each species once.
+    # A species not seen yet comes without its name (the list draws it as a
+    # silhouette); one seen and one caught are told apart. nil off the map.
+    def self.route_encounters
+      return nil unless loaded? && defined?($game_map) && $game_map && defined?(GameData::Encounter)
+      map_id = read($game_map, :map_id)
+      return nil unless map_id.is_a?(Integer)
+      version = encounter_version
+      key = [map_id, version, classic_mode?, pokedex_counts]
+      return @route[1] if @route && @route[0] == key
+      data = GameData::Encounter.get(map_id, version)
+      groups = []
+      encounter_tables(data).each do |kind, slots|
+        name = method_name(kind)
+        group = groups.find { |entry| entry["method"] == name }
+        unless group
+          break if groups.length >= 8
+          group = { "method" => name, "species" => [] }
+          groups << group
+        end
+        slots.sort_by { |slot| -slot[0].to_i }.each do |slot|
+          form = slot_species(slot)
+          next unless form
+          id = read(form, :id)
+          next if group["species"].length >= 16 || group["species"].any? { |entry| entry[:id] == id }
+          species = read(form, :species)
+          seen = player_seen?(species)
+          entry = { id: id, "seen" => seen, "owned" => seen && player_owned?(species), "icon" => species_icon(form) }
+          entry["name"] = text(read(form, :name, ""), 64) if seen
+          group["species"] << entry
+        end
+      end
+      groups.each { |group| group["species"].each { |entry| entry.delete(:id) } }
+      groups.reject! { |group| group["species"].empty? }
+      @route = [key, groups]
+      groups
+    rescue StandardError
+      nil
+    end
+
+    # Where +species+ lives, for the panel's Pokédex area page: every map
+    # whose tables name it, as the game's area page finds them, leaving out
+    # maps the game hides from the Pokédex. Places the player has not visited
+    # are only counted, so the panel names no place before the game does.
+    def self.species_areas(species)
+      return nil unless species && defined?(GameData::Encounter)
+      version = encounter_version
+      visits = read(defined?($PokemonGlobal) ? $PokemonGlobal : nil, :visitedMaps)
+      visited_count = visits.respond_to?(:count) ? visits.count { |value| value } : 0
+      key = [species, version, classic_mode?, visited_count]
+      @areas ||= {}
+      return @areas[species][1] if @areas[species] && @areas[species][0] == key
+      places = []
+      hidden = []
+      GameData::Encounter.each_of_version(version) do |data|
+        kinds = encounter_tables(data).select { |_kind, slots|
+          slots.any? { |slot| read(slot_species(slot), :species) == species }
+        }.keys
+        next if kinds.empty?
+        map_id = read(data, :map)
+        next unless map_id.is_a?(Integer)
+        meta = metadata(map_id)
+        next if meta.respond_to?(:has_flag?) && meta.has_flag?("HideEncountersInPokedex")
+        name = place_name(map_id, meta)
+        next if name.empty?
+        unless visited?(map_id)
+          hidden << name unless hidden.include?(name)
+          next
+        end
+        place = places.find { |entry| entry["name"] == name }
+        unless place
+          next if places.length >= 32
+          place = { "name" => name, "methods" => [] }
+          places << place
+        end
+        kinds.each do |kind|
+          method = method_name(kind)
+          place["methods"] << method unless place["methods"].include?(method) || place["methods"].length >= 6
+        end
+      end
+      hidden -= places.map { |place| place["name"] }
+      result = { "places" => places, "unvisited" => hidden.length }
+      @areas.shift if @areas.length >= 64
+      @areas[species] = [key, result]
+      result
     rescue StandardError
       nil
     end

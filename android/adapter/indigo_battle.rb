@@ -250,10 +250,12 @@ module IndigoAndroid
       owner = entry[:owner]
       case entry[:kind]
       when :command, :list, :scene_list
-        entry[:labels].each_with_index.map { |label, index|
+        result = entry[:labels].each_with_index.map { |label, index|
           label = label.first if label.is_a?(Array)
           row(label, [:cursor, index])
         }
+        result.concat(quick_ball_rows(entry)) if entry[:kind] == :command
+        result
       when :fight
         battler = @battle.battlers[entry[:actor]]
         result = []
@@ -284,9 +286,12 @@ module IndigoAndroid
         end
       when :party, :bag_party
         party = owner.instance_variable_get(:@party) || []
+        best = entry[:phase] == "switch" ? best_switch(party.first(6)) : nil
         party.first(6).each_with_index.filter_map do |pokemon, index|
           next unless pokemon
-          row(read(pokemon, :name), [:party, index, pokemon.object_id], "PS #{read(pokemon, :hp, 0)}/#{read(pokemon, :totalhp, 0)}")
+          row(read(pokemon, :name), [:party, index, pokemon.object_id],
+              "PS #{read(pokemon, :hp, 0)}/#{read(pokemon, :totalhp, 0)}", true, false,
+              index == best ? { "best" => true } : nil)
         end
       when :bag
         bag_rows(entry)
@@ -485,6 +490,177 @@ module IndigoAndroid
       @matchups[key] = result
     end
 
+    # Battle::Battler::STAT_STAGE_MULTIPLIERS and _DIVISORS, from -6 to +6.
+    STAGE_MULTIPLIERS = [2, 2, 2, 2, 2, 2, 2, 3, 4, 5, 6, 7, 8].freeze
+    STAGE_DIVISORS = [8, 7, 6, 5, 4, 3, 2, 2, 2, 2, 2, 2, 2].freeze
+
+    def self.staged(value, stage)
+      index = (stage.to_i + 6).clamp(0, 12)
+      [(value.to_f * STAGE_MULTIPLIERS[index] / STAGE_DIVISORS[index]).floor, 1].max
+    end
+
+    def self.stage(battler, stat)
+      stages = read(battler, :stages)
+      stages.respond_to?(:[]) ? stages[stat].to_i : 0
+    end
+
+    def self.has_ability?(battler, ability)
+      battler.respond_to?(:hasActiveAbility?) && battler.hasActiveAbility?(ability) ? true : false
+    rescue StandardError
+      false
+    end
+
+    # The damage +move+ would do to +target+ as [least, most] HP, by the
+    # game's own formula (Battle::Move#pbCalcDamage) with the stat stages, the
+    # same-type bonus, the type chart (+times+ in quarters), a burn and the
+    # weather, over the random 85-100%. Critical hits, abilities other than
+    # Adaptability and Guts, held items and field effects are left out, so it
+    # is an estimate. Nothing is called that rolls the battle's dice. nil for
+    # status moves and moves whose power the move itself decides.
+    def self.damage_range(move, user, target, type, times)
+      return nil if times.nil? || !user || !target || read(move, :statusMove?, true)
+      power = read(move, :power, 0).to_i
+      return nil if power <= 1
+      return [0, 0] if times.zero?
+      special = move.respond_to?(:specialMove?) ? !!move.specialMove?(type) : false
+      attack = special ? staged(read(user, :spatk, 1), stage(user, :SPECIAL_ATTACK))
+                       : staged(read(user, :attack, 1), stage(user, :ATTACK))
+      defense = special ? staged(read(target, :spdef, 1), stage(target, :SPECIAL_DEFENSE))
+                        : staged(read(target, :defense, 1), stage(target, :DEFENSE))
+      level = read(user, :level, 1).to_i
+      base = ((((2.0 * level / 5) + 2).floor * power * attack / defense).floor / 50).floor + 2
+      multiplier = times / 4.0
+      if type && user.respond_to?(:pbHasType?) && user.pbHasType?(type)
+        multiplier *= has_ability?(user, :ADAPTABILITY) ? 2.0 : 1.5
+      end
+      if !special && read(user, :status) == :BURN && read(move, :damageReducedByBurn?, true) &&
+         !has_ability?(user, :GUTS)
+        multiplier *= 0.5
+      end
+      case read(user, :effectiveWeather)
+      when :Sun, :HarshSun
+        multiplier *= 1.5 if type == :FIRE
+        multiplier *= 0.5 if type == :WATER
+      when :Rain, :HeavyRain
+        multiplier *= 1.5 if type == :WATER
+        multiplier *= 0.5 if type == :FIRE
+      end
+      [[(base * 0.85 * multiplier).floor, 1].max, [(base * multiplier).floor, 1].max]
+    rescue StandardError
+      nil
+    end
+
+    # The estimate as a share of the target's HP: [least %, most %] and
+    # whether it knocks out what is left (2 surely, 1 maybe, 0 not).
+    def self.damage_share(range, target)
+      return nil unless range
+      total = [read(target, :totalhp, 1).to_i, 1].max
+      hp = read(target, :hp, 0).to_i
+      ko = range[0] >= hp ? 2 : range[1] >= hp ? 1 : 0
+      [[(range[0] * 100.0 / total).floor, (range[1] * 100.0 / total).ceil].map { |share| share.clamp(0, 999) }, ko]
+    end
+
+    # The party member to send out against the first opponent standing: the
+    # one whose moves hit its types hardest (with the same-type bonus) for
+    # how hard its types are hit by the opponent's, among those who can come
+    # in. Only what the player sees counts: types, never the opponent's
+    # moves. The slot, or nil when no one is clearly better than the rest.
+    def self.best_switch(party)
+      battlers = Array(read(@battle, :battlers, [])).compact
+      foe = battlers.find { |battler| read(battler, :index, 0).to_i.odd? && !read(battler, :fainted?, false) }
+      foe_types = foe ? battler_types(foe) : []
+      return nil if foe_types.empty?
+      out = battlers.select { |battler| read(battler, :index, 0).to_i.even? }.map { |battler| read(battler, :pokemon) }
+      scores = party.each_with_index.filter_map do |pokemon, index|
+        next if !pokemon || read(pokemon, :egg?, false) || read(pokemon, :hp, 0).to_i <= 0
+        next if out.any? { |own| own.equal?(pokemon) }
+        types = Array(read(pokemon, :types, [])).compact.uniq
+        attack = Array(read(pokemon, :moves, [])).compact.filter_map { |move|
+          next if read(move, :power, 0).to_i <= 0 || read(move, :category, 0).to_i == 2
+          type = read(move, :type)
+          times = quarters(type, foe_types)
+          times && times * (types.include?(type) ? 1.5 : 1.0)
+        }.max || 0
+        hit = foe_types.filter_map { |type| quarters(type, types) }.max || 4
+        share = read(pokemon, :hp, 0).to_f / [read(pokemon, :totalhp, 1).to_i, 1].max
+        [index, attack / [hit, 1].max.to_f, share]
+      end
+      return nil if scores.length < 2
+      ranked = scores.sort_by { |index, score, share| [-score, -share, index] }
+      ranked[0][1] > ranked[1][1] ? ranked[0][0] : nil
+    rescue StandardError => error
+      warn_error(error)
+      nil
+    end
+
+    # ---------------------------------------------------------------- quick Poké Ball
+    # The Poké Balls of the Bag, as the game's own quick-ball menu (Deluxe
+    # Battle Kit) lists them, offered beside the commands whenever the game
+    # would offer that menu: a wild battle against one Pokémon, with balls in
+    # the Bag. They come in the pocket's order, the one the menu opens on
+    # (the last thrown) marked current. Throwing one goes through the game as
+    # that menu does: the game's checks (and its messages), the ball
+    # registered as the action, remembered as the last one, and the Bag
+    # command confirmed.
+    QUICK_BALLS = 32
+
+    def self.quick_balls(actor)
+      return [] unless @battle.respond_to?(:pbCanUsePokeBall?) && @battle.pbCanUsePokeBall?(actor)
+      bag = defined?($bag) ? $bag : nil
+      return [] unless bag.respond_to?(:get_ball_pocket)
+      pocket = bag.get_ball_pocket
+      return [] unless pocket.is_a?(Integer) && pocket > 0
+      items = Array(Array(read(bag, :pockets, []))[pocket])
+      battler = read(@battle, :battlers, [])[actor]
+      target = battler.respond_to?(:pbDirectOpposing) ? battler.pbDirectOpposing(true) : nil
+      return [] if items.empty? || !target
+      viewed = bag.respond_to?(:last_viewed_index) ? bag.last_viewed_index(pocket).to_i : 0
+      balls = items.each_with_index.filter_map do |(item, quantity), index|
+        next unless item && quantity.to_i > 0
+        { item: item, quantity: quantity.to_i, pocket: pocket, index: index, target: target, current: index == viewed }
+      end
+      balls.first[:current] = true if balls.any? && balls.none? { |ball| ball[:current] }
+      if balls.length > QUICK_BALLS
+        # Too many to list: the current one stays among those offered.
+        current = balls.find { |ball| ball[:current] }
+        balls = balls.first(QUICK_BALLS)
+        balls[-1] = current unless balls.include?(current)
+      end
+      balls
+    rescue StandardError => error
+      warn_error(error)
+      []
+    end
+
+    def self.quick_ball_rows(entry)
+      quick_balls(entry[:actor]).map do |ball|
+        data = defined?(GameData::Item) ? GameData::Item.try_get(ball[:item]) : nil
+        name = data ? read(data, :name, ball[:item]) : ball[:item]
+        art = { "item" => text(ball[:item], 64), "quick" => true }
+        art["current"] = true if ball[:current]
+        row(name, [:ball, ball[:item]], "×#{ball[:quantity]}", true, false, art)
+      end
+    end
+
+    def self.throw_quick_ball(entry, id, item)
+      ball = quick_balls(entry[:actor]).find { |candidate| candidate[:item] == item }
+      return finish(id, "stale") unless ball
+      target = ball[:target]
+      scene = entry[:owner]
+      unless ItemHandlers.triggerCanUseInBattle(item, read(target, :pokemon), target, nil, true, @battle, scene)
+        # The game said why; bring its command box back, as its own menu does.
+        if scene.respond_to?(:pbShowWindow) && defined?(Battle::Scene::COMMAND_BOX)
+          scene.pbShowWindow(Battle::Scene::COMMAND_BOX)
+        end
+        return finish(id, "unavailable")
+      end
+      return finish(id, "unavailable") unless @battle.pbRegisterItem(entry[:actor], item, read(target, :index))
+      $bag.set_last_viewed_index(ball[:pocket], ball[:index])
+      # Battle#pbItemMenu ends the choice when a ball is registered: Bag it is.
+      entry[:window].index = 1
+      arm_edge(entry, id, :USE)
+    end
+
     def self.info(entry = context)
       battlers = Array(read(@battle, :battlers, [])).compact
       return nil if battlers.empty?
@@ -493,15 +669,20 @@ module IndigoAndroid
       foes = standing.select { |battler| read(battler, :index, 0).to_i.odd? }.first(3)
       actor_index = entry ? entry[:actor].to_i : -1
       actor = own.find { |battler| read(battler, :index).to_i == actor_index } || own.first
-      foe_types = foes.first ? battler_types(foes.first) : []
+      foe = foes.first
+      foe_types = foe ? battler_types(foe) : []
       moves = actor ? Array(read(actor, :moves, [])).first(4).compact.filter_map do |move|
         next unless read(move, :id)
         type = move.respond_to?(:display_type) ? move.display_type(actor) : read(move, :type)
         damaging = !read(move, :statusMove?, false)
-        { "name" => text(read(move, :name), 64), "typeIcon" => PartyAdapter.icon_row(GameData::Type, type),
-          "pp" => read(move, :pp, 0).to_i.clamp(0, 999), "maxPp" => read(move, :total_pp, 0).to_i.clamp(0, 999),
-          "power" => damaging ? read(move, :power, 0).to_i.clamp(0, 999) : 0, "damaging" => damaging,
-          "quarters" => damaging ? quarters(type, foe_types) : nil }
+        times = damaging ? quarters(type, foe_types) : nil
+        result = { "name" => text(read(move, :name), 64), "typeIcon" => PartyAdapter.icon_row(GameData::Type, type),
+                   "pp" => read(move, :pp, 0).to_i.clamp(0, 999), "maxPp" => read(move, :total_pp, 0).to_i.clamp(0, 999),
+                   "power" => damaging ? read(move, :power, 0).to_i.clamp(0, 999) : 0, "damaging" => damaging,
+                   "quarters" => times }
+        share = damaging ? damage_share(damage_range(move, actor, foe, type, times), foe) : nil
+        result.merge!("damage" => share[0], "ko" => share[1]) if share
+        result
       end : []
       { "player" => own.map { |battler| fighter(battler, true) },
         "foe" => foes.map { |battler| fighter(battler, false) },
@@ -613,6 +794,8 @@ module IndigoAndroid
       when :cursor
         entry[:window].index = value
         arm_edge(entry, id, :USE)
+      when :ball
+        throw_quick_ball(entry, id, value)
       else
         finish(id, "invalid")
       end

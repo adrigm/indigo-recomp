@@ -53,11 +53,25 @@ public final class DexState {
         }
     }
 
+    /** A type the list can be filtered by: its row in the type pictures and its name. */
+    public static final class TypeChoice {
+        public final int row;
+        public final String name;
+
+        TypeChoice(JSONObject data) throws JSONException {
+            row = integer(data, "row", 0, 63);
+            name = string(data, "name", 32, true);
+        }
+    }
+
     /** Up to 40 rows of a Pokédex's list, from row {@code start} of {@code count}. */
     public static final class Page {
         public final int dex, start, count, seen, owned;
         public final String name;
         public final List<Row> rows;
+        /** The filter the list was cut by ("fa" for none), and the types it can be cut by. */
+        public final String filter;
+        public final List<TypeChoice> types;
 
         Page(JSONObject data) throws JSONException {
             dex = integer(data, "dex", -1, 62);
@@ -70,6 +84,26 @@ public final class DexState {
             List<Row> parsed = new ArrayList<>(values.length());
             for (int i = 0; i < values.length(); i++) parsed.add(new Row(object(values.get(i), "row")));
             rows = Collections.unmodifiableList(parsed);
+            filter = data.has("filter") ? string(data, "filter", 16, false) : "fa";
+            List<TypeChoice> choices = new ArrayList<>();
+            if (data.has("types") && !data.isNull("types")) {
+                JSONArray typeValues = array(data, "types", 32);
+                for (int i = 0; i < typeValues.length(); i++)
+                    choices.add(new TypeChoice(object(typeValues.get(i), "type")));
+            }
+            types = Collections.unmodifiableList(choices);
+        }
+    }
+
+    /** A place where a species lives, by the game's encounter tables, and how it is met there. */
+    public static final class Place {
+        public final String name;
+        public final List<String> methods;
+
+        Place(JSONObject data) throws JSONException {
+            name = string(data, "name", 128, true);
+            JSONArray values = array(data, "methods", 6);
+            methods = Collections.unmodifiableList(TeamSnapshot.strings(values, 48));
         }
     }
 
@@ -77,6 +111,11 @@ public final class DexState {
         public final int dex, position, number;
         public final boolean owned;
         public final String name, sprite, category, text, footprint;
+        /** The filter the entry's list was cut by. */
+        public final String filter;
+        /** The places the player has visited where it lives, and how many others there are; null when not told. */
+        public final List<Place> places;
+        public final int unvisited;
         /** Height in tenths of a metre and weight in tenths of a kilogram; 0 when not caught. */
         public final int height, weight;
         public final List<Integer> types;
@@ -88,6 +127,18 @@ public final class DexState {
             name = string(data, "name", 64, true);
             sprite = data.has("sprite") ? nullableString(data, "sprite", 512) : null;
             owned = flag(data, "owned");
+            filter = data.has("filter") ? string(data, "filter", 16, false) : "fa";
+            if (data.has("areas") && !data.isNull("areas")) {
+                JSONObject areas = object(data.get("areas"), "areas");
+                JSONArray values = array(areas, "places", 32);
+                List<Place> parsed = new ArrayList<>(values.length());
+                for (int i = 0; i < values.length(); i++) parsed.add(new Place(object(values.get(i), "place")));
+                places = Collections.unmodifiableList(parsed);
+                unvisited = integer(areas, "unvisited", 0, 9999);
+            } else {
+                places = null;
+                unvisited = 0;
+            }
             if (!owned) {
                 category = text = footprint = null;
                 height = weight = 0;

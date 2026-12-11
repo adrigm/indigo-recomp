@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 8 de diciembre de 2026, versión 0.2.0-beta.2. Este documento describe lo que hay implementado. El detalle de cada hito está en los registros `M*-STATUS.md`, en el [protocolo del panel](bridge-protocol.md) y en los PR de cada fase.
+Estado a 11 de diciembre de 2026, versión 0.3.0-beta.1. Este documento describe lo que hay implementado. El detalle de cada hito está en los registros `M*-STATUS.md`, en el [protocolo del panel](bridge-protocol.md) y en los PR de cada fase.
 
 ## Componentes
 

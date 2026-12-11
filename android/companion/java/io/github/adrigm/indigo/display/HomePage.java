@@ -392,6 +392,13 @@ final class HomePage extends PixelView {
         else if (clean(position.imagePath) == null)
             message = position.mapUnlocked ? "No hay mapa de esta zona." : "Necesitas el mapa o la Pokégear.";
         else if (map == null) message = loading ? "Cargando mapa…" : "Mapa no disponible.";
+        // Without a map to show, the box shows the wild Pokémon of the zone, as the game's encounter list.
+        if (message != null && connected && clean(position == null ? null : position.imagePath) == null
+                && WildList.any(position)) {
+            WildList.draw(pixels, art, small, position.encounters, innerLeft + 6, innerTop + 2, innerWidth - 12,
+                    innerHeight - 4, 32);
+            return;
+        }
         if (message != null) {
             List<String> lines = pixels.wrap(small, message, innerWidth - 16, 3);
             int lineHeight = 20, start = innerTop + (innerHeight - lines.size() * lineHeight) / 2;

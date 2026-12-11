@@ -106,6 +106,10 @@ public final class BattleState {
         public final int quarters;
         /** False for a status move, which does no damage. */
         public final boolean damaging;
+        /** The estimated damage as a share of the opponent's HP, least and most, or null when not told. */
+        public final int[] damage;
+        /** Whether that damage knocks out what the opponent has left: 2 surely, 1 with a good roll, 0 not. */
+        public final int ko;
 
         private MoveInfo(JSONObject data) throws JSONException {
             name = string(data, "name", 64, true);
@@ -115,6 +119,17 @@ public final class BattleState {
             power = integer(data, "power", 0, 999);
             quarters = data.has("quarters") && !data.isNull("quarters") ? integer(data, "quarters", 0, 16) : -1;
             damaging = !data.has("damaging") || flag(data, "damaging");
+            if (data.has("damage") && !data.isNull("damage")) {
+                JSONArray range = array(data, "damage", 2);
+                if (range.length() != 2) throw new JSONException("Damage needs two shares");
+                int least = TeamSnapshot.integer(range, 0, 0, 999), most = TeamSnapshot.integer(range, 1, 0, 999);
+                if (least > most) throw new JSONException("Damage range reversed");
+                damage = new int[]{least, most};
+                ko = data.has("ko") ? integer(data, "ko", 0, 2) : 0;
+            } else {
+                damage = null;
+                ko = 0;
+            }
         }
     }
 
@@ -181,9 +196,13 @@ public final class BattleState {
         public final int maxPp;
         /** An item's id, for its picture in Graphics/Items, or null. */
         public final String item;
-        /** The Bag's pocket this choice opens (from 1), or -1; and whether it is the one shown. */
+        /** The Bag's pocket this choice opens (from 1), or -1; and whether it is the one shown (or the last ball thrown). */
         public final int pocket;
         public final boolean current;
+        /** A party member the adapter thinks best to send out against the opponent. */
+        public final boolean best;
+        /** A Poké Ball of the Bag, offered beside the commands; {@link #current} marks the one thrown last. */
+        public final boolean quick;
 
         private Option(JSONObject data) throws JSONException {
             token = string(data, "token", 96, false);
@@ -197,6 +216,8 @@ public final class BattleState {
             item = data.has("item") ? nullableString(data, "item", 64) : null;
             pocket = data.has("pocket") && !data.isNull("pocket") ? integer(data, "pocket", 1, 32) : -1;
             current = data.has("current") && flag(data, "current");
+            best = data.has("best") && flag(data, "best");
+            quick = data.has("quick") && flag(data, "quick");
         }
     }
 }
