@@ -48,6 +48,9 @@ final class MapPage extends PixelView {
     private final java.util.List<int[]> flyBoxes = new java.util.ArrayList<>();
     private final int[][] answerBoxes = new int[2][];
     private int mapLeft, mapTop;
+    /** Whether the wild Pokémon of the zone are shown over the map (Y), and the box that switches them. */
+    private boolean wild;
+    private int[] infoBox;
 
     MapPage(Context context, Listener listener) {
         super(context);
@@ -158,7 +161,7 @@ final class MapPage extends PixelView {
         boolean first = event.getRepeatCount() == 0;
         boolean accept = key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER
                 || key == KeyEvent.KEYCODE_ENTER;
-        boolean flying = !flights().isEmpty() && flyCursor >= 0;
+        boolean flying = !flights().isEmpty() && flyCursor >= 0 && !showingWild();
         if (confirming) {
             if (accept && first) answer(answer);
             else if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -171,6 +174,10 @@ final class MapPage extends PixelView {
         }
         if (key == KeyEvent.KEYCODE_BUTTON_X) {
             if (first) open();
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (first) toggleWild();
             return true;
         }
         if (accept) {
@@ -253,7 +260,31 @@ final class MapPage extends PixelView {
         listener.fly(flights().get(flyCursor).id);
     }
 
+    /** The wild Pokémon of the zone, or the map again; the map stays shown when there is none. */
+    private void toggleWild() {
+        if (!WildList.any(position) || mapMissing()) {
+            play(MenuSounds.BUZZER);
+            return;
+        }
+        wild = !wild;
+        play(wild ? MenuSounds.DECISION : MenuSounds.CANCEL);
+        redraw();
+    }
+
+    /** Without a map to show, the wild Pokémon take its place. */
+    private boolean mapMissing() {
+        return position == null || clean(position.imagePath) == null;
+    }
+
+    private boolean showingWild() {
+        return connected && WildList.any(position) && (wild || mapMissing());
+    }
+
     @Override protected boolean tap(int x, int y) {
+        if (infoBox != null && ScreenStrip.inside(infoBox, x, y) && WildList.any(position) && !mapMissing()) {
+            toggleWild();
+            return true;
+        }
         if (confirming) {
             for (int i = 0; i < answerBoxes.length; i++)
                 if (ScreenStrip.inside(answerBoxes[i], x, y)) {
@@ -271,6 +302,7 @@ final class MapPage extends PixelView {
             return true;
         }
         if (x < screen[0] || y < screen[1] || x >= screen[0] + screen[2] || y >= screen[1] + screen[3]) return false;
+        if (showingWild()) return false;
         open();
         return true;
     }
@@ -307,7 +339,26 @@ final class MapPage extends PixelView {
         String message = message();
         flyBoxes.clear();
         answerBoxes[0] = answerBoxes[1] = null;
-        if (map != null && message == null) {
+        infoBox = null;
+        boolean wildShown = showingWild();
+        if (wildShown) {
+            confirming = false;
+            int boxWidth = SCREEN_WIDTH - 32, boxHeight = SCREEN_HEIGHT - 24;
+            int boxX = left + 16, boxY = TOP + 12;
+            DaisyStyle.box(pixels, boxX, boxY, boxWidth, boxHeight);
+            DaisyStyle.bar(pixels, boxX + 3, boxY + 3, boxWidth - 6, 26);
+            String area = clean(position.area);
+            int[] count = WildList.caught(position);
+            String title = "POKÉMON DE " + (area == null ? "ESTA ZONA" : area.toUpperCase(java.util.Locale.ROOT));
+            String tally = count[0] + "/" + count[1] + " capturados";
+            int tallyWidth = pixels.measure(small, tally) + 8;
+            DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, title, boxWidth - 28 - tallyWidth), title, boxX + 12,
+                    boxY + 3, boxWidth - 28 - tallyWidth, 26, Pixels.LEFT, DaisyStyle.WHITE);
+            DaisyStyle.text(pixels, small, tally, boxX + boxWidth - 12 - tallyWidth, boxY + 3, tallyWidth, 26,
+                    Pixels.RIGHT, DaisyStyle.YELLOW);
+            WildList.draw(pixels, art, small, position.encounters, boxX + 12, boxY + 36, boxWidth - 24,
+                    boxHeight - 44, 64);
+        } else if (map != null && message == null) {
             mapLeft = left + (SCREEN_WIDTH - map.getWidth()) / 2;
             mapTop = TOP + (SCREEN_HEIGHT - map.getHeight()) / 2;
             pixels.canvas().save();
@@ -347,6 +398,7 @@ final class MapPage extends PixelView {
         int infoHeight = height - infoY - GAP;
         if (infoHeight < 40) return;
         boolean dark = PanelStyle.window(pixels, art, MARGIN, infoY, width - 2 * MARGIN, infoHeight);
+        infoBox = new int[]{MARGIN, infoY, width - 2 * MARGIN, infoHeight};
         String place = position == null ? null : clean(position.area);
         if (flyCursor >= 0 && flyCursor < flights().size()) {
             String target = clean(flights().get(flyCursor).name);
@@ -360,6 +412,10 @@ final class MapPage extends PixelView {
         String hint = canOpen ? "A: abrir el mapa del juego" : status;
         if (!flights().isEmpty()) hint = "Cruceta: elegir destino · A: volar" + (canOpen ? " · X: mapa del juego" : "");
         else if (canOpen && status != null) hint = status + " · " + hint;
+        if (WildList.any(position) && !mapMissing())
+            hint = wildShown ? "Y: volver al mapa" : (hint == null ? "" : hint + " · ") + "Y: Pokémon de la zona";
+        else if (wildShown)
+            hint = "Silueta: sin ver · Gris: visto · Color: capturado";
         if (hint != null)
             pixels.text(small, hint, MARGIN + 14, infoY + 8 + line, width - 2 * MARGIN - 28, line, Pixels.LEFT,
                     PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));

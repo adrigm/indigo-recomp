@@ -98,6 +98,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private Dialog dialog;
     private View view;
     private TeamSnapshot renderedSnapshot;
+    /** Told when the panel opens on or leaves the other screen; see {@link #panelOnOtherScreen}. */
+    private Runnable panelChanged;
+    private boolean panelElsewhere;
 
     public GameDisplays(Activity game, Intent intent, Renderer renderer, File partyRoot) {
         this.game = game;
@@ -859,6 +862,27 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         renderedSnapshot = null;
         view = null;
+        setPanelElsewhere(false);
+    }
+
+    /**
+     * Run on the main thread whenever the panel opens on the other screen or
+     * leaves it, so the game's screen can drop the runtime's own ☰ button
+     * there: the panel has the menu, and Back still opens the drawer.
+     */
+    public void setOnPanelChanged(Runnable listener) {
+        panelChanged = listener;
+    }
+
+    /** Whether the Indigo panel is shown on a screen other than the game's. */
+    public boolean panelOnOtherScreen() {
+        return panelElsewhere;
+    }
+
+    private void setPanelElsewhere(boolean value) {
+        if (panelElsewhere == value) return;
+        panelElsewhere = value;
+        if (panelChanged != null) panelChanged.run();
     }
 
     private void setView(View contents, int displayId, String mode) {
@@ -867,9 +891,11 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (contents instanceof PanelView)
             ((PanelView) contents).setTouchCount(touchCount);
         if (contents instanceof ExplorationPanel) {
-            ExplorationBridge.setPanelActive(true, displayId != DisplayRouting.currentId(game));
+            boolean elsewhere = displayId != DisplayRouting.currentId(game);
+            ExplorationBridge.setPanelActive(true, elsewhere);
             TeamFeed.setEnabled(true);
             TeamFeed.addListener(listener);
+            setPanelElsewhere(elsewhere);
         }
         updateView(contents, displayId);
         Log.i(DisplayRouting.TAG, "panel-state mode=" + mode + " display=" + displayId);

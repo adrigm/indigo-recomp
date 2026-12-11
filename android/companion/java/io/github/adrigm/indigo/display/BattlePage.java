@@ -45,6 +45,10 @@ final class BattlePage extends PixelView {
     private static final int[] COMMAND_COLORS = {
             Color.rgb(216, 60, 52), Color.rgb(228, 150, 36), Color.rgb(68, 168, 76), Color.rgb(52, 116, 212)};
     private static final int EXTRA_COLOR = Color.rgb(132, 108, 196), CANCEL_COLOR = Color.rgb(104, 112, 140);
+    /** The quick Poké Ball beneath the commands: its colour and height. */
+    private static final int QUICK_COLOR = Color.rgb(196, 72, 132), QUICK_HEIGHT = 56;
+    /** The «MEJOR» tag on the party member worth sending out. */
+    private static final int BEST_COLOR = Color.rgb(48, 144, 72);
     /** The least contrast a button's colour keeps with its white label (WCAG's ratio). */
     private static final double WHITE_CONTRAST = 3.0;
     /** The rings behind the buttons: how far apart, how large and how thick. */
@@ -361,15 +365,17 @@ final class BattlePage extends PixelView {
      */
     private boolean commands(Pixels pixels, Pixels.Font font, int top, int width, int bottom) {
         if (!commandLayout()) return false;
-        int count = state.options.size();
+        int count = commandCount();
+        int quick = quickIndex();
+        int quickRoom = quick >= 0 ? ROW_GAP + QUICK_HEIGHT : 0;
         int room = bottom - top;
         int smallHeight = Math.max(48, Math.min(80, room / 5));
-        int bigHeight = Math.min(168, count > 1 ? room - ROW_GAP - smallHeight - RUN_DROP : room);
+        int bigHeight = Math.min(168, (count > 1 ? room - ROW_GAP - smallHeight - RUN_DROP : room) - quickRoom);
         if (bigHeight < 60) return false;
         int bigWidth = Math.min(520, width - 2 * MARGIN - 40);
         int rowWidth = Math.min(width - 2 * MARGIN, bigWidth + 60);
         int smallWidth = (rowWidth - 2 * 12) / 3;
-        int used = bigHeight + (count > 1 ? ROW_GAP + smallHeight + RUN_DROP : 0);
+        int used = bigHeight + (count > 1 ? ROW_GAP + smallHeight + RUN_DROP : 0) + quickRoom;
         int y0 = top + Math.max(0, (room - used) / 2);
         int rowX = (width - rowWidth) / 2, rowY = y0 + bigHeight + ROW_GAP;
         int[][] places = {
@@ -400,7 +406,39 @@ final class BattlePage extends PixelView {
             label(pixels, font, option.label, textLeft - 10, place[1], Math.min(textWidth + 20,
                     place[0] + place[2] - textLeft), place[3], 2, color, enabled);
         }
+        if (quick >= 0) quickBall(pixels, font, state.options.get(quick), quick, (width - 2 * smallWidth - 12) / 2,
+                y0 + used - QUICK_HEIGHT, 2 * smallWidth + 12);
         return true;
+    }
+
+    /**
+     * The Poké Ball thrown last, as a button beneath the commands: its
+     * picture, its name and how many are left. Choosing it throws it at the
+     * opponent, through the game's own quick-ball menu.
+     */
+    private void quickBall(Pixels pixels, Pixels.Font font, BattleState.Option option, int index, int x, int y,
+            int width) {
+        boxes.add(new int[]{x, y, width, QUICK_HEIGHT});
+        boolean enabled = option.enabled && !pending;
+        int color = readable(QUICK_COLOR);
+        button(pixels, x, y, width, QUICK_HEIGHT, 14, color, marked(index), enabled);
+        Pixels.Font small = PanelStyle.smallFont(art);
+        int textLeft = x + 16;
+        Bitmap icon = option.item == null ? null : image(GameFiles.ITEMS, option.item);
+        if (icon != null) {
+            int size = Math.min(48, Math.min(icon.getWidth(), icon.getHeight()));
+            pixels.image(icon, 0, 0, size, size, x + 8 + (48 - size) / 2, y + (QUICK_HEIGHT - size) / 2);
+            textLeft = x + 60;
+        }
+        int base = enabled ? TEXT : Color.rgb(224, 224, 228), outline = darker(color, 0.6f);
+        int detailWidth = option.detail == null || option.detail.isEmpty() ? 0 : pixels.measure(small, option.detail) + 8;
+        String text = "Lanzar " + option.label;
+        int textWidth = x + width - 14 - detailWidth - textLeft;
+        pixels.outlined(DaisyStyle.fit(pixels, art, text, textWidth), text, textLeft, y, textWidth, QUICK_HEIGHT,
+                Pixels.LEFT, base, outline);
+        if (detailWidth > 0)
+            pixels.outlined(small, option.detail, x + width - 14 - detailWidth, y, detailWidth, QUICK_HEIGHT,
+                    Pixels.RIGHT, base, outline);
     }
 
     /** The first frame of the icon of the player's Pokémon whose turn it is, or null. */
@@ -426,11 +464,26 @@ final class BattlePage extends PixelView {
         }
     }
 
-    /** Whether the commands are the usual four (or fewer), drawn in the fourth-generation layout. */
+    /**
+     * Whether the commands are the usual four (or fewer), drawn in the
+     * fourth-generation layout, with the quick Poké Ball after them if offered.
+     */
     private boolean commandLayout() {
         if (state == null || !"command".equals(state.phase)) return false;
-        int count = state.options.size();
-        return count >= 1 && count <= 4;
+        int count = commandCount();
+        int quick = quickIndex();
+        return count >= 1 && count <= 4 && (quick < 0 || quick == count);
+    }
+
+    /** Where the quick Poké Ball stands among the choices, or -1. */
+    private int quickIndex() {
+        if (state != null) for (int i = 0; i < state.options.size(); i++) if (state.options.get(i).quick) return i;
+        return -1;
+    }
+
+    /** The commands proper, without the quick Poké Ball. */
+    private int commandCount() {
+        return state.options.size() - (quickIndex() >= 0 ? 1 : 0);
     }
 
     /**
@@ -439,13 +492,19 @@ final class BattlePage extends PixelView {
      * the party, along the row beneath, and up back to Luchar.
      */
     private int commandStep(int key) {
-        int count = state.options.size();
+        int count = commandCount();
+        int quick = quickIndex();
         int[] row = {1, 3, 2};
         int position = -1;
         for (int i = 0; i < row.length; i++) if (row[i] == selected) position = i;
         int next = -1;
-        if (selected == 0) {
-            if (key == KeyEvent.KEYCODE_DPAD_DOWN) next = count > 3 ? 3 : count > 1 ? 1 : -1;
+        // The quick Poké Ball lies beneath the row: down from it, and up from the ball to the centre.
+        if (quick >= 0 && selected == quick) {
+            if (key == KeyEvent.KEYCODE_DPAD_UP) next = count > 3 ? 3 : count > 1 ? 1 : 0;
+        } else if (quick >= 0 && position >= 0 && key == KeyEvent.KEYCODE_DPAD_DOWN) {
+            next = quick;
+        } else if (selected == 0) {
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) next = count > 3 ? 3 : count > 1 ? 1 : quick;
             else if (key == KeyEvent.KEYCODE_DPAD_LEFT) next = 1;
             else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) next = 2;
         } else if (position >= 0) {
@@ -456,7 +515,7 @@ final class BattlePage extends PixelView {
                     if (row[i] < count && state.options.get(row[i]).enabled) { next = row[i]; break; }
             }
         }
-        return next >= 0 && next < count && state.options.get(next).enabled ? next : -1;
+        return next >= 0 && (next < count || next == quick) && state.options.get(next).enabled ? next : -1;
     }
 
     /**
@@ -501,13 +560,16 @@ final class BattlePage extends PixelView {
             button(pixels, x, y, cellWidth, cellHeight, 16, color, marked(index), enabled);
             label(pixels, font, option.label, x, y + 4, cellWidth, cellHeight / 2, 1, color, enabled);
             int lineY = y + cellHeight - 12 - TYPE_HEIGHT;
-            // As in PokeDaisy: how hard the move hits the opponent, when it is not plain damage.
+            // As in PokeDaisy: how hard the move hits the opponent, and how much of its HP it may take.
             BattleState.MoveInfo known = state.info != null && index < state.info.moves.size()
                     ? state.info.moves.get(index) : null;
-            if (known != null && known.name.trim().equals(option.label.trim()) && known.damaging
-                    && known.quarters >= 0 && known.quarters != 4)
-                pixels.outlined(small, effect(known.quarters), x + 10, y + cellHeight / 2 - 8, cellWidth - 20, 22,
-                        Pixels.CENTER, effectColor(known.quarters), DaisyStyle.EDGE);
+            if (known != null && known.name.trim().equals(option.label.trim()) && known.damaging) {
+                String hint = fightHint(known);
+                if (!hint.isEmpty())
+                    pixels.outlined(small, hint, x + 10, y + cellHeight / 2 - 8, cellWidth - 20, 22, Pixels.CENTER,
+                            known.ko == 2 ? DaisyStyle.YELLOW : known.quarters >= 0 && known.quarters != 4
+                                    ? effectColor(known.quarters) : TEXT, DaisyStyle.EDGE);
+            }
             if (types != null && types.getHeight() >= (option.typeIcon + 1) * TYPE_HEIGHT)
                 pixels.image(types, 0, option.typeIcon * TYPE_HEIGHT, Math.min(64, types.getWidth()), TYPE_HEIGHT,
                         x + 14, lineY);
@@ -980,14 +1042,39 @@ final class BattlePage extends PixelView {
             String effect = move.damaging ? (move.quarters < 0 ? "" : effect(move.quarters)) : "Estado";
             int effectColor = move.damaging ? effectColor(move.quarters) : DaisyStyle.MUTED;
             int effectWidth = pixels.measure(small, effect) + 4;
-            int nameWidth = cx + cellWidth - 8 - textLeft;
+            String damage = move.damaging && move.quarters != 0 ? damageText(move.damage) : "";
+            int damageWidth = damage.isEmpty() ? 0 : pixels.measure(small, damage) + 6;
+            int nameWidth = cx + cellWidth - 8 - textLeft - damageWidth;
             DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, move.name, nameWidth), move.name, textLeft, cy + 1,
                     nameWidth, cellHeight / 2 + 2, Pixels.LEFT, move.pp > 0 ? DaisyStyle.WHITE : DaisyStyle.DIM);
+            if (damageWidth > 0)
+                DaisyStyle.text(pixels, small, damage, cx + cellWidth - 8 - damageWidth, cy + 1, damageWidth,
+                        cellHeight / 2 + 2, Pixels.RIGHT, move.ko == 2 ? DaisyStyle.YELLOW : DaisyStyle.WHITE);
             DaisyStyle.text(pixels, small, effect, textLeft, cy + cellHeight / 2 - 2, effectWidth, cellHeight / 2,
                     Pixels.LEFT, effectColor);
             DaisyStyle.text(pixels, small, "PP " + move.pp + "/" + move.maxPp, textLeft + effectWidth, cy + cellHeight / 2 - 2,
                     cx + cellWidth - 8 - textLeft - effectWidth, cellHeight / 2, Pixels.RIGHT, DaisyStyle.MUTED);
         }
+    }
+
+    /** The estimated damage as a share of the opponent's HP, capped at 100: "35-42%", or "" when not told. */
+    static String damageText(int[] damage) {
+        if (damage == null) return "";
+        int least = Math.min(100, damage[0]), most = Math.min(100, damage[1]);
+        return least == most ? least + "%" : least + "-" + most + "%";
+    }
+
+    /** What the fight button says beneath a move's name: its effect when not normal, the damage and a knock-out. */
+    static String fightHint(BattleState.MoveInfo move) {
+        StringBuilder hint = new StringBuilder();
+        if (move.quarters >= 0 && move.quarters != 4) hint.append(effect(move.quarters));
+        if (move.damage != null && move.quarters != 0) {
+            if (hint.length() > 0) hint.append(" · ");
+            hint.append(damageText(move.damage));
+            if (move.ko == 2) hint.append(" · KO");
+            else if (move.ko == 1) hint.append(" · KO posible");
+        }
+        return hint.toString();
     }
 
     private static String effect(int quarters) {
@@ -1096,12 +1183,14 @@ final class BattlePage extends PixelView {
                     Pixels.LEFT, enabled ? DaisyStyle.WHITE : DaisyStyle.DIM);
             DaisyStyle.text(pixels, small, member.egg ? "" : "Nv." + member.level, left, y + 30, w, 20, Pixels.LEFT,
                     DaisyStyle.YELLOW);
-            String tag = active.contains(i) ? "ACTIVO" : fainted ? "DEB." : null;
+            boolean best = !active.contains(i) && !fainted && option.best;
+            String tag = active.contains(i) ? "ACTIVO" : fainted ? "DEB." : best ? "MEJOR" : null;
             if (tag != null) {
                 int tagWidth = pixels.measure(small, tag) + 10;
                 int tagLeft = x + cellWidth - 8 - tagWidth;
                 pixels.rect(tagLeft, y + 32, tagWidth, 18, DaisyStyle.EDGE);
-                pixels.rect(tagLeft + 1, y + 33, tagWidth - 2, 16, active.contains(i) ? DaisyStyle.GOLD : DaisyStyle.HP_EMPTY);
+                pixels.rect(tagLeft + 1, y + 33, tagWidth - 2, 16, active.contains(i) ? DaisyStyle.GOLD
+                        : best ? BEST_COLOR : DaisyStyle.HP_EMPTY);
                 DaisyStyle.text(pixels, small, tag, tagLeft, y + 32, tagWidth, 18, Pixels.CENTER, DaisyStyle.WHITE);
             }
             if (!member.egg) {

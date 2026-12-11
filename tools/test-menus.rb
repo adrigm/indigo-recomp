@@ -320,7 +320,7 @@ check(menus.dex_page(0, 1)["rows"].map { |row| row["number"] }, [2, 3], "rows fr
 
 seen_only = menus.dex_entry(0, 0)
 check(seen_only, { "dex" => 0, "position" => 0, "number" => 1, "name" => "Bulbasaur",
-                   "sprite" => "Graphics/Pokemon/Front/BULBASAUR.png", "owned" => false },
+                   "sprite" => "Graphics/Pokemon/Front/BULBASAUR.png", "owned" => false, "filter" => "fa" },
       "a species only seen shows no data")
 check(menus.dex_entry(0, 1), nil, "an unseen species shows nothing")
 owned = menus.dex_entry(0, 2)
@@ -329,6 +329,23 @@ check([owned["category"], owned["height"], owned["weight"], owned["text"]], ["La
 check([owned["types"], owned["footprint"]], [[9], "Graphics/Pokemon/Footprints/CHARMANDER.png"], "types and footprint")
 $player.pokedex.seen << :SQUIRTLE
 check(menus.dex_page(0, 0)["count"], 4, "a new species seen lengthens the list")
+
+# The list's filters: caught, not caught, not seen, a type (of caught species,
+# as the game's search) and an initial (of seen species).
+numbers = ->(filter) { menus.dex_page(0, 0, filter)["rows"].map { |row| row["number"] } }
+check([numbers.("fo"), numbers.("fu"), numbers.("fn")], [[3], [1, 2, 4], [2]], "caught, not caught, not seen")
+check([numbers.("fat9"), numbers.("fat11"), numbers.("fals"), numbers.("fulb")], [[3], [], [4], [1]],
+      "by type, by initial, and both with a status")
+filtered = menus.dex_page(0, 0, "fo")
+check([filtered["count"], filtered["filter"], filtered["seen"], filtered["owned"]], [1, "fo", 3, 1],
+      "a filtered list keeps the Pokédex's counts")
+check([menus.dex_page(0, 0, "f; rm")["filter"], menus.dex_page(0, 0, "fa")["count"]], ["fa", 4],
+      "an unknown filter is ignored")
+check(menus.dex_page(0, 0)["types"], [{ "row" => 9, "name" => "Fuego" }, { "row" => 0, "name" => "Normal" },
+                                      { "row" => 11, "name" => "Agua" }], "the types to filter by")
+check([menus.dex_entry(0, 0, "fo")["name"], menus.dex_entry(0, 0, "fo")["number"], menus.dex_entry(0, 0, "fo")["filter"]],
+      ["Charmander", 3, "fo"], "an entry is found by its row in the filtered list")
+check(menus.dex_entry(0, 1, "fo"), nil, "past the filtered list")
 $player.has_pokedex = false
 check([menus.trainer["seen"], menus.trainer["owned"]], [nil, nil], "no Pokédex counts before the Pokédex")
 check([menus.dex_menu, menus.dex_page(0, 0)], [nil, nil], "no Pokédex yet")
@@ -348,6 +365,79 @@ check([exploration.town_map_names(region, 4, 1), exploration.town_map_names(regi
       "a square's name shows unless its switch is not real; its details only while the switch is on")
 $rider_ready = false
 check([exploration.fly_points(0), exploration.fly_destination(0, 0)], [[], nil], "no flying when the Pokérider cannot")
+
+# Wild Pokémon, by the game's encounter tables: the current map's, as the
+# encounter list shows them, and a species' places for the Pokédex.
+module GameData
+  class Species
+    Wild = Struct.new(:id, :species, :form, :name)
+    WILD = { PIDGEY: Wild.new(:PIDGEY, :PIDGEY, 0, "Pidgey"), RATTATA: Wild.new(:RATTATA, :RATTATA, 0, "Rattata"),
+             RATTATA_1: Wild.new(:RATTATA_1, :RATTATA, 1, "Rattata"), MAGIKARP: Wild.new(:MAGIKARP, :MAGIKARP, 0, "Magikarp"),
+             CHARMANDER: Wild.new(:CHARMANDER, :CHARMANDER, 0, "Charmander") }.freeze
+    def self.try_get(id) = WILD[id]
+    def self.icon_filename(species, form = 0, *) = "Graphics/Pokemon/Icons/#{species}#{form.positive? ? "_#{form}" : ""}.png"
+  end
+  class Encounter
+    Data = Struct.new(:map, :version, :types)
+    ALL = [
+      Data.new(5, 0, { Land: [[30, :PIDGEY, 2, 4], [40, :RATTATA, 2, 3], [20, :RATTATA_1, 3, 3], [10, :CHARMANDER, 5, 5]],
+                       OldRod: [[100, :MAGIKARP, 5, 5]], GoodRod: [[60, :MAGIKARP, 10, 10]],
+                       LandClassic: [[100, :CHARMANDER, 3, 3]] }),
+      Data.new(9, 0, { Land: [[50, :PIDGEY, 3, 5]], Water: [[100, :MAGIKARP, 10, 20]] }),
+      Data.new(12, 0, { Land: [[100, :PIDGEY, 9, 9]] }),
+      Data.new(14, 0, { Land: [[100, :PIDGEY, 9, 9]] })
+    ].freeze
+    def self.get(map, version = 0) = ALL.find { |data| data.map == map && data.version == version }
+    def self.each_of_version(version = 0, &block) = ALL.select { |data| data.version == version }.each(&block)
+  end
+  class MapMetadata
+    Meta = Struct.new(:real_name, :flags) do
+      def has_flag?(flag) = flags.include?(flag)
+    end
+    NAMES = { 5 => Meta.new("Ruta 1", []), 9 => Meta.new("Ruta \\PN", []), 12 => Meta.new("Cueva Oculta", []),
+              14 => Meta.new("Zona Secreta", ["HideEncountersInPokedex"]) }.freeze
+    def self.try_get(id) = NAMES[id]
+  end
+end
+USER_DEFINED_NAMES = { Land: "Hierba", OldRod: "Pescando", GoodRod: "Pescando", Water: "Surfeando",
+                       LandClassic: "Hierba" }.freeze
+MODO_CLASICO = 64
+class Scene_Map; end unless defined?(Scene_Map)
+$scene = Scene_Map.new
+$game_map = Struct.new(:map_id).new(5)
+$PokemonGlobal.define_singleton_method(:encounter_version) { 0 }
+$player.define_singleton_method(:seen?) { |species| pokedex.seen?(species) }
+$player.define_singleton_method(:owned?) { |species| pokedex.owned?(species) }
+$player.has_pokedex = true
+$player.pokedex.seen << :RATTATA
+route = exploration.route_encounters
+check(route.map { |group| group["method"] }, %w[Hierba Pescando], "how they are met, both rods as one")
+check(route[0]["species"], [
+  { "seen" => true, "owned" => false, "icon" => "Graphics/Pokemon/Icons/RATTATA.png", "name" => "Rattata" },
+  { "seen" => false, "owned" => false, "icon" => "Graphics/Pokemon/Icons/PIDGEY.png" },
+  { "seen" => true, "owned" => false, "icon" => "Graphics/Pokemon/Icons/RATTATA_1.png", "name" => "Rattata" },
+  { "seen" => true, "owned" => true, "icon" => "Graphics/Pokemon/Icons/CHARMANDER.png", "name" => "Charmander" }
+], "commonest first, each form once, unseen ones without a name")
+check(route[1]["species"].length, 1, "a species met with two rods is listed once")
+$game_switches[64] = true
+check(exploration.route_encounters.map { |group| [group["method"], group["species"].length] }, [["Hierba", 1]],
+      "classic mode reads only the classic tables")
+$game_switches[64] = false
+$game_map.map_id = 77
+check(exploration.route_encounters, [], "a map without wild Pokémon")
+check(exploration.species_areas(:PIDGEY), { "places" => [{ "name" => "Ruta Rojo", "methods" => ["Hierba"] }],
+                                            "unvisited" => 2 },
+      "places not visited are only counted; maps hidden from the Pokédex are left out")
+$PokemonGlobal.visitedMaps[5] = true
+$PokemonGlobal.visitedMaps[12] = true
+check(exploration.species_areas(:PIDGEY), { "places" => [{ "name" => "Ruta 1", "methods" => ["Hierba"] },
+                                                          { "name" => "Ruta Rojo", "methods" => ["Hierba"] },
+                                                          { "name" => "Cueva Oculta", "methods" => ["Hierba"] }],
+                                            "unvisited" => 0 },
+      "a species' places in map order, with the player's name put in")
+check(exploration.species_areas(:MAGIKARP)["places"].map { |place| place["methods"] }, [["Pescando"], ["Surfeando"]],
+      "how it is met in each place")
+check(exploration.species_areas(:SQUIRTLE), { "places" => [], "unvisited" => 0 }, "a species with no wild place")
 
 # The Nuzlocke challenge, as the rulebook lists it.
 check(menus.challenge, { "active" => false, "rules" => [] }, "no challenge without the plugin")
@@ -411,4 +501,4 @@ check([$swaps.length, $followers], [2, 1], "two native swaps, then one refresh o
 check(commands.reorder_party({ "memberIds" => [ids[2], ids[0], ids[1]] }, team), "no_effect", "same order")
 check(commands.reorder_party({ "memberIds" => [ids[0], ids[0], ids[1]] }, team), "invalid", "not a permutation")
 
-puts "#{$passed} comprobaciones del resumen, la tarjeta, la Pokédex, el vuelo, el desafío y el orden del equipo correctas"
+puts "#{$passed} comprobaciones del resumen, la tarjeta, la Pokédex y sus filtros, el vuelo, los Pokémon salvajes, el desafío y el orden del equipo correctas"

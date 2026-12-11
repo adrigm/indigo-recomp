@@ -40,7 +40,7 @@ module GameData
   class Item
     Data = Struct.new(:name)
     NAMES = { POTION: "Poción", SUPERPOTION: "Superpoción", POKEBALL: "Poké Ball", ORANBERRY: "Baya Aranja",
-              XATTACK: "Ataque X", REPEL: "Repelente" }.freeze
+              XATTACK: "Ataque X", REPEL: "Repelente", GREATBALL: "Super Ball" }.freeze
     def self.try_get(id)
       NAMES[id] && Data.new(NAMES[id])
     end
@@ -371,8 +371,181 @@ wild.down = true
 check([adapter.info["foe"], adapter.info["moves"][0]["quarters"]], [[], nil], "INFO: no opponent standing")
 check(adapter.busy_snapshot(nil)["info"]["player"].length, 1, "INFO travels with the waiting snapshot")
 
+# The damage estimate: the game's formula with stat stages, the same-type
+# bonus, the type chart, a burn and the weather, over the random 85-100%.
+class DamageMove
+  attr_reader :id, :name, :type, :pp, :total_pp, :power
+  def initialize(id, name, type, power, special)
+    @id, @name, @type, @power, @special = id, name, type, power, special
+    @pp = @total_pp = 10
+  end
+
+  def statusMove? = false
+  def specialMove?(_type = nil) = @special
+end
+class DamageBattler
+  attr_accessor :index, :name, :level, :hp, :totalhp, :types, :moves, :attack, :defense, :spatk, :spdef,
+                :stages, :status, :effectiveWeather, :pokemon
+  def initialize(index, name, level, hp, totalhp, types, moves = [])
+    @index, @name, @level, @hp, @totalhp, @types, @moves = index, name, level, hp, totalhp, types, moves
+    @attack = @defense = @spatk = @spdef = 10
+    @stages = Hash.new(0)
+    @status = :NONE
+    @effectiveWeather = :None
+  end
+
+  def pbTypes(_with_extra = false) = types
+  def pbHasType?(type) = types.include?(type)
+  def fainted? = hp <= 0
+  def hasActiveAbility?(_ability) = false
+end
+flame = DamageMove.new(:EMBER, "Ascuas", :FIRE, 40, true)
+claw = DamageMove.new(:SCRATCH, "Arañazo", :NORMAL, 40, false)
+user = DamageBattler.new(0, "Charmander", 11, 30, 30, [:FIRE], [flame, claw])
+user.spatk = 20
+user.attack = 22
+user.stages[:ATTACK] = 1
+user.status = :BURN
+foe = DamageBattler.new(1, "Paras", 8, 15, 30, [:BUG, :GRASS])
+foe.spdef = 15
+foe.defense = 18
+adapter.begin_battle(Object.new, FakeField.new([user, foe]))
+moves = adapter.info["moves"]
+# Ember: 8 base, ×4 by type and ×1.5 same type, 40 to 48 HP of 30; a burn does not touch a special move.
+check([moves[0]["damage"], moves[0]["ko"]], [[133, 160], 2], "damage: a sure knock-out")
+# Scratch: Attack +1 (×1.5), 10 base, halved by the burn: 4 to 5 HP of 30.
+check([moves[1]["damage"], moves[1]["ko"]], [[13, 17], 0], "damage: stages and burn")
+user.effectiveWeather = :Rain
+check(adapter.info["moves"][0]["damage"], [66, 80], "damage: rain halves fire")
+foe.hp = 22
+check(adapter.info["moves"][0]["ko"], 1, "damage: a knock-out only with a good roll")
+check(adapter.damage_range(DamageMove.new(:LOWKICK, "Patada Baja", :FIGHTING, 1, false), user, foe, :FIGHTING, 4),
+      nil, "damage: no estimate when the move decides its power")
+check(adapter.damage_range(claw, user, DamageBattler.new(1, "Gastly", 8, 20, 20, [:GHOST]), :NORMAL, 0),
+      [0, 0], "damage: none to an immune type")
+
+# The best to send out: the strongest hit on the opponent's types for the
+# hardest hit it takes from them, among those who can come in.
+PartyMove = Struct.new(:type, :power, :category)
+PartyMember = Struct.new(:name, :hp, :totalhp, :types, :moves, :egg) do
+  def egg? = egg
+end
+out = PartyMember.new("Charmander", 0, 30, [:FIRE], [PartyMove.new(:FIRE, 40, 1)], false)
+squirtle = PartyMember.new("Squirtle", 25, 30, [:WATER], [PartyMove.new(:WATER, 40, 1)], false)
+vulpix = PartyMember.new("Vulpix", 10, 30, [:FIRE], [PartyMove.new(:FIRE, 40, 1), PartyMove.new(:NORMAL, 0, 2)], false)
+oddish = PartyMember.new("Oddish", 0, 30, [:GRASS], [PartyMove.new(:GRASS, 40, 1)], false)
+user.pokemon = out
+adapter.begin_battle(Object.new, FakeField.new([user, foe]))
+check(adapter.best_switch([out, squirtle, vulpix, oddish]), 2, "best: fire against a bug and grass")
+check(adapter.best_switch([out, squirtle, oddish]), nil, "best: no one to compare with")
+twin = PartyMember.new("Squirtle", 30, 30, [:WATER], [PartyMove.new(:WATER, 40, 1)], false)
+check(adapter.best_switch([out, squirtle, twin]), nil, "best: none when two are as good")
+class PartyOwner
+  def initialize(party)
+    @party = party
+  end
+end
+owner = PartyOwner.new([out, squirtle, vulpix, oddish])
+adapter.with_context(owner, :party, "switch", 0) do
+  check(adapter.rows(adapter.context).map { |choice| choice[:art] }, [nil, nil, { "best" => true }, nil],
+        "best: marked when switching")
+end
+adapter.with_context(owner, :party, "item", 0) do
+  check(adapter.rows(adapter.context).map { |choice| choice[:art] }.compact, [], "best: not when giving an item")
+end
+
+# The last Poké Ball: offered beside the commands when the game would offer
+# its quick-ball menu, and thrown as that menu throws it.
+module ItemHandlers
+  class << self
+    attr_accessor :allowed, :asked
+    def triggerCanUseInBattle(item, _pokemon, battler, _move, first, _battle, _scene)
+      (self.asked ||= []) << [item, battler.index, first]
+      allowed
+    end
+  end
+end
+class QuickBag
+  attr_reader :pockets, :viewed
+  def initialize
+    @pockets = [nil, [], [], [[:POKEBALL, 5], [:GREATBALL, 2]]]
+    @viewed = { 3 => 1 }
+  end
+
+  def get_ball_pocket = 3
+  def last_viewed_index(pocket) = @viewed[pocket]
+  def set_last_viewed_index(pocket, value) = @viewed[pocket] = value
+end
+class Battle
+  class Scene
+    COMMAND_BOX = 1
+  end
+end
+class QuickBattle
+  attr_reader :battlers, :registered
+  attr_accessor :can
+  def initialize(battlers)
+    @battlers = battlers
+    @can = true
+  end
+
+  def pbCanUsePokeBall?(_index) = can
+  def pbRegisterItem(index, item, target)
+    @registered = [index, item, target]
+    true
+  end
+end
+class DamageBattler
+  attr_accessor :opposing
+  def pbDirectOpposing(_ignore_fainted = false) = opposing
+end
+user.opposing = foe
+$bag = QuickBag.new
+quick = QuickBattle.new([user, foe])
+class QuickScene < FakeBattleScene
+  attr_reader :chosen, :windows
+  def frame
+    Input.update
+    IndigoAndroid::BattleAdapter.scene_frame(self, window)
+    @chosen = window.index if Input.trigger?(Input::USE)
+  end
+
+  def pbShowWindow(kind) = (@windows ||= []) << kind
+end
+scene = QuickScene.new
+adapter.begin_battle(scene, quick)
+adapter.instance_variable_set(:@battle_scene, scene)
+labels = %w[Luchar Mochila Pokémon Huir]
+adapter.with_context(scene, :command, "command", 0, labels: labels, prompt: "¿Qué hará?") do
+  scene.frame
+  live = adapter.snapshot
+  ball = live["options"].last
+  check([ball["label"], ball["detail"], ball["item"], ball["quick"]], ["Super Ball", "×2", "GREATBALL", true],
+        "quick ball: the one thrown last")
+  check(live["options"].length, 5, "quick ball: beside the four commands")
+  ItemHandlers.allowed = false
+  IndigoAndroid::PartyAdapter.requests << ["b1", "Super Ball"]
+  scene.frame
+  check(IndigoAndroid::PartyAdapter.finished.last, ["b1", "unavailable"], "quick ball: the game says no")
+  check([quick.registered, scene.windows], [nil, [1]], "quick ball: nothing thrown, the command box back")
+  ItemHandlers.allowed = true
+  $bag.set_last_viewed_index(3, 0)
+  scene.frame
+  IndigoAndroid::PartyAdapter.requests << ["b2", "Poké Ball"]
+  scene.frame
+  check(quick.registered, [0, :POKEBALL, 1], "quick ball: registered at the opponent")
+  check(ItemHandlers.asked.last, [:POKEBALL, 1, true], "quick ball: checked by the game first")
+  scene.frame
+  check([scene.chosen, IndigoAndroid::PartyAdapter.finished.last], [1, ["b2", "ok"]], "quick ball: the Bag confirmed")
+end
+quick.can = false
+adapter.with_context(scene, :command, "command", 0, labels: labels, prompt: "¿Qué hará?") do
+  scene.frame
+  check(adapter.snapshot["options"].length, 4, "quick ball: not where the game would not offer it")
+end
+
 if $failures.zero?
-  puts "#{$checks} comprobaciones de la Bolsa, los comandos y el INFO del combate correctas"
+  puts "#{$checks} comprobaciones de la Bolsa, los comandos, el INFO, el daño, el cambio y la Poké Ball del combate correctas"
 else
   warn "#{$failures} de #{$checks} comprobaciones fallaron"
   exit 1

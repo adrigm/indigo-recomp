@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/hatkid/mkxpz/MainActivity.java b/app/src/main/java/com/hatkid/mkxpz/MainActivity.java
-index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d620c89c23b 100644
+index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..07651b338d9d8f64ac540a95c0b6a6cc866dd439 100644
 --- a/app/src/main/java/com/hatkid/mkxpz/MainActivity.java
 +++ b/app/src/main/java/com/hatkid/mkxpz/MainActivity.java
 @@ -34,6 +34,9 @@ import com.hatkid.mkxpz.ui.BackHandler;
@@ -12,7 +12,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
  import java.io.File;
  import java.io.FileOutputStream;
  import java.io.InputStream;
-@@ -71,12 +74,15 @@ public class MainActivity extends SDLActivity
+@@ -71,14 +74,18 @@ public class MainActivity extends SDLActivity
      private final Gamepad mGamepad = new Gamepad();
      private boolean mGamepadInvisible = false;
      private boolean mGamepadWanted = true;
@@ -27,8 +27,11 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
 +    private File mIndigoPartyRoot;
      private SideDrawer mDrawer;
      private ImageButton mMenuButton;
++    private boolean mTouchEditing;
      private BackHandler mBack;
-@@ -127,6 +133,8 @@ public class MainActivity extends SDLActivity
+ 
+     private boolean mIsOneShot;
+@@ -127,6 +134,8 @@ public class MainActivity extends SDLActivity
      @Override
      protected void onCreate(Bundle savedInstanceState)
      {
@@ -37,16 +40,28 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
          // Everything the native side reads at startup must be ready before
          // SDLActivity.onCreate() (which loads the libraries).
          prepareLaunch(getIntent());
-@@ -186,6 +194,8 @@ public class MainActivity extends SDLActivity
+@@ -178,7 +187,8 @@ public class MainActivity extends SDLActivity
+             }
+             @Override public void onEditorClosed() {
+                 mTouch.setVisibility(mGamepadWanted ? android.view.View.VISIBLE : android.view.View.GONE);
+-                if (mMenuButton != null) mMenuButton.setVisibility(android.view.View.VISIBLE);
++                mTouchEditing = false;
++                updateMenuButton();
+             }
+         });
+         mLayout.addView(mTouch, new RelativeLayout.LayoutParams(
+@@ -186,7 +196,10 @@ public class MainActivity extends SDLActivity
          if (!mGamepadWanted || mGamepadInvisible)
              mTouch.setVisibility(android.view.View.GONE);
  
 +        mIndigoDisplays = new GameDisplays(this, getIntent(),
 +            () -> mSDLThread != null && mCurrentNativeState == NativeState.RESUMED, mIndigoPartyRoot);
          buildOverlay();
++        mIndigoDisplays.setOnPanelChanged(this::updateMenuButton);
  
          if (mIsOneShot) {
-@@ -275,6 +285,31 @@ public class MainActivity extends SDLActivity
+             mOneshot = new OneshotBridge(this, new File(GAME_PATH), (RelativeLayout) mLayout);
+@@ -275,6 +288,31 @@ public class MainActivity extends SDLActivity
                  if (script != null)
                      preload.put(script.getAbsolutePath());
              }
@@ -78,7 +93,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
              if (preload.length() > 0)
                  conf.put("preloadScript", preload);
  
-@@ -403,8 +438,67 @@ public class MainActivity extends SDLActivity
+@@ -403,8 +441,67 @@ public class MainActivity extends SDLActivity
      public void onWindowFocusChanged(boolean hasFocus)
      {
          super.onWindowFocusChanged(hasFocus);
@@ -146,7 +161,26 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
      }
  
      private void buildOverlay()
-@@ -458,6 +552,10 @@ public class MainActivity extends SDLActivity
+@@ -447,6 +544,18 @@ public class MainActivity extends SDLActivity
+         rebuildDrawer();
+     }
+ 
++    /**
++     * The ☰ button stays off the game's screen while the Indigo panel is on
++     * the other one, which has the menu; Back still opens the drawer. It
++     * also stays hidden while the touch controls are being edited.
++     */
++    private void updateMenuButton()
++    {
++        if (mMenuButton == null) return;
++        boolean panel = mIndigoDisplays != null && mIndigoDisplays.panelOnOtherScreen();
++        mMenuButton.setVisibility(panel || mTouchEditing ? android.view.View.GONE : android.view.View.VISIBLE);
++    }
++
+     /** View id of the ☰ button, so other overlay buttons can sit next to it. */
+     public int menuButtonId()
+     {
+@@ -458,6 +567,10 @@ public class MainActivity extends SDLActivity
          mDrawer.clearItems();
          mDrawer.addHeader(mGameTitle, getString(R.string.ingame_subtitle));
          mDrawer.addItem(R.drawable.ic_play, getString(R.string.resume), () -> {});
@@ -157,7 +191,17 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
          mDrawer.addItem(R.drawable.ic_gamepad, getString(mGamepadWanted ? R.string.hide_gamepad : R.string.show_gamepad),
              () -> {
                  mGamepadWanted = !mGamepadWanted;
-@@ -591,6 +689,18 @@ public class MainActivity extends SDLActivity
+@@ -468,7 +581,8 @@ public class MainActivity extends SDLActivity
+             });
+         mDrawer.addItem(R.drawable.ic_gamepad, getString(R.string.edit_touch), () -> {
+             if (mTouch == null) return;
+-            if (mMenuButton != null) mMenuButton.setVisibility(android.view.View.GONE);
++            mTouchEditing = true;
++            updateMenuButton();
+             mTouch.startEditor();
+         });
+         if (mTouch != null)
+@@ -591,6 +705,18 @@ public class MainActivity extends SDLActivity
          } else {
              runSDLThread();
          }
@@ -176,7 +220,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
      }
  
      @Override
-@@ -618,9 +728,18 @@ public class MainActivity extends SDLActivity
+@@ -618,9 +744,18 @@ public class MainActivity extends SDLActivity
              super.onBackPressed();
      }
  
@@ -195,7 +239,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
          int code = evt.getKeyCode();
          if (code == KeyEvent.KEYCODE_BACK) {
              // Pre-Android 13 back key: open the in-game menu instead of quitting
-@@ -638,9 +757,12 @@ public class MainActivity extends SDLActivity
+@@ -638,9 +773,12 @@ public class MainActivity extends SDLActivity
              }
          }
  
@@ -211,7 +255,7 @@ index ee72e2c6b6544dd30fae851e05e29abb9db9b5ce..764ab7796770501b7fef70fe3c374d62
          return super.dispatchKeyEvent(evt);
      }
  
-@@ -700,6 +822,9 @@ public class MainActivity extends SDLActivity
+@@ -700,6 +838,9 @@ public class MainActivity extends SDLActivity
      @SuppressWarnings("unused")
      public static byte[] bridge(String cmd, byte[] arg)
      {

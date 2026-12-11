@@ -3,6 +3,8 @@ package io.github.adrigm.indigo.display;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -192,6 +194,20 @@ final class Pixels {
      */
     void tint(int color) {
         image.setColorFilter(color == 0 ? null : new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP));
+    }
+
+    /**
+     * Pictures drawn after this lose their colour, as a Sprite's tone with
+     * full grey draws them; false draws them as they are again.
+     */
+    void grey(boolean on) {
+        if (!on) {
+            image.setColorFilter(null);
+            return;
+        }
+        ColorMatrix matrix = new ColorMatrix();
+        matrix.setSaturation(0);
+        image.setColorFilter(new ColorMatrixColorFilter(matrix));
     }
 
     void alpha(int alpha) {
