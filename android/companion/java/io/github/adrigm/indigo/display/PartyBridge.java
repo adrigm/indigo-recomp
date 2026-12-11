@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 /** Entry point from the existing Android.bridge JNI binding. */
 public final class PartyBridge {
     private static final byte[] OFF = {'0'};
+    private static final byte[] ON = {'1'};
     private static final byte[] MEASURE_OFF = {'-', '2'};
     private static final byte[] OK = {'o', 'k'};
     private static final byte[] RETRY = {'r', 'e', 't', 'r', 'y'};
@@ -39,6 +40,9 @@ public final class PartyBridge {
         // B on the map: "ok" when the bottom-screen panel shows the pause menu instead.
         if ("indigo.menu.request".equals(command))
             return GameDisplays.requestPauseMenu() ? OK : NO;
+        // L2 or R2 held on the controller: the game runs as with its own run button.
+        if ("indigo.run.held".equals(command))
+            return GameDisplays.runHeld() ? ON : OFF;
         if ("indigo.party.metrics".equals(command)) {
             if (benchmark && data != null && data.length <= 240) {
                 String metrics = new String(data, StandardCharsets.US_ASCII);

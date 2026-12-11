@@ -297,9 +297,56 @@ module IndigoAndroid
       "opened"
     end
 
+    # ------------------------------------------------- L2 and R2 run, as in PokeDaisy
+
+    # The panel keeps L2 and R2 for itself and answers whether one is held.
+    # The game asks once per frame at most, only while the player could run.
+    module RunKey
+      def self.held?
+        return false unless defined?(Android) && Android.respond_to?(:bridge)
+        frame = defined?(Graphics) && Graphics.respond_to?(:frame_count) ? Graphics.frame_count : nil
+        return @held if frame && @frame == frame
+        @frame = frame
+        @held = Android.bridge("indigo.run.held", "").to_s == "1"
+      rescue StandardError
+        @held = false
+      end
+
+      def self.forcing?
+        @forcing
+      end
+
+      # Inside the block the game reads its run button (ACTION) as pressed,
+      # so every rule of its own can_run? still applies.
+      def self.force
+        @forcing = true
+        yield
+      ensure
+        @forcing = false
+      end
+    end
+
+    module RunInput
+      def press?(button)
+        return true if RunKey.forcing? && button == Input::ACTION
+        super
+      end
+    end
+
+    module PlayerRun
+      def can_run?
+        return super unless RunKey.held?
+        RunKey.force { super }
+      end
+    end
+
     def self.install!
       return unless defined?(Scene_Map)
       Scene_Map.prepend(MapMenuHook) unless Scene_Map.ancestors.include?(MapMenuHook)
+      if defined?(Game_Player) && defined?(Input::ACTION) && Game_Player.method_defined?(:can_run?)
+        Game_Player.prepend(PlayerRun) unless Game_Player.ancestors.include?(PlayerRun)
+        Input.singleton_class.prepend(RunInput) unless Input.singleton_class.ancestors.include?(RunInput)
+      end
     end
   end
 end

@@ -7,11 +7,14 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 ## Qué hace
 
 - **Una sola app.** Al abrirla arranca el juego. La primera vez pide tu copia de Añil (ZIP o carpeta) y la prepara dentro de la app. El original no se modifica.
-- **B en el mapa abre la pantalla de abajo** en **Inicio**, con todo el menú de pausa: Pokédex, Pokémon, Bolsa, Tarjeta, Guardar, Opciones y Salir. También están los atajos (Pokérider, Pokévial, Repelente infinito y Radar), el nivel máximo y las vidas del desafío Nuzlocke.
+- **La pantalla de abajo se organiza como PokeDaisy**: una barra dorada arriba (sección, quién tiene el mando, dinero, hora y batería) y las pestañas abajo: casa (**Inicio**), **Equipo**, **Dex**, **Mapa**, **Mochila**, **Más** (cuadrícula) y **Ajustes** (engranaje).
+- **Inicio** reúne el equipo en tarjetas con su vida, un trozo del mapa con tu posición, el entrenador (tiempo, medallas y Pokédex) y cinco atajos (Guardar, Volar, Vial, Radar, Repelente, Opciones…). Una tarjeta abre el resumen del Pokémon; el mapa abre **Mapa**; el entrenador abre la tarjeta.
+- **Más** tiene todo el menú de pausa: Pokédex, Pokémon, Bolsa, Tarjeta, Guardar, Opciones y Salir, con los atajos, el nivel máximo y las vidas del desafío Nuzlocke. **B en el mapa** abre **Inicio** abajo.
+- **Ajustes** cambia desde el propio panel los botones del mando, qué hace B en el mapa, dónde se maneja el combate y los sonidos, y lleva a **Ajustes de Indigo**.
 - **Equipo**: los paneles del equipo del juego. **Datos** abre el resumen completo de Añil (información, notas, estadísticas, EV/IV y movimientos) y debajo enseña sus debilidades. **Cambiar**, o arrastrar un Pokémon sobre otro, cambia el orden.
 - **Bolsa** por bolsillos, como la del juego, para usar objetos.
 - **Mapa** de la región con tu posición. Con el Pokérider marca los destinos de vuelo y puedes volar desde abajo.
-- **Tarjeta** de entrenador (las dos caras), **Pokédex** sin desvelar especies no vistas y **reglas del desafío** Nuzlocke.
+- **Tarjeta** de entrenador (las dos caras), **Pokédex** (pestaña **Dex**) sin desvelar especies no vistas y **reglas del desafío** Nuzlocke.
 - **Combate**: la pantalla de abajo toma el mando en cuanto hay algo que elegir, con el cursor en **Luchar**, y lo devuelve al juego al terminar el combate. Mientras el juego muestra texto, A y B siguen avanzándolo arriba. Las órdenes tienen la disposición de la 4.ª generación y un marco dorado en la opción del cursor. La **Mochila** tiene un botón grande por bolsillo y los objetos en botones con su imagen, por páginas.
 - Lo que el panel no dibuja (Opciones, Guardar, Salir, el PC…) abre la escena original arriba. Ninguna acción del panel escribe la partida por su cuenta: todas pasan por el juego.
 
@@ -28,14 +31,17 @@ Para cambiar las pantallas, los botones del mando, qué hace B en el mapa, dónd
 | Botón | En el juego | En el panel |
 | --- | --- | --- |
 | B en el mapa | Abre **Inicio** abajo (o el menú original, según Ajustes) | Atrás; sin nada abierto, devuelve el mando al juego |
-| Select | Pasa el mando al panel | Lo devuelve al juego (en combate, hasta que termine) |
+| L1 / R1 (gatillos de arriba) | Pasan el mando al panel | Lo devuelven al juego (en combate, hasta que termine) |
+| L2 / R2 (gatillos de abajo) | Correr mientras los mantienes | Cambiar de pestaña |
+| Select | Pasa el mando al panel | Lo devuelve al juego |
 | Cruceta, A | Como siempre | Elegir y confirmar |
-| L / R | Como siempre | Cambiar de pestaña |
-| X | Como siempre | En Inicio, abre en el juego la pantalla elegida |
-| Y | Como siempre | En Inicio, reglas del desafío Nuzlocke |
+| X | Como siempre | En Más, abre en el juego la pantalla elegida |
+| Y | Como siempre | En Más, reglas del desafío Nuzlocke |
 | Atrás (gesto o botón) | Menú lateral del juego, con **Ajustes de Indigo** | Menú lateral del juego |
 
-Todo el panel se puede usar también tocando la pantalla, incluidas las órdenes de combate.
+Todo el panel se puede usar también tocando la pantalla, incluidas las órdenes de combate. Tocar «Mando» en la barra de arriba también pasa el mando.
+
+L1/R1 y L2/R2 siguen la disposición de PokeDaisy y se pueden desactivar en **Ajustes** (en el panel o en Ajustes de Indigo): sin ellos, L1/R1 vuelven a ser L y R del juego y L2/R2 no hacen nada. Correr con L2/R2 equivale a mantener el botón de correr del juego, así que respeta sus reglas (no se corre donde el juego no deja) y, si en las opciones del juego está «correr siempre», L2/R2 hacen andar.
 
 ## Archivos del juego
 

@@ -269,6 +269,12 @@ json = IndigoAndroid::PartyAdapter.json(summary)
 check(json.bytesize < 4096, true, "a summary is small")
 check(summary["weak"], [{ "type" => 11, "times" => 2 }], "weaknesses by the game's type chart")
 
+trainer = menus.trainer
+check([trainer["money"], trainer["seconds"], trainer["badgeCount"]], ["12.345", 12_309, 2], "trainer for Inicio")
+check(trainer["badges"], [true, true, false, false, false, false, false, false], "Inicio's badges")
+check([trainer["seen"], trainer["owned"]], [$player.pokedex.seen_count, $player.pokedex.owned_count], "Inicio's Pokédex")
+check(IndigoAndroid::PartyAdapter.json(trainer).bytesize < 512, true, "the trainer is small")
+
 card = menus.card
 check([card["name"], card["id"], card["money"], card["points"]], ["Rojo", 4567, "12.345", 77], "card front")
 check([card["badgeCount"], card["badges"]], [2, [true, true, false, false, false, false, false, false]], "badges")
@@ -324,6 +330,7 @@ check([owned["types"], owned["footprint"]], [[9], "Graphics/Pokemon/Footprints/C
 $player.pokedex.seen << :SQUIRTLE
 check(menus.dex_page(0, 0)["count"], 4, "a new species seen lengthens the list")
 $player.has_pokedex = false
+check([menus.trainer["seen"], menus.trainer["owned"]], [nil, nil], "no Pokédex counts before the Pokédex")
 check([menus.dex_menu, menus.dex_page(0, 0)], [nil, nil], "no Pokédex yet")
 
 exploration = IndigoAndroid::Exploration

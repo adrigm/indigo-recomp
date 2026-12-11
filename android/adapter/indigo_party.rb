@@ -188,8 +188,12 @@ module IndigoAndroid
         section, pocket, page = selection
         ready = scene == "overworld" && !!ExplorationCommands.ready?
         state["explorationReady"] = ready
-        state["map"] = Exploration.map if section == "map" && scene != "battle"
-        state["menu"] = PauseMenu.state(player) if section == "home" && scene != "battle" && defined?(PauseMenu)
+        # Inicio shows the map around the player and the trainer box; Más lists the pause menu.
+        state["map"] = Exploration.map if (section == "map" || section == "home") && scene != "battle"
+        if (section == "home" || section == "more") && scene != "battle" && defined?(PauseMenu)
+          state["menu"] = PauseMenu.state(player)
+        end
+        state["trainer"] = Menus.trainer if section == "home" && scene != "battle" && defined?(Menus)
         if scene != "battle" && defined?(Menus)
           state["summary"] = Menus.summary(pocket) if section == "summary"
           state["card"] = Menus.card if section == "card"
@@ -457,7 +461,7 @@ module IndigoAndroid
         interval = defined?(BattleAdapter) && BattleAdapter.active? ? BATTLE_INTERVAL : INTERVAL
         @next_poll = started + interval
         gate = Android.bridge("indigo.party.enabled", "").to_s
-        match = /\A[12]:[0-9]+:(home|team|map|bag|battle|summary|card|dex|dexentry|rules):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
+        match = /\A[12]:[0-9]+:(home|more|team|map|bag|battle|summary|card|dex|dexentry|rules):([0-9]{1,2}):([0-9]{1,4}):([01])\z/.match(gate)
         visible = !match.nil?
         @battle_companion_visible = visible && match[4] == "1"
         mode = visible ? 1 : 0

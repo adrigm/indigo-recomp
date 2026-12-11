@@ -54,6 +54,10 @@ public final class SettingsActivity extends Activity {
                 v -> DisplayRouting.showSettings(this));
         switchRow(column, "Botones del mando", new String[]{"A confirma · B vuelve", "B confirma · A vuelve"},
                 GameSettings.SWAP_AB, false, false);
+        switchRow(column, "Botones L1 y R1", new String[]{"Pasan el mando a la pantalla de abajo", "L y R del juego"},
+                GameSettings.SHOULDER_PANEL, true, true);
+        switchRow(column, "Botones L2 y R2", new String[]{"Correr mientras los mantienes", "Sin uso"},
+                GameSettings.TRIGGER_RUN, true, true);
         switchRow(column, "Botón B en el mapa", new String[]{"Menú en la pantalla de abajo", "Menú original arriba"},
                 GameSettings.B_OPENS_PANEL, true, true);
         switchRow(column, "Mando en combate", new String[]{"En la pantalla de abajo", "En la pantalla del juego"},

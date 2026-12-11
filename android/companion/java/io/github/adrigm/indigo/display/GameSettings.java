@@ -19,6 +19,10 @@ public final class GameSettings {
     public static final String BATTLE_ON_PANEL = "indigo_battle_on_panel";
     /** The companion plays the game's cursor, choose and back sounds. */
     public static final String PANEL_SOUNDS = "indigo_panel_sounds";
+    /** L1 and R1, the upper shoulder buttons, pass the controller to the bottom screen and back (default). */
+    public static final String SHOULDER_PANEL = "indigo_shoulder_panel";
+    /** L2 and R2, the lower ones, run while held (default). */
+    public static final String TRIGGER_RUN = "indigo_trigger_run";
 
     private GameSettings() {}
 
@@ -41,5 +45,18 @@ public final class GameSettings {
 
     public static boolean panelSounds(Context context) {
         return read(context).getBoolean(PANEL_SOUNDS, true);
+    }
+
+    public static boolean shoulderPanel(Context context) {
+        return read(context).getBoolean(SHOULDER_PANEL, true);
+    }
+
+    public static boolean triggerRun(Context context) {
+        return read(context).getBoolean(TRIGGER_RUN, true);
+    }
+
+    /** Writes one of these settings from the panel; the game's process reads it back at once. */
+    public static void set(Context context, String key, boolean value) {
+        read(context).edit().putBoolean(key, value).commit();
     }
 }

@@ -300,6 +300,28 @@ module IndigoAndroid
       nil
     end
 
+    # What Inicio's trainer box and the panel's status bar show: money, play
+    # time, badges and the Pokédex counts (none before the player has one).
+    def self.trainer
+      player = defined?($player) ? $player : nil
+      return nil unless player
+      badges = Array(read(player, :badges, [])).first(8).map { |badge| !!badge }
+      badges += [false] * (8 - badges.size)
+      money = number(read(player, :money, 0))
+      dex = pokedex
+      {
+        "money" => text(read(money, :to_s_formatted, money.to_s), 32),
+        "seconds" => play_seconds,
+        "badgeCount" => number(read(player, :badge_count, badges.count(true))),
+        "badges" => badges,
+        "seen" => dex ? number(read(dex, :seen_count, 0, -1)) : nil,
+        "owned" => dex ? number(read(dex, :owned_count, 0, -1)) : nil
+      }
+    rescue StandardError => error
+      PartyAdapter.warn_once("trainer_error", error.class.name)
+      nil
+    end
+
     def self.variable(index)
       defined?($game_variables) && $game_variables ? $game_variables[index] : nil
     rescue StandardError

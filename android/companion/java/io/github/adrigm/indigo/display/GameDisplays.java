@@ -61,6 +61,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private MenuSounds sounds;
     private final TeamFeed.Listener listener = this::onTeamSnapshot;
     private final Set<Long> panelKeys = new HashSet<>();
+    /** L2 and R2 held for running, by device and key; the game asks through {@link #runHeld}. */
+    private final Set<Long> runKeys = new HashSet<>();
+    private static volatile boolean running;
     private boolean visible;
     /** Whether the game is Android's top resumed activity, the one the controller's keys go to. */
     private boolean topResumed = true;
@@ -196,6 +199,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         unregisterBench();
         closePanel();
         panelKeys.clear();
+        releaseRunKeys();
         reportedGameId = Display.INVALID_DISPLAY;
         reportedAvailableId = Display.INVALID_DISPLAY;
         Log.i(DisplayRouting.TAG, "game-state resumed=false display=" + DisplayRouting.currentId(game));
@@ -537,6 +541,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         if (companion != null)
             companion.releaseForwardedInput();
         panelFocus = focused;
+        if (focused) releaseRunKeys();
         hatX = hatY = 0;
         gameHat = false;
         // The presentation stays unfocusable even while it has the controller:
@@ -590,9 +595,48 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
     }
 
+    /** Whether the player holds a run button (L2 or R2) for the game: asked by the game every frame it moves. */
+    public static boolean runHeld() {
+        return running;
+    }
+
+    private static boolean isShoulder(int key) {
+        return key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1;
+    }
+
+    private static boolean isTrigger(int key) {
+        return key == KeyEvent.KEYCODE_BUTTON_L2 || key == KeyEvent.KEYCODE_BUTTON_R2;
+    }
+
+    /**
+     * L2 and R2 outside the panel: running while held, as PokeDaisy's layout
+     * puts it on the lower shoulder buttons. They never reach the game.
+     */
+    private boolean dispatchRunKey(KeyEvent event, long identity) {
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (!runKeys.remove(identity)) return false;
+            running = !runKeys.isEmpty();
+            return true;
+        }
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        if (runKeys.contains(identity)) return true;
+        if (!GameSettings.triggerRun(game)) return false;
+        runKeys.add(identity);
+        running = true;
+        return true;
+    }
+
+    private void releaseRunKeys() {
+        runKeys.clear();
+        running = false;
+    }
+
     public boolean dispatchPanelKey(KeyEvent event) {
         int key = event.getKeyCode();
         long identity = ((long) event.getDeviceId() << 32) | (key & 0xffffffffL);
+        if (isTrigger(key) && (runKeys.contains(identity) || !panelFocus || battleIdle()
+                || !(view instanceof ExplorationPanel)))
+            return dispatchRunKey(event, identity);
         if (event.getAction() == KeyEvent.ACTION_UP) {
             if (!panelKeys.remove(identity)) return false;
             if (panelFocus && view instanceof ExplorationPanel)
@@ -601,7 +645,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         if (event.getRepeatCount() > 0 && !panelKeys.contains(identity)) return false;
-        if (key == KeyEvent.KEYCODE_BUTTON_SELECT && visible && gameArt != null) {
+        if ((key == KeyEvent.KEYCODE_BUTTON_SELECT || isShoulder(key) && GameSettings.shoulderPanel(game))
+                && visible && gameArt != null) {
             if (event.getRepeatCount() == 0) {
                 panelKeys.add(identity);
                 if (view == null) {

@@ -9,12 +9,13 @@ end
 
 module Android
   class << self
-    attr_accessor :answer, :asked, :fps
+    attr_accessor :answer, :asked, :fps, :run_held
     def bridge(command, value)
       if command == "fps"
         (self.fps ||= []) << value
         return ""
       end
+      return run_held ? "1" : "0" if command == "indigo.run.held"
       raise "unexpected bridge method #{command}" unless command == "indigo.menu.request"
       self.asked += 1
       answer
@@ -385,8 +386,49 @@ check(menu.redirect?, false, "the player chose the original menu")
 Android.answer = "ok"
 check(menu.redirect?, true, "the panel takes the menu")
 
+# L2 or R2 held on the controller: the game's own run rule sees its run button pressed.
+module Input
+  ACTION = :action
+  class << self
+    attr_accessor :pressed
+    def press?(button)
+      (pressed || []).include?(button)
+    end
+  end
+end
+module Graphics
+  class << self
+    attr_accessor :frame_count
+  end
+end
+Graphics.frame_count = 0
+class Game_Player
+  attr_accessor :always_run, :blocked
+  def can_run?
+    return false if blocked
+    always_run ^ Input.press?(Input::ACTION)
+  end
+end
 menu.install!
 menu.install!
+check(Game_Player.ancestors.count(IndigoAndroid::PauseMenu::PlayerRun), 1, "run hook installed once")
+runner = Game_Player.new
+Android.run_held = false
+check(runner.can_run?, false, "walks without the run button")
+Graphics.frame_count += 1
+Android.run_held = true
+check(runner.can_run?, true, "L2 held runs")
+check(Input.press?(Input::ACTION), false, "the run button is pressed only inside can_run?")
+runner.always_run = true
+check(runner.can_run?, false, "L2 held walks when the game is set to always run")
+runner.always_run = false
+runner.blocked = true
+check(runner.can_run?, false, "the game's own rules still stop running")
+runner.blocked = false
+Android.run_held = false
+check(runner.can_run?, true, "the answer is kept for the rest of the frame")
+Graphics.frame_count += 1
+check(runner.can_run?, false, "released on the next frame")
 check(Scene_Map.ancestors.count(IndigoAndroid::PauseMenu::MapMenuHook), 1, "hook installed once")
 $calls = []
 $game_temp.menu_calling = true

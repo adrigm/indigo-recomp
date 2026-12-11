@@ -10,7 +10,7 @@ Estado a 8 de diciembre de 2026, versión 0.2.0-beta.2. Este documento describe 
 | Motor | mkxp-z para ARM64 en el commit fijado, con SDL y Ruby; ejecuta los scripts de Añil en la pantalla de arriba | [runtime.lock.json](../runtime.lock.json), `patches/runtime/` |
 | Adaptadores Ruby | Se cargan con el juego. Publican lo que enseña el panel y ejecutan sus órdenes con las funciones del propio juego | `android/adapter/` |
 | Puente | `Android.bridge` (JNI): estado en JSON del juego al panel y una orden cada vez del panel al juego, con sesión y revisión | `PartyBridge`, `TeamFeed`, `ExplorationBridge` |
-| Panel | La pantalla de abajo: pestañas Inicio, Equipo, Mapa y Bolsa, vistas superpuestas (resumen, tarjeta, Pokédex, reglas) y combate | `android/companion/` |
+| Panel | La pantalla de abajo, al estilo de PokeDaisy: barra de estado, pestañas abajo (Inicio, Equipo, Dex, Mapa, Mochila, Más, Ajustes), vistas superpuestas (resumen, tarjeta, reglas) y combate | `android/companion/` |
 
 Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el panel vive en ese mismo proceso, así que no hace falta IPC entre ellos. Ajustes, el asistente y las actualizaciones corren en el proceso principal de la app.
 
@@ -20,7 +20,7 @@ Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el 
 
 ## Pantallas y entrada
 
-`GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa o Select). Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
+`GameDisplays` descubre las pantallas en cada arranque y abre el panel como una `Presentation` en la de abajo. `DisplayRouting` guarda la elección de Ajustes › Pantallas para el siguiente arranque. La `Presentation` nunca toma el foco: las teclas llegan por la ventana del juego, y `MainActivity` se las da primero al panel cuando el mando está en él (B en el mapa, L1/R1 o Select). L2/R2 nunca llegan al juego: mientras se mantienen, `GameDisplays.runHeld()` responde a `indigo.run.held` y el adaptador hace que `Game_Player#can_run?` vea pulsado el botón de correr del juego. Así un toque abajo no le quita el mando al juego. Sin segunda pantalla, el juego funciona con sus menús originales.
 
 ## Flujo de datos
 
