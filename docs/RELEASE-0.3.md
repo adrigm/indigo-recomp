@@ -1,6 +1,6 @@
 # Release 0.3
 
-Registro de pruebas de las betas de la 0.3. Las pruebas en la Thor de esta beta se hicieron desde el Mac del proyecto con una **compilación de diagnóstico** (`io.github.adrigm.indigo.diagnostic`, firmada con una clave local de prueba y con las bibliotecas nativas de la 0.2.0-beta.2, porque ningún cambio toca código nativo). La compilación de release, su firma y la instalación encima de la 0.2 se hacen en el PC del proyecto (WSL `IndigoBuild`) al publicarla. Ninguna prueba usó GitHub Actions ni la nube. Las capturas se quedan fuera del repositorio porque muestran el juego.
+Registro de pruebas de las betas de la 0.3. Las pruebas en la Thor de esta beta se hicieron desde el Mac del proyecto con una **compilación de diagnóstico** (`io.github.adrigm.indigo.diagnostic`, firmada con una clave local de prueba y con las bibliotecas nativas de la 0.2.0-beta.2, porque ningún cambio toca código nativo). La release también se compiló, firmó y empaquetó en el Mac, con el certificado nuevo de la 0.3 ([firma en el Mac](LOCAL-BUILDS.md#firma-en-el-mac)): las betas 0.2 se retiran y no se actualizan a esta. Ninguna prueba usó GitHub Actions ni la nube. Las capturas se quedan fuera del repositorio porque muestran el juego.
 
 ## 0.3.0-beta.1
 
@@ -23,5 +23,5 @@ La pantalla de abajo pasa a organizarse como PokeDaisy, el mapa de arriba usa to
 | Mapa panorámico | Exteriores, interiores, textos, tiendas, combates, imágenes de evento, evolución, objeto clave y el ajuste en marcha | Correcto en la Thor; detalle en [F7-POKEDAISY.md](F7-POKEDAISY.md#mapa-panorámico) |
 | Calidad de vida | Daño estimado, «MEJOR», lanzar y elegir Poké Ball, Pokémon de la zona con y sin el Mapa, Área y filtros de la Dex, botón ☰ | Correcto en la Thor; detalle en [F7-POKEDAISY.md](F7-POKEDAISY.md#calidad-de-vida) |
 | Partidas | Todas las pruebas sobre una copia de la partida, sin guardar | Sin cambios en las partidas |
-| Release firmada | Build de release, firma, empaquetado e instalación encima de la 0.2.0-beta.2 | En las notas de la release v0.3.0-beta.1, con sus hashes |
-| Actualización desde la app | Buscar actualizaciones desde la 0.2.0-beta.2 con la release publicada | Se comprobará al publicarla |
+| Release firmada | Build de release en el Mac con las bibliotecas nativas de la 0.2.0-beta.2 (mismos locks, mismas huellas), firma con el certificado nuevo, empaquetado e instalación limpia en la Thor con la partida restaurada | En las notas de la release v0.3.0-beta.1, con sus hashes |
+| Actualización desde la app | No aplica: el cambio de certificado obliga a instalar la 0.3 desde cero | Las siguientes versiones se actualizarán desde la 0.3 |
