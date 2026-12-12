@@ -19,6 +19,7 @@ import android.widget.TextView;
 import io.github.adrigm.indigo.display.DisplayRouting;
 import io.github.adrigm.indigo.display.GameSettings;
 import io.github.adrigm.indigo.display.IndigoTheme;
+import io.github.adrigm.indigo.display.Lang;
 import io.github.adrigm.indigo.recovery.SaveRecovery;
 
 import java.io.File;
@@ -38,6 +39,7 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AnilGame.rememberEdition(this);
         saves = new SaveRecovery(this, savedInstanceState);
 
         ScrollView scroll = new ScrollView(this);
@@ -48,45 +50,68 @@ public final class SettingsActivity extends Activity {
         column.setPadding(pad, pad, pad, pad);
         scroll.addView(column);
 
-        column.addView(IndigoTheme.text(this, "Ajustes", 26, IndigoTheme.TEXT, true));
-        section(column, "Juego");
-        row(column, "Pantallas", "Qué pantalla usa el juego y cuál el panel, desde el próximo arranque.",
+        column.addView(IndigoTheme.text(this, Lang.t("Ajustes", "Settings"), 26, IndigoTheme.TEXT, true));
+        section(column, Lang.t("Juego", "Game"));
+        row(column, Lang.t("Pantallas", "Screens"),
+                Lang.t("Qué pantalla usa el juego y cuál el panel, desde el próximo arranque.",
+                "Which screen the game uses and which the panel, from the next start."),
                 v -> DisplayRouting.showSettings(this));
-        switchRow(column, "Botones del mando", new String[]{"A confirma · B vuelve", "B confirma · A vuelve"},
-                GameSettings.SWAP_AB, false, false);
-        switchRow(column, "Mapa en la pantalla de arriba", new String[]{"Panorámico: ocupa todo el ancho y se ve más mapa", "4:3 original, con bandas a los lados"},
+        languageRow(column);
+        switchRow(column, Lang.t("Botones del mando", "Controller buttons"),
+                new String[]{Lang.t("A confirma · B vuelve", "A confirms · B goes back"),
+                Lang.t("B confirma · A vuelve", "B confirms · A goes back")}, GameSettings.SWAP_AB, false, false);
+        switchRow(column, Lang.t("Mapa en la pantalla de arriba", "Map on the top screen"),
+                new String[]{Lang.t("Panorámico: ocupa todo el ancho y se ve más mapa",
+                "Wide: fills the whole width and shows more of the map"),
+                Lang.t("4:3 original, con bandas a los lados", "Original 4:3, with bars on the sides")},
                 GameSettings.WIDE_MAP, true, true);
-        switchRow(column, "Botón L1", new String[]{"Turbo del juego (×1, ×2, ×2,5)", "Pasa el mando a la pantalla de abajo"},
+        switchRow(column, Lang.t("Botón L1", "L1 button"),
+                new String[]{Lang.t("Turbo del juego (×1, ×2, ×2,5)", "The game's turbo (×1, ×2, ×2.5)"),
+                Lang.t("Pasa el mando a la pantalla de abajo", "Passes the controller to the bottom screen")},
                 GameSettings.L1_TURBO, true, true);
-        switchRow(column, "Botón R1", new String[]{"Pasa el mando a la pantalla de abajo", "R del juego"},
+        switchRow(column, Lang.t("Botón R1", "R1 button"),
+                new String[]{Lang.t("Pasa el mando a la pantalla de abajo",
+                "Passes the controller to the bottom screen"), Lang.t("R del juego", "The game's R")},
                 GameSettings.SHOULDER_PANEL, true, true);
-        switchRow(column, "Botones L2 y R2", new String[]{"Correr mientras los mantienes", "Sin uso"},
-                GameSettings.TRIGGER_RUN, true, true);
-        switchRow(column, "Botón B en el mapa", new String[]{"Menú en la pantalla de abajo", "Menú original arriba"},
-                GameSettings.B_OPENS_PANEL, true, true);
-        switchRow(column, "Mando en combate", new String[]{"En la pantalla de abajo", "En la pantalla del juego"},
-                GameSettings.BATTLE_ON_PANEL, true, true);
-        switchRow(column, "Sonidos del panel", new String[]{"Con los sonidos del juego", "Sin sonido"},
-                GameSettings.PANEL_SOUNDS, true, true);
-        section(column, "Datos");
-        row(column, "Copias de partidas", "Exporta, importa o recupera tus partidas.",
-                v -> whenGameClosed("Copias de partidas", SAVES));
+        switchRow(column, Lang.t("Botones L2 y R2", "L2 and R2 buttons"),
+                new String[]{Lang.t("Correr mientras los mantienes", "Run while you hold them"),
+                Lang.t("Sin uso", "Unused")}, GameSettings.TRIGGER_RUN, true, true);
+        switchRow(column, Lang.t("Botón B en el mapa", "B button on the map"),
+                new String[]{Lang.t("Menú en la pantalla de abajo", "Menu on the bottom screen"),
+                Lang.t("Menú original arriba", "Original menu on top")}, GameSettings.B_OPENS_PANEL, true, true);
+        switchRow(column, Lang.t("Mando en combate", "Controller in battle"),
+                new String[]{Lang.t("En la pantalla de abajo", "On the bottom screen"),
+                Lang.t("En la pantalla del juego", "On the game's screen")}, GameSettings.BATTLE_ON_PANEL, true, true);
+        switchRow(column, Lang.t("Sonidos del panel", "Panel sounds"),
+                new String[]{Lang.t("Con los sonidos del juego", "With the game's sounds"),
+                Lang.t("Sin sonido", "No sound")}, GameSettings.PANEL_SOUNDS, true, true);
+        section(column, Lang.t("Datos", "Data"));
+        row(column, Lang.t("Copias de partidas", "Save backups"),
+                Lang.t("Exporta, importa o recupera tus partidas.", "Export, import or restore your saves."),
+                v -> whenGameClosed(Lang.t("Copias de partidas", "Save backups"), SAVES));
         if ("io.github.adrigm.indigo".equals(getPackageName()))
-            row(column, "Buscar actualizaciones", "Consulta las versiones publicadas del proyecto.",
+            row(column, Lang.t("Buscar actualizaciones", "Check for updates"),
+                    Lang.t("Consulta las versiones publicadas del proyecto.", "See the project's published versions."),
                     v -> io.github.adrigm.indigo.update.ReleaseUpdates.show(this));
-        row(column, "Volver a importar el juego", "Prepara otra vez tu copia de Añil. Las partidas se conservan.",
-                v -> whenGameClosed("Volver a importar", REIMPORT));
-        section(column, "Avanzado");
-        row(column, "Biblioteca de mkxp-z", "El lanzador genérico del motor, con su gestor de archivos.",
+        row(column, Lang.t("Volver a importar el juego", "Import the game again"),
+                Lang.t("Prepara otra vez tu copia del juego o cambia de edición. Las partidas se conservan.",
+                "Prepares your copy of the game again or switches edition. Your saves are kept."),
+                v -> whenGameClosed(Lang.t("Volver a importar", "Import again"), REIMPORT));
+        section(column, Lang.t("Avanzado", "Advanced"));
+        row(column, Lang.t("Biblioteca de mkxp-z", "mkxp-z library"),
+                Lang.t("El lanzador genérico del motor, con su gestor de archivos.",
+                "The engine's generic launcher, with its file manager."),
                 v -> startActivity(new Intent(this, com.hatkid.mkxpz.launcher.LauncherActivity.class)));
 
         File game = AnilGame.find(this);
-        TextView about = IndigoTheme.text(this, version() + (game == null ? " · sin juego preparado" : ""),
+        TextView about = IndigoTheme.text(this,
+                version() + (game == null ? Lang.t(" · sin juego preparado", " · no game prepared") : ""),
                 12, IndigoTheme.MUTED, false);
         about.setGravity(Gravity.CENTER);
         column.addView(about, params(28));
-        TextView hint = IndigoTheme.text(this, "Con el juego cerrado, mantén pulsado el icono de la app para abrir Ajustes.",
-                12, IndigoTheme.MUTED, false);
+        TextView hint = IndigoTheme.text(this,
+                Lang.t("Con el juego cerrado, mantén pulsado el icono de la app para abrir Ajustes.",
+                "With the game closed, press and hold the app icon to open Settings."), 12, IndigoTheme.MUTED, false);
         hint.setGravity(Gravity.CENTER);
         column.addView(hint, params(6));
         setContentView(scroll);
@@ -102,8 +127,9 @@ public final class SettingsActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this).setTitle(title)
-                .setMessage("Para esto hay que cerrar el juego. Lo que no hayas guardado se perderá.")
-                .setPositiveButton("Cerrar el juego", (dialog, which) -> closeGame(then))
+                .setMessage(Lang.t("Para esto hay que cerrar el juego. Lo que no hayas guardado se perderá.",
+                        "This needs the game closed. Anything you have not saved will be lost."))
+                .setPositiveButton(Lang.t("Cerrar el juego", "Close the game"), (dialog, which) -> closeGame(then))
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -135,8 +161,9 @@ public final class SettingsActivity extends Activity {
                     if (SystemClock.uptimeMillis() < deadline) {
                         main.postDelayed(this, 200);
                     } else {
-                        new AlertDialog.Builder(SettingsActivity.this).setTitle("Cerrar el juego")
-                                .setMessage("No se pudo cerrar el juego. Ciérralo con Salir en su menú y vuelve a intentarlo.")
+                        new AlertDialog.Builder(SettingsActivity.this).setTitle(Lang.t("Cerrar el juego",
+                                "Close the game"))
+                                .setMessage(Lang.t("No se pudo cerrar el juego. Ciérralo con Salir en su menú y vuelve a intentarlo.", "The game could not be closed. Close it with Exit in its menu and try again."))
                                 .setPositiveButton(android.R.string.ok, null).show();
                     }
                     return;
@@ -147,6 +174,26 @@ public final class SettingsActivity extends Activity {
                 finish();
             }
         }, 200);
+    }
+
+    /**
+     * The app's language. Its name is in both languages, so it can be found
+     * from either. A change rebuilds the screen; the bottom screen picks it up
+     * on its own.
+     */
+    private void languageRow(LinearLayout column) {
+        String[] codes = {Lang.AUTO, Lang.SPANISH, Lang.ENGLISH};
+        String[] names = {Lang.t("Automático: el del juego", "Automatic: the game's"), "Español", "English"};
+        int current = java.util.Arrays.asList(codes).indexOf(GameSettings.language(this));
+        int chosen = current < 0 ? 0 : current;
+        String title = "Idioma · Language";
+        row(column, title, names[chosen], v -> new AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(names, chosen, (dialog, choice) -> {
+                    dialog.dismiss();
+                    GameSettings.setLanguage(this, GameSettings.LANGUAGE, codes[choice]);
+                    recreate();
+                })
+                .setNegativeButton(android.R.string.cancel, null).show());
     }
 
     /**

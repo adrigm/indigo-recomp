@@ -55,7 +55,7 @@ final class MapPage extends PixelView {
     MapPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Mapa");
+        setContentDescription(Lang.t("Mapa", "Map"));
     }
 
     void setSounds(MenuSounds value) {
@@ -321,8 +321,8 @@ final class MapPage extends PixelView {
         String place = position == null ? null : clean(position.area);
         java.util.List<ExplorationState.FlyPoint> points = position == null ? null : position.fly;
         String target = points != null && flyCursor >= 0 && flyCursor < points.size() ? points.get(flyCursor).name : null;
-        setContentDescription("Mapa" + (place == null ? "" : ". " + place)
-                + (target == null ? "" : ". Volar a " + target));
+        setContentDescription(Lang.t("Mapa", "Map") + (place == null ? "" : ". " + place)
+                + (target == null ? "" : Lang.t(". Volar a ", ". Fly to ") + target));
     }
 
     // ------------------------------------------------------------------ drawing
@@ -350,8 +350,9 @@ final class MapPage extends PixelView {
             DaisyStyle.bar(pixels, boxX + 3, boxY + 3, boxWidth - 6, 26);
             String area = clean(position.area);
             int[] count = WildList.caught(position);
-            String title = "POKÉMON DE " + (area == null ? "ESTA ZONA" : area.toUpperCase(java.util.Locale.ROOT));
-            String tally = count[0] + "/" + count[1] + " capturados";
+            String title = area == null ? Lang.t("POKÉMON DE ESTA ZONA", "POKÉMON IN THIS AREA")
+                    : Lang.t("POKÉMON DE ", "POKÉMON IN ") + area.toUpperCase(java.util.Locale.ROOT);
+            String tally = count[0] + "/" + count[1] + Lang.t(" capturados", " caught");
             int tallyWidth = pixels.measure(small, tally) + 8;
             DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, title, boxWidth - 28 - tallyWidth), title, boxX + 12,
                     boxY + 3, boxWidth - 28 - tallyWidth, 26, Pixels.LEFT, DaisyStyle.WHITE);
@@ -403,7 +404,7 @@ final class MapPage extends PixelView {
         String place = position == null ? null : clean(position.area);
         if (!wildShown && flyCursor >= 0 && flyCursor < flights().size()) {
             String target = clean(flights().get(flyCursor).name);
-            place = "Destino: " + (target == null ? "sin nombre" : target);
+            place = Lang.t("Destino: ", "Destination: ") + (target == null ? Lang.t("sin nombre", "no name") : target);
         }
         String status = status();
         int line = Math.min(30, (infoHeight - 16) / 2);
@@ -411,18 +412,23 @@ final class MapPage extends PixelView {
             pixels.text(font, place, MARGIN + 14, infoY + 8, width - 2 * MARGIN - 28, line, Pixels.LEFT,
                     PanelStyle.base(dark, true), PanelStyle.shadow(dark, true));
         boolean wild = WildList.any(position) && !mapMissing();
-        String hint = canOpen ? "A: abrir el mapa del juego" : status;
+        String gameMap = Lang.t(" · X: mapa del juego", " · X: game map");
+        String hint = canOpen ? Lang.t("A: abrir el mapa del juego", "A: open the game's map") : status;
         if (!flights().isEmpty())
-            hint = "Cruceta: " + (wild ? "destino" : "elegir destino") + " · A: volar" + (canOpen ? " · X: mapa del juego" : "");
+            hint = Lang.t("Cruceta: ",
+                    "D-pad: ") + (wild ? Lang.t("destino", "place") : Lang.t("elegir destino", "choose a place"))
+                    + Lang.t(" · A: volar", " · A: fly") + (canOpen ? gameMap : "");
         else if (canOpen && status != null) hint = status + " · " + hint;
         if (wildShown)
-            hint = (wild ? "Y: mapa · " : "") + "Silueta: sin ver · Gris: visto · Color: capturado";
+            hint = (wild ? Lang.t("Y: mapa · ", "Y: map · ") : "")
+                    + Lang.t("Silueta: sin ver · Gris: visto · Color: capturado",
+                            "Shadow: not seen · Grey: seen · Colour: caught");
         else if (wild)
-            hint = (hint == null ? "" : hint + " · ") + "Y: Pokémon de la zona";
+            hint = (hint == null ? "" : hint + " · ") + Lang.t("Y: Pokémon de la zona", "Y: Pokémon in the area");
         // A hint too long for the line loses what comes last, not its start: keep the beginning legible.
         int hintWidth = width - 2 * MARGIN - 28;
-        if (hint != null && pixels.measure(small, hint) > hintWidth && hint.contains(" · X: mapa del juego"))
-            hint = hint.replace(" · X: mapa del juego", " · X: mapa");
+        if (hint != null && pixels.measure(small, hint) > hintWidth && hint.contains(gameMap))
+            hint = hint.replace(gameMap, Lang.t(" · X: mapa", " · X: map"));
         if (hint != null)
             pixels.text(small, hint, MARGIN + 14, infoY + 8 + line, hintWidth, line, Pixels.LEFT,
                     PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));
@@ -456,7 +462,8 @@ final class MapPage extends PixelView {
     /** "¿Volar a …?" with Sí and No, in the player's menu frame. */
     private void confirm(Pixels pixels, Pixels.Font font, int left) {
         ExplorationState.FlyPoint point = flights().get(flyCursor);
-        String question = "¿Volar a " + (point.name == null ? "este lugar" : point.name) + "?";
+        String question = Lang.t("¿Volar a ",
+                "Fly to ") + (point.name == null ? Lang.t("este lugar", "this place") : point.name) + "?";
         int boxWidth = 360, boxHeight = 64;
         int x = left + (SCREEN_WIDTH - boxWidth) / 2, y = TOP + SCREEN_HEIGHT - 16 - boxHeight - 112;
         boolean dark = PanelStyle.window(pixels, art, x, y, boxWidth, boxHeight);
@@ -466,7 +473,7 @@ final class MapPage extends PixelView {
         int ax = x + boxWidth - answersWidth, ay = y + boxHeight + 4;
         boolean answersDark = PanelStyle.window(pixels, art, ax, ay, answersWidth, answersHeight);
         Bitmap arrow = image(GameFiles.UI, "sel_arrow");
-        String[] labels = {"Sí", "No"};
+        String[] labels = {Lang.t("Sí", "Yes"), "No"};
         for (int i = 0; i < 2; i++) {
             int rowY = ay + 16 + i * 32;
             answerBoxes[i] = new int[]{ax, rowY, answersWidth, 32};
@@ -492,17 +499,21 @@ final class MapPage extends PixelView {
     }
 
     private String message() {
-        if (!connected) return "En pausa";
-        if (position == null) return "Cargando…";
+        if (!connected) return Lang.t("En pausa", "Paused");
+        if (position == null) return Lang.t("Cargando…", "Loading…");
         if (clean(position.imagePath) == null)
-            return position.mapUnlocked ? "No hay mapa de esta zona." : "Necesitas el mapa o la Pokégear.";
-        if (map == null) return loading ? "Cargando mapa…" : "Mapa no disponible.";
+            return position.mapUnlocked ? Lang.t("No hay mapa de esta zona.",
+                    "There is no map of this area.") : Lang.t("Necesitas el mapa o la Pokégear.",
+                    "You need the Town Map or the Pokégear.");
+        if (map == null) return loading ? Lang.t("Cargando mapa…", "Loading map…") : Lang.t("Mapa no disponible.",
+                "Map not available.");
         return null;
     }
 
     private String status() {
         if (!connected || position == null || map == null) return null;
-        if (position.iconX == null || position.iconY == null) return "Sin posición en el mapa.";
+        if (position.iconX == null || position.iconY == null) return Lang.t("Sin posición en el mapa.",
+                "No position on the map.");
         return null;
     }
 

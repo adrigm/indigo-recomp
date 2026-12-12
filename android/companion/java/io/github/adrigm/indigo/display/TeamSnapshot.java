@@ -48,6 +48,11 @@ public final class TeamSnapshot {
     public final String menuSkin;
     /** The game's sound effect volume, 0 to 100, or -1 when unknown. */
     public final int seVolume;
+    /**
+     * The language the game runs in: es or en; empty when the game has no
+     * choice of language (the Spanish edition); null when it is not known yet.
+     */
+    public final String language;
 
     private TeamSnapshot(String sessionId, long revision, String scene,
             List<String> capabilities, List<Member> party, JSONObject root) throws JSONException {
@@ -71,6 +76,8 @@ public final class TeamSnapshot {
         String skin = look == null || look.isNull("menuSkin") ? null : string(look, "menuSkin", 64, false);
         menuSkin = skin != null && skin.matches("[A-Za-z0-9 _.'()+-]{1,64}") ? skin : null;
         seVolume = look == null || look.isNull("seVolume") ? -1 : integer(look, "seVolume", 0, 100);
+        language = look == null || !look.has("language") || look.isNull("language") ? null
+                : Lang.fromGame(string(look, "language", 16, true));
     }
 
     public static final class Member {

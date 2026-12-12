@@ -53,7 +53,7 @@ final class DexPage extends PixelView {
     private final int[][] stripBoxes = new int[4][];
     private final List<int[]> rowBoxes = new ArrayList<>();
     /** The list's filter: which species, a type's row (-1 for any) and an initial (0 for any). */
-    private static final String[] STATUS_NAMES = {"Todas", "Capturadas", "Sin capturar", "No vistas"};
+    private static final int STATUS_COUNT = 4;
     private static final char[] STATUS_CODES = {'a', 'o', 'u', 'n'};
     private static final int FILTER_ROWS = 4, FILTER_ROW = 34;
     private int status, typeRow = -1;
@@ -240,7 +240,7 @@ final class DexPage extends PixelView {
 
     /** Steps one of the filter's rows: which species, the type, the initial. */
     private void changeFilter(int row, int step) {
-        if (row == 0) status = (status + step + STATUS_NAMES.length) % STATUS_NAMES.length;
+        if (row == 0) status = (status + step + STATUS_COUNT) % STATUS_COUNT;
         else if (row == 1) {
             // Any type, then each type the game has, in its order.
             int index = -1;
@@ -283,8 +283,14 @@ final class DexPage extends PixelView {
         redraw();
     }
 
+    private static String statusName(int status) {
+        String[] names = {Lang.t("Todas", "All"), Lang.t("Capturadas", "Caught"), Lang.t("Sin capturar", "Not caught"),
+                Lang.t("No vistas", "Not seen")};
+        return names[status];
+    }
+
     private String typeName() {
-        if (typeRow < 0) return "Todos";
+        if (typeRow < 0) return Lang.t("Todos", "All");
         for (DexState.TypeChoice choice : types) if (choice.row == typeRow) return choice.name;
         return "—";
     }
@@ -293,9 +299,10 @@ final class DexPage extends PixelView {
     private String filterSummary() {
         if (!filtered()) return null;
         StringBuilder text = new StringBuilder();
-        if (status != 0) text.append(STATUS_NAMES[status]);
-        if (typeRow >= 0) text.append(text.length() > 0 ? ", " : "").append("tipo ").append(typeName());
-        if (letter != 0) text.append(text.length() > 0 ? ", " : "").append("por ")
+        if (status != 0) text.append(statusName(status));
+        if (typeRow >= 0) text.append(text.length() > 0 ? ", " : "").append(Lang.t("tipo ",
+                "type ")).append(typeName());
+        if (letter != 0) text.append(text.length() > 0 ? ", " : "").append(Lang.t("por ", "starting "))
                 .append(Character.toUpperCase(letter));
         return text.toString();
     }
@@ -435,17 +442,18 @@ final class DexPage extends PixelView {
 
     private void describe() {
         if (mode == CHOOSE) {
-            setContentDescription("Pokédex. Elige una Pokédex");
+            setContentDescription(Lang.t("Pokédex. Elige una Pokédex", "Pokédex. Choose a Pokédex"));
             return;
         }
         if (filtering) {
-            setContentDescription("Pokédex. Filtro: " + (filtered() ? filterSummary() : "ninguno"));
+            setContentDescription(Lang.t("Pokédex. Filtro: ",
+                    "Pokédex. Filter: ") + (filtered() ? filterSummary() : Lang.t("ninguno", "none")));
             return;
         }
         DexState.Row row = row(cursor);
-        String name = row == null ? "" : row.seen ? row.name : "desconocido";
-        setContentDescription("Pokédex" + (mode == ENTRY ? (entryPage == AREA_PAGE ? ", área de " : ", ficha de ") : ", ")
-                + name);
+        String name = row == null ? "" : row.seen ? row.name : Lang.t("desconocido", "unknown");
+        setContentDescription("Pokédex" + (mode == ENTRY ? (entryPage == AREA_PAGE ? Lang.t(", área de ", ", area of ")
+                : Lang.t(", ficha de ", ", entry of ")) : ", ") + name);
     }
 
     // ------------------------------------------------------------------ drawing
@@ -465,29 +473,34 @@ final class DexPage extends PixelView {
         String[] labels;
         boolean[] enabled;
         if (!connected || mode == CHOOSE && waiting) {
-            pixels.text(font, connected ? "Cargando…" : "En pausa", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER,
-                    WHITE, BLACK);
-            labels = new String[]{null, null, "B: Volver"};
+            pixels.text(font, connected ? Lang.t("Cargando…", "Loading…") : Lang.t("En pausa", "Paused"), x0, y0 + 160,
+                    SCREEN_WIDTH, 40, Pixels.CENTER, WHITE, BLACK);
+            labels = new String[]{null, null, Lang.t("B: Volver", "B: Back")};
             enabled = null;
         } else if (mode == CHOOSE) {
             menu(pixels, font, x0, y0);
-            labels = new String[]{null, null, "B: Volver"};
+            labels = new String[]{null, null, Lang.t("B: Volver", "B: Back")};
             enabled = null;
         } else if (mode == LIST) {
             list(pixels, font, x0, y0);
             if (filtering) filters(pixels, font, small, x0, y0);
-            labels = new String[]{"◀ Página", "▶ Página", "B: Volver", "X: Filtro"};
+            labels = new String[]{Lang.t("◀ Página", "◀ Page"), Lang.t("▶ Página", "▶ Page"),
+                    Lang.t("B: Volver", "B: Back"), Lang.t("X: Filtro", "X: Filter")};
             enabled = new boolean[]{cursor > 0, page != null && cursor < page.count - 1, true, true};
         } else {
             if (entryPage == AREA_PAGE) area(pixels, font, x0, y0);
             else entry(pixels, font, x0, y0);
-            labels = new String[]{"▲ Anterior", "▼ Siguiente", "B: Lista", entryPage == AREA_PAGE ? "◀ Info" : "▶ Área"};
+            labels = new String[]{Lang.t("▲ Anterior", "▲ Previous"), Lang.t("▼ Siguiente", "▼ Next"),
+                    Lang.t("B: Lista", "B: List"), entryPage == AREA_PAGE ? "◀ Info" : Lang.t("▶ Área", "▶ Area")};
             enabled = null;
         }
         String summary = filterSummary();
-        String text = mode != LIST ? null : filtering ? "Cruceta: cambiar · A: cerrar · B: cerrar"
-                : summary != null ? "Filtro: " + summary + " · A: ver la ficha"
-                : "A: ver la ficha de la especie elegida · X: filtrar la lista";
+        String text = mode != LIST ? null : filtering ? Lang.t("Cruceta: cambiar · A: cerrar · B: cerrar",
+                "D-pad: change · A: close · B: close")
+                : summary != null ? Lang.t("Filtro: ", "Filter: ") + summary + Lang.t(" · A: ver la ficha",
+                        " · A: see the entry")
+                : Lang.t("A: ver la ficha de la especie elegida · X: filtrar la lista",
+                        "A: see the chosen species' entry · X: filter the list");
         ScreenStrip.draw(pixels, art, small, width, height, y0 + SCREEN_HEIGHT + ScreenStrip.GAP, text, labels,
                 enabled, stripBoxes);
     }
@@ -502,8 +515,10 @@ final class DexPage extends PixelView {
         boolean dark = PanelStyle.window(pixels, art, bx, by, boxWidth, boxHeight);
         int base = PanelStyle.base(dark, true), shadow = PanelStyle.shadow(dark, true);
         int muted = PanelStyle.base(dark, false), mutedShadow = PanelStyle.shadow(dark, false);
-        String[] names = {"Especies", "Tipo", "Inicial", "Quitar el filtro"};
-        String[] values = {STATUS_NAMES[status], typeName(), letter == 0 ? "Todas" : String.valueOf(Character.toUpperCase(letter)), null};
+        String[] names = {Lang.t("Especies", "Species"), Lang.t("Tipo", "Type"), Lang.t("Inicial", "Initial"),
+                Lang.t("Quitar el filtro", "Clear the filter")};
+        String[] values = {statusName(status), typeName(),
+                letter == 0 ? Lang.t("Todas", "All") : String.valueOf(Character.toUpperCase(letter)), null};
         Bitmap arrow = image(GameFiles.UI, "sel_arrow");
         for (int i = 0; i < FILTER_ROWS; i++) {
             int y = by + 12 + i * FILTER_ROW;
@@ -516,8 +531,12 @@ final class DexPage extends PixelView {
                 pixels.text(font, "◀ " + values[i] + " ▶", bx + 160, y, boxWidth - 176, FILTER_ROW, Pixels.CENTER,
                         base, shadow);
         }
-        pixels.text(small, typeRow >= 0 ? "El tipo solo se sabe de las capturadas."
-                : letter != 0 ? "La inicial solo se sabe de las vistas." : "Toca un lado de la fila para cambiarla.",
+        pixels.text(small,
+                typeRow >= 0 ? Lang.t("El tipo solo se sabe de las capturadas.",
+                "Only caught species have a known type.")
+                : letter != 0 ? Lang.t("La inicial solo se sabe de las vistas.",
+                        "Only seen species have a known initial.") : Lang.t("Toca un lado de la fila para cambiarla.",
+                        "Tap a side of the row to change it."),
                 bx + 16, by + boxHeight - 34, boxWidth - 32, 22, Pixels.CENTER, muted, mutedShadow);
     }
 
@@ -530,18 +549,21 @@ final class DexPage extends PixelView {
         Bitmap overlay = image(DEX, "overlay_area");
         if (overlay != null) pixels.image(overlay, x0, y0);
         if (e == null) {
-            pixels.text(font, "Cargando…", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER, WHITE, BLACK);
+            pixels.text(font, Lang.t("Cargando…", "Loading…"), x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER, WHITE,
+                    BLACK);
             return;
         }
         pageBar(pixels, x0, y0);
         pixels.textAt(font, e.name, x0 + 414, y0 + 50, Pixels.CENTER, BASE, SHADOW);
-        pixels.textAt(font, "Área de " + e.name, x0 + SCREEN_WIDTH / 2, y0 + 358, Pixels.CENTER, BASE, SHADOW);
+        pixels.textAt(font, Lang.t("Área de ", "Area of ") + e.name, x0 + SCREEN_WIDTH / 2, y0 + 358, Pixels.CENTER,
+                BASE, SHADOW);
         List<DexState.Place> places = e.places == null ? Collections.emptyList() : e.places;
         if (places.isEmpty() && e.unvisited == 0) {
             Bitmap none = image(DEX, "overlay_areanone");
             if (none != null) pixels.image(none, x0 + 108, y0 + 188);
-            pixels.textAt(font, e.places == null ? "Área sin datos" : "Área desconocida", x0 + SCREEN_WIDTH / 2,
-                    y0 + SCREEN_HEIGHT / 2 + 6, Pixels.CENTER, BASE, SHADOW);
+            pixels.textAt(font,
+                    e.places == null ? Lang.t("Área sin datos", "No area data") : Lang.t("Área desconocida",
+                    "Area unknown"), x0 + SCREEN_WIDTH / 2, y0 + SCREEN_HEIGHT / 2 + 6, Pixels.CENTER, BASE, SHADOW);
             return;
         }
         int rowTop = y0 + 88, rowHeight = 30, rows = (y0 + 340 - rowTop) / rowHeight;
@@ -558,11 +580,16 @@ final class DexPage extends PixelView {
         }
         int more = places.size() - shown;
         String rest = null;
-        if (more > 0 && e.unvisited > 0) rest = "Y " + more + " sitios más, y " + e.unvisited + " sin visitar.";
-        else if (more > 0) rest = "Y " + more + (more == 1 ? " sitio más." : " sitios más.");
+        if (more > 0 && e.unvisited > 0)
+            rest = Lang.f("Y %d sitios más, y %d sin visitar.", "And %d more places, and %d not visited.", more,
+                    e.unvisited);
+        else if (more > 0)
+            rest = more == 1 ? Lang.t("Y 1 sitio más.", "And 1 more place.")
+                    : Lang.f("Y %d sitios más.", "And %d more places.", more);
         else if (e.unvisited > 0)
-            rest = (places.isEmpty() ? "Vive en " : "Y en ") + e.unvisited
-                    + (e.unvisited == 1 ? " sitio que aún no has visitado." : " sitios que aún no has visitado.");
+            rest = (places.isEmpty() ? Lang.t("Vive en ", "It lives in ") : Lang.t("Y en ", "And in ")) + e.unvisited
+                    + (e.unvisited == 1 ? Lang.t(" sitio que aún no has visitado.", " place you have not visited yet.")
+                    : Lang.t(" sitios que aún no has visitado.", " places you have not visited yet."));
         if (rest != null)
             pixels.text(font, rest, x0 + 30, rowTop + shown * rowHeight, SCREEN_WIDTH - 60, rowHeight, Pixels.LEFT,
                     AREA_METHOD, BLACK);
@@ -571,8 +598,8 @@ final class DexPage extends PixelView {
     /** The choice of Pokédex, with what has been seen and caught in each. */
     private void menu(Pixels pixels, Pixels.Font font, int x0, int y0) {
         // The heading window at (247, 136), its text inside the frame.
-        pixels.text(font, "VISTOS     OBTENIDOS", x0 + 247 + 16, y0 + 136 + 16, 250 - 32, MENU_ROW, Pixels.LEFT,
-                WHITE, MENU_SHADOW);
+        pixels.text(font, Lang.t("VISTOS     OBTENIDOS", "SEEN       OWNED"), x0 + 247 + 16, y0 + 136 + 16, 250 - 32,
+                MENU_ROW, Pixels.LEFT, WHITE, MENU_SHADOW);
         int count = choices.size() + 1;
         if (menuCursor < menuTop) menuTop = menuCursor;
         if (menuCursor >= menuTop + MENU_ROWS) menuTop = menuCursor - MENU_ROWS + 1;
@@ -582,7 +609,7 @@ final class DexPage extends PixelView {
             int x = x0 + MENU_X, y = y0 + MENU_Y + (i - menuTop) * MENU_ROW;
             rowBoxes.add(new int[]{x, y, SCREEN_WIDTH - 84 - 32, MENU_ROW, i});
             if (i == menuCursor && arrow != null) pixels.image(arrow, x, y + (MENU_ROW - arrow.getHeight()) / 2);
-            String name = i < choices.size() ? choices.get(i).name : "Salir";
+            String name = i < choices.size() ? choices.get(i).name : Lang.t("Salir", "Exit");
             pixels.text(font, name, x + 16, y, 220, MENU_ROW, Pixels.LEFT, WHITE, BLACK);
             if (i >= choices.size()) continue;
             DexState.Choice choice = choices.get(i);
@@ -600,7 +627,8 @@ final class DexPage extends PixelView {
         String title = page != null ? page.name : nameOf(dex);
         pixels.textAt(font, title, x0 + 296, y0 + 10, Pixels.CENTER, WHITE, BLACK);
         if (page == null) {
-            pixels.text(font, "Cargando…", x0 + 206, y0 + 160, 276, 40, Pixels.CENTER, BASE, SHADOW);
+            pixels.text(font, Lang.t("Cargando…", "Loading…"), x0 + 206, y0 + 160, 276, 40, Pixels.CENTER, BASE,
+                    SHADOW);
             return;
         }
         DexState.Row chosen = row(cursor);
@@ -612,11 +640,11 @@ final class DexPage extends PixelView {
             centredFrontSprite(pixels, UNKNOWN, x0 + 112, y0 + 196, 224, 216);
         }
         if (page.count == 0)
-            pixels.text(font, "Ninguna especie con este filtro.", x0 + 206, y0 + 160, 276, 40, Pixels.CENTER, BASE,
-                    SHADOW);
-        pixels.textAt(font, "Avistados:", x0 + 26, y0 + 314, Pixels.LEFT, BASE, SHADOW);
+            pixels.text(font, Lang.t("Ninguna especie con este filtro.", "No species with this filter."), x0 + 206,
+                    y0 + 160, 276, 40, Pixels.CENTER, BASE, SHADOW);
+        pixels.textAt(font, Lang.t("Avistados:", "Seen:"), x0 + 26, y0 + 314, Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, Integer.toString(page.seen), x0 + 136, y0 + 314, Pixels.LEFT, BASE, SHADOW);
-        pixels.textAt(font, "Capturados:", x0 + 26, y0 + 346, Pixels.LEFT, BASE, SHADOW);
+        pixels.textAt(font, Lang.t("Capturados:", "Owned:"), x0 + 26, y0 + 346, Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, Integer.toString(page.owned), x0 + 152, y0 + 346, Pixels.LEFT, BASE, SHADOW);
         if (cursor < top) top = cursor;
         if (cursor >= top + LIST_ROWS) top = cursor - LIST_ROWS + 1;
@@ -653,7 +681,8 @@ final class DexPage extends PixelView {
     private void entry(Pixels pixels, Pixels.Font font, int x0, int y0) {
         DexState.Entry e = entry != null && entry.position == cursor ? entry : null;
         if (e == null) {
-            pixels.text(font, "Cargando…", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER, BASE, SHADOW);
+            pixels.text(font, Lang.t("Cargando…", "Loading…"), x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER, BASE,
+                    SHADOW);
             return;
         }
         pageBar(pixels, x0, y0);
@@ -661,9 +690,12 @@ final class DexPage extends PixelView {
         if (e.owned) pixels.image(image(DEX, "icon_own"), x0 + 212, y0 + 44);
         pixels.textAt(font, String.format(Locale.ROOT, "%03d  %s", e.number, e.name), x0 + 246, y0 + 48, Pixels.LEFT,
                 WHITE, BLACK);
-        pixels.textAt(font, "Pokémon " + (e.owned ? e.category : "?????"), x0 + 246, y0 + 80, Pixels.LEFT, BASE, SHADOW);
-        pixels.textAt(font, "Altura", x0 + 314, y0 + 164, Pixels.LEFT, BASE, SHADOW);
-        pixels.textAt(font, "Peso", x0 + 314, y0 + 196, Pixels.LEFT, BASE, SHADOW);
+        // "Pokémon Semilla" in Spanish, "Seed Pokémon" in English.
+        String category = e.owned ? e.category : "?????";
+        pixels.textAt(font, Lang.english() ? category + " Pokémon" : "Pokémon " + category, x0 + 246, y0 + 80,
+                Pixels.LEFT, BASE, SHADOW);
+        pixels.textAt(font, Lang.t("Altura", "Height"), x0 + 314, y0 + 164, Pixels.LEFT, BASE, SHADOW);
+        pixels.textAt(font, Lang.t("Peso", "Weight"), x0 + 314, y0 + 196, Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, e.owned ? String.format(Locale.ROOT, "%.1f m", e.height / 10f) : "????.? m",
                 x0 + 470, y0 + 164, Pixels.RIGHT, BASE, SHADOW);
         pixels.textAt(font, e.owned ? String.format(Locale.ROOT, "%.1f kg", e.weight / 10f) : "????.? kg",

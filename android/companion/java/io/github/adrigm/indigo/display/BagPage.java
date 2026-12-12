@@ -83,8 +83,7 @@ final class BagPage extends PixelView {
     private static final int STATUS_WIDTH = 44, STATUS_HEIGHT = 16;
 
     private static final int KEEP = 0, FIRST = 1, LAST = 2;
-    /** The Bag's last row, after the last item of a pocket. */
-    private static final String CLOSE = "CERRAR MOCHILA";
+    /** The id of the Bag's last row. */
     private static final String CLOSE_ID = "\u0000close";
     /** How long a pocket or page asked for holds the cursor before it may be asked again. */
     private static final long PATIENCE = 1500;
@@ -97,7 +96,7 @@ final class BagPage extends PixelView {
     private final List<int[]> pocketBoxes = new ArrayList<>();
     private final List<int[]> commandBoxes = new ArrayList<>();
     private MenuSounds sounds;
-    private String message = "Cargando…";
+    private String message = Lang.t("Cargando…", "Loading…");
     private int pocket = 1, page, pageCount = 1, count;
     private int selected;
     private String selectedId;
@@ -121,7 +120,7 @@ final class BagPage extends PixelView {
     BagPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Bolsa");
+        setContentDescription(Lang.t("Bolsa", "Bag"));
     }
 
     void setSounds(MenuSounds value) {
@@ -155,7 +154,7 @@ final class BagPage extends PixelView {
         party.clear();
         if (members != null) for (int i = 0; i < members.size() && i < 6; i++) party.add(members.get(i));
         if (!connected || bag == null) {
-            message = connected ? "Cargando…" : "En pausa";
+            message = connected ? Lang.t("Cargando…", "Loading…") : Lang.t("En pausa", "Paused");
             commands = false;
             describe();
             redraw();
@@ -165,7 +164,7 @@ final class BagPage extends PixelView {
         pockets.addAll(bag.pockets);
         if (bag.pocket == 0) {
             // The whole Bag at once: the game shows it a pocket at a time.
-            message = "Cargando…";
+            message = Lang.t("Cargando…", "Loading…");
             if (!waiting()) ask(Math.max(1, wantedPocket), 0, FIRST, false);
             redraw();
             return;
@@ -300,12 +299,14 @@ final class BagPage extends PixelView {
         ExplorationState.Item item = items.get(selected);
         if (!item.usable) {
             play(MenuSounds.BUZZER);
-            listener.refused("Este objeto no se usa desde aquí. X: abre la Bolsa del juego.");
+            listener.refused(Lang.t("Este objeto no se usa desde aquí. X: abre la Bolsa del juego.",
+                    "This item is not used from here. X: opens the game's Bag."));
             return;
         }
         if (!canUse) {
             play(MenuSounds.BUZZER);
-            listener.refused("Podrás usar objetos cuando vuelvas a moverte por el mapa.");
+            listener.refused(Lang.t("Podrás usar objetos cuando vuelvas a moverte por el mapa.",
+                    "You can use items once you are back on the map."));
             return;
         }
         commands = true;
@@ -387,13 +388,18 @@ final class BagPage extends PixelView {
         if (sounds != null) sounds.play(sound);
     }
 
+    /** The Bag's last row, after the last item of a pocket. */
+    private static String closeLabel() {
+        return Lang.t("CERRAR MOCHILA", "CLOSE BAG");
+    }
+
     private void describe() {
         if (message != null) {
-            setContentDescription("Bolsa. " + message);
+            setContentDescription(Lang.t("Bolsa. ", "Bag. ") + message);
             return;
         }
-        StringBuilder text = new StringBuilder("Bolsa. ").append(pocketName(pocket));
-        if (selected >= items.size()) text.append(". ").append(CLOSE);
+        StringBuilder text = new StringBuilder(Lang.t("Bolsa. ", "Bag. ")).append(pocketName(pocket));
+        if (selected >= items.size()) text.append(". ").append(closeLabel());
         else {
             ExplorationState.Item item = items.get(selected);
             text.append(". ").append(item.name).append(", ").append(item.quantity);
@@ -403,7 +409,7 @@ final class BagPage extends PixelView {
 
     private String pocketName(int number) {
         for (ExplorationState.Pocket entry : pockets) if (entry.id == number) return entry.name;
-        return "Bolsillo " + number;
+        return Lang.t("Bolsillo ", "Pocket ") + number;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -510,7 +516,7 @@ final class BagPage extends PixelView {
             }
             int base = chosen ? CHOSEN_BASE : ROW_BASE, shadow = chosen ? CHOSEN_SHADOW : ROW_SHADOW;
             if (index >= items.size()) {
-                pixels.textAt(font, CLOSE, x0 + NAME_X, rowY + NAME_DY, Pixels.LEFT, base, shadow);
+                pixels.textAt(font, closeLabel(), x0 + NAME_X, rowY + NAME_DY, Pixels.LEFT, base, shadow);
                 continue;
             }
             ExplorationState.Item item = items.get(index);
@@ -573,8 +579,9 @@ final class BagPage extends PixelView {
         // The close row shows the Bag's "back" picture, as ItemIconSprite does for no item.
         Bitmap icon = image(GameFiles.ITEMS, item == null ? "back" : item.id);
         if (icon != null) pixels.image(icon, x0 + ICON_X - icon.getWidth() / 2, y0 + ICON_Y - icon.getHeight() / 2);
-        String text = item == null ? "Cerrar Mochila."
-                : commands ? "¿Qué quieres hacer con " + item.name + "?" : item.description;
+        String text = item == null ? Lang.t("Cerrar Mochila.", "Close the Bag.")
+                : commands ? Lang.t("¿Qué quieres hacer con ", "What do you want to do with ") + item.name + "?"
+                : item.description;
         List<String> lines = pixels.wrap(font, text, TEXT_WIDTH, TEXT_LINES);
         for (int i = 0; i < lines.size(); i++)
             pixels.text(font, lines.get(i), x0 + TEXT_X, y0 + TEXT_Y + i * ROW, TEXT_WIDTH, ROW, Pixels.LEFT,
@@ -583,7 +590,7 @@ final class BagPage extends PixelView {
 
     /** "Usar / Cancelar", in the player's menu frame at the bottom right, as the game's Bag asks. */
     private void commands(Pixels pixels, Pixels.Font font, int x0, int y0) {
-        String[] labels = {"Usar", "Cancelar"};
+        String[] labels = {Lang.t("Usar", "Use"), Lang.t("Cancelar", "Cancel")};
         int boxWidth = 168, boxHeight = 32 + labels.length * ROW;
         int x = x0 + LIST_RIGHT - boxWidth, y = y0 + FOOT_TOP - 2 - boxHeight;
         boolean dark = PanelStyle.window(pixels, art, x, y, boxWidth, boxHeight);
@@ -657,7 +664,9 @@ final class BagPage extends PixelView {
         int infoHeight = height - infoY - GAP;
         if (infoHeight < 30) return;
         boolean dark = PanelStyle.window(pixels, art, MARGIN, infoY, width - 2 * MARGIN, infoHeight);
-        String hint = commands ? "A: elegir · B: volver" : "A: usar · ◀ ▶: bolsillo · X: Bolsa del juego";
+        String hint = commands ? Lang.t("A: elegir · B: volver",
+                "A: choose · B: back") : Lang.t("A: usar · ◀ ▶: bolsillo · X: Bolsa del juego",
+                "A: use · ◀ ▶: pocket · X: game's Bag");
         pixels.text(small, hint, MARGIN + 14, infoY, width - 2 * MARGIN - 28, Math.min(infoHeight, 40), Pixels.CENTER,
                 PanelStyle.base(dark, false), PanelStyle.shadow(dark, false));
     }

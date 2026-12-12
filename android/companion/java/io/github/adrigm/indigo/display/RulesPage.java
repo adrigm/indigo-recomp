@@ -32,7 +32,7 @@ final class RulesPage extends PixelView {
     RulesPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Reglas del desafío");
+        setContentDescription(Lang.t("Reglas del desafío", "Challenge rules"));
     }
 
     void setSounds(MenuSounds value) {
@@ -97,9 +97,9 @@ final class RulesPage extends PixelView {
     }
 
     private void describe() {
-        if (state == null) setContentDescription("Reglas del desafío. Cargando…");
-        else setContentDescription("Reglas del desafío: " + state.rules.size() + " reglas"
-                + (state.lives == null ? "" : ", " + state.lives + " vidas"));
+        if (state == null) setContentDescription(Lang.t("Reglas del desafío. Cargando…", "Challenge rules. Loading…"));
+        else setContentDescription(Lang.f("Reglas del desafío: %d reglas", "Challenge rules: %d rules",
+                state.rules.size()) + (state.lives == null ? "" : Lang.f(", %d vidas", ", %d lives", state.lives)));
     }
 
     /**
@@ -111,17 +111,25 @@ final class RulesPage extends PixelView {
     private List<String> paragraphs(ChallengeState s) {
         List<String> result = new ArrayList<>();
         if (!s.active) return result;
-        if (!s.started) result.add("El desafío empieza al conseguir las primeras Poké Balls.");
+        if (!s.started) result.add(Lang.t("El desafío empieza al conseguir las primeras Poké Balls.",
+                "The challenge starts when you get your first Poké Balls."));
         for (ChallengeState.Rule rule : s.rules) {
             if (rule.text != null) result.add("- " + rule.text);
             if ("MODOVIDAS".equals(rule.id) && s.lives != null)
-                result.add("- Te quedan " + s.lives + (s.lives == 1 ? " vida" : " vidas")
-                        + "; si las pierdes todas, pierdes el desafío.");
+                result.add(s.lives == 1
+                        ? Lang.t("- Te queda 1 vida; si la pierdes, pierdes el desafío.",
+                                "- You have 1 life left; if you lose it, you lose the challenge.")
+                        : Lang.f("- Te quedan %d vidas; si las pierdes todas, pierdes el desafío.",
+                                "- You have %d lives left; if you lose them all, you lose the challenge.", s.lives));
             if ("MODOASISTIDO".equals(rule.id) && s.revives > 0)
-                result.add("- Cada Líder de Gimnasio vencido te da " + s.revives
-                        + (s.revives == 1 ? " resurrección." : " resurrecciones."));
+                result.add(s.revives == 1
+                        ? Lang.t("- Cada Líder de Gimnasio vencido te da 1 resurrección.",
+                                "- Each Gym Leader you beat gives you 1 revival.")
+                        : Lang.f("- Cada Líder de Gimnasio vencido te da %d resurrecciones.",
+                                "- Each Gym Leader you beat gives you %d revivals.", s.revives));
         }
-        if (s.maxParty > 0 && s.maxParty < 6) result.add("- Tamaño máximo del equipo: " + s.maxParty + ".");
+        if (s.maxParty > 0 && s.maxParty < 6)
+            result.add(Lang.f("- Tamaño máximo del equipo: %d.", "- Largest team allowed: %d.", s.maxParty));
         return result;
     }
 
@@ -133,19 +141,21 @@ final class RulesPage extends PixelView {
         boolean dark = PanelStyle.window(pixels, art, MARGIN, 2, width - 2 * MARGIN, windowHeight);
         int base = PanelStyle.base(dark, true), shadow = PanelStyle.shadow(dark, true);
         int inner = width - 2 * MARGIN - 2 * PAD;
-        pixels.text(font, "Reglas del desafío", MARGIN + PAD, 8, inner, 36, Pixels.LEFT, base, shadow);
+        pixels.text(font, Lang.t("Reglas del desafío", "Challenge rules"), MARGIN + PAD, 8, inner, 36, Pixels.LEFT,
+                base, shadow);
         int top = 8 + 40;
         visible = Math.max(1, (windowHeight - top - 8) / LINE);
         ChallengeState s = connected ? state : null;
         lineCount = 0;
         if (s == null) {
-            pixels.text(small, connected ? "Cargando…" : "En pausa", MARGIN + PAD, top, inner, LINE, Pixels.LEFT,
-                    base, shadow);
+            pixels.text(small, connected ? Lang.t("Cargando…", "Loading…") : Lang.t("En pausa", "Paused"), MARGIN + PAD,
+                    top, inner, LINE, Pixels.LEFT, base, shadow);
         } else {
             List<String> lines = new ArrayList<>();
             for (String paragraph : paragraphs(s)) lines.addAll(pixels.wrap(small, paragraph, inner, 12));
-            if (!s.active) lines.add("No hay ningún desafío Nuzlocke en marcha.");
-            else if (lines.isEmpty()) lines.add("No hay reglas activas.");
+            if (!s.active) lines.add(Lang.t("No hay ningún desafío Nuzlocke en marcha.",
+                    "No Nuzlocke challenge is running."));
+            else if (lines.isEmpty()) lines.add(Lang.t("No hay reglas activas.", "No rules are active."));
             lineCount = lines.size();
             first = Math.max(0, Math.min(first, lineCount - visible));
             for (int i = 0; i < visible && first + i < lineCount; i++)
@@ -154,7 +164,8 @@ final class RulesPage extends PixelView {
         }
         boolean more = lineCount > visible;
         ScreenStrip.draw(pixels, art, small, width, height, height - STRIP, null,
-                new String[]{more ? "▲ Subir" : null, more ? "▼ Bajar" : null, "B: Volver"},
+                new String[]{more ? Lang.t("▲ Subir", "▲ Up") : null, more ? Lang.t("▼ Bajar", "▼ Down") : null,
+                        Lang.t("B: Volver", "B: Back")},
                 new boolean[]{first > 0, first + visible < lineCount, true}, stripBoxes);
     }
 }

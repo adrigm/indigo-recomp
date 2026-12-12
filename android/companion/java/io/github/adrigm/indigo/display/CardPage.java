@@ -37,7 +37,7 @@ final class CardPage extends PixelView {
     CardPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Tarjeta de entrenador");
+        setContentDescription(Lang.t("Tarjeta de entrenador", "Trainer card"));
     }
 
     void setSounds(MenuSounds value) {
@@ -97,8 +97,9 @@ final class CardPage extends PixelView {
     }
 
     private void describe() {
-        if (state == null) setContentDescription("Tarjeta de entrenador. Cargando…");
-        else setContentDescription("Tarjeta de " + state.name + (back ? ". Dorso, medallas" : ". Anverso"));
+        if (state == null) setContentDescription(Lang.t("Tarjeta de entrenador. Cargando…", "Trainer card. Loading…"));
+        else setContentDescription(Lang.t("Tarjeta de ", "Trainer card of ") + state.name
+                + (back ? Lang.t(". Dorso, medallas", ". Back, badges") : Lang.t(". Anverso", ". Front")));
     }
 
     // ------------------------------------------------------------------ drawing
@@ -123,8 +124,8 @@ final class CardPage extends PixelView {
             pixels.rect(x0, y0, SCREEN_WIDTH, SCREEN_HEIGHT, PanelStyle.SURFACE);
         }
         if (s == null) {
-            pixels.text(font, connected ? "Cargando…" : "En pausa", x0, y0 + 160, SCREEN_WIDTH, 40, Pixels.CENTER,
-                    HELP, HELP_SHADOW);
+            pixels.text(font, connected ? Lang.t("Cargando…", "Loading…") : Lang.t("En pausa", "Paused"), x0, y0 + 160,
+                    SCREEN_WIDTH, 40, Pixels.CENTER, HELP, HELP_SHADOW);
         } else {
             Bitmap card = image(CARD, "card_" + s.stars + (back ? "b" : ""));
             if (card == null) card = image(CARD, back ? "card_0b" : "card_0");
@@ -137,28 +138,30 @@ final class CardPage extends PixelView {
             Bitmap help = image(CARD, "overlay_0");
             if (help != null)
                 pixels.imageScaled(help, 0, 0, help.getWidth(), help.getHeight(), x0, y0 + 336, 2);
-            pixels.textAt(font, "Pulsa A para girar la tarjeta.", x0 + 16, y0 + 350, Pixels.LEFT, HELP, HELP_SHADOW);
+            pixels.textAt(font, Lang.t("Pulsa A para girar la tarjeta.", "Press A to flip the card."), x0 + 16,
+                    y0 + 350, Pixels.LEFT, HELP, HELP_SHADOW);
         }
         ScreenStrip.draw(pixels, art, small, width, height, y0 + SCREEN_HEIGHT + ScreenStrip.GAP, null,
-                new String[]{"A: Girar", null, "B: Volver"}, new boolean[]{s != null, false, true}, stripBoxes);
+                new String[]{Lang.t("A: Girar", "A: Flip"), null, Lang.t("B: Volver", "B: Back")},
+                        new boolean[]{s != null, false, true}, stripBoxes);
     }
 
     private void front(Pixels pixels, Pixels.Font font, int x0, int y0, CardState s) {
-        text(pixels, font, "NOMBRE", x0 + 272, y0 + 54, Pixels.LEFT);
+        text(pixels, font, Lang.t("NOMBRE", "NAME"), x0 + 272, y0 + 54, Pixels.LEFT);
         text(pixels, font, s.name, x0 + 480, y0 + 54, Pixels.RIGHT);
-        text(pixels, font, "Nº ID", x0 + 32, y0 + 54, Pixels.LEFT);
+        text(pixels, font, Lang.t("Nº ID", "ID No."), x0 + 32, y0 + 54, Pixels.LEFT);
         text(pixels, font, String.format(Locale.ROOT, "%05d", s.id), x0 + 224, y0 + 54, Pixels.RIGHT);
-        text(pixels, font, "DINERO", x0 + 32, y0 + 102, Pixels.LEFT);
+        text(pixels, font, Lang.t("DINERO", "MONEY"), x0 + 32, y0 + 102, Pixels.LEFT);
         text(pixels, font, "$" + s.money, x0 + 304, y0 + 102, Pixels.RIGHT);
-        text(pixels, font, "PUNTOS", x0 + 32, y0 + 150, Pixels.LEFT);
+        text(pixels, font, Lang.t("PUNTOS", "POINTS"), x0 + 32, y0 + 150, Pixels.LEFT);
         text(pixels, font, Integer.toString(s.points), x0 + 304, y0 + 150, Pixels.RIGHT);
-        text(pixels, font, "MEDALLAS", x0 + 32, y0 + 214, Pixels.LEFT);
+        text(pixels, font, Lang.t("MEDALLAS", "BADGES"), x0 + 32, y0 + 214, Pixels.LEFT);
         text(pixels, font, Integer.toString(s.badgeCount), x0 + 304, y0 + 214, Pixels.RIGHT);
-        text(pixels, font, "TIEMPO", x0 + 32, y0 + 262, Pixels.LEFT);
+        text(pixels, font, Lang.t("TIEMPO", "TIME"), x0 + 32, y0 + 262, Pixels.LEFT);
         long minutes = s.seconds / 60;
         text(pixels, font, String.format(Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60), x0 + 478, y0 + 262,
                 Pixels.RIGHT);
-        text(pixels, font, "COMIENZO AVENTURA", x0 + 32, y0 + 294, Pixels.LEFT);
+        text(pixels, font, Lang.t("COMIENZO AVENTURA", "ADVENTURE STARTED"), x0 + 32, y0 + 294, Pixels.LEFT);
         text(pixels, font, s.start == null ? "---" : s.start, x0 + 480, y0 + 294, Pixels.RIGHT);
         String[] where = GameFiles.picture(s.sprite);
         Bitmap trainer = where == null ? null : image(where[0], where[1]);
@@ -169,16 +172,16 @@ final class CardPage extends PixelView {
     }
 
     private void back(Pixels pixels, Pixels.Font font, int x0, int y0, CardState s) {
-        text(pixels, font, "DEBUT HALL DE LA FAMA", x0 + 32, y0 + 22, Pixels.LEFT);
+        text(pixels, font, Lang.t("DEBUT HALL DE LA FAMA", "HALL OF FAME DEBUT"), x0 + 32, y0 + 22, Pixels.LEFT);
         text(pixels, font, s.fameDate == null ? "--- --, ----" : s.fameDate, x0 + 480, y0 + 22, Pixels.RIGHT);
         text(pixels, font, s.fameTime == null ? "--:--" : s.fameTime, x0 + 480, y0 + 54, Pixels.RIGHT);
         text(pixels, font, s.fullName, x0 + 32, y0 + 102, Pixels.LEFT);
-        text(pixels, font, "Combates Online", x0 + 32, y0 + 134, Pixels.LEFT);
-        text(pixels, font, "V", x0 + 254, y0 + 134, Pixels.LEFT);
+        text(pixels, font, Lang.t("Combates Online", "Online Battles"), x0 + 32, y0 + 134, Pixels.LEFT);
+        text(pixels, font, Lang.t("V", "W"), x0 + 254, y0 + 134, Pixels.LEFT);
         text(pixels, font, Integer.toString(s.onlineWins), x0 + 352, y0 + 134, Pixels.RIGHT);
-        text(pixels, font, "D", x0 + 384, y0 + 134, Pixels.LEFT);
+        text(pixels, font, Lang.t("D", "L"), x0 + 384, y0 + 134, Pixels.LEFT);
         text(pixels, font, Integer.toString(s.onlineLosses), x0 + 478, y0 + 134, Pixels.RIGHT);
-        text(pixels, font, "Intercambios Online", x0 + 32, y0 + 166, Pixels.LEFT);
+        text(pixels, font, Lang.t("Intercambios Online", "Online Trades"), x0 + 32, y0 + 166, Pixels.LEFT);
         text(pixels, font, Integer.toString(s.onlineTrades), x0 + 266, y0 + 166, Pixels.RIGHT);
         Bitmap badges = image(CARD, "badges0");
         if (badges == null) return;

@@ -46,7 +46,7 @@ final class PauseMenuPage extends PixelView {
     PauseMenuPage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Más");
+        setContentDescription(Lang.t("Más", "More"));
     }
 
     void setSounds(MenuSounds value) {
@@ -72,8 +72,11 @@ final class PauseMenuPage extends PixelView {
         }
         cursor = 0;
         for (int i = 0; i < cells.size(); i++) if (cells.get(i).id.equals(selected)) cursor = i;
-        if (next == null) note = !connected ? "En pausa" : playing ? "" : "Carga una partida para ver el menú.";
-        else note = usable ? "" : "Podrás usar el menú al volver al mapa.";
+        if (next == null) note = !connected ? Lang.t("En pausa",
+                "Paused") : playing ? "" : Lang.t("Carga una partida para ver el menú.",
+                "Load a game to see the menu.");
+        else note = usable ? "" : Lang.t("Podrás usar el menú al volver al mapa.",
+                "You can use the menu once you are back on the map.");
         redraw();
     }
 
@@ -205,8 +208,9 @@ final class PauseMenuPage extends PixelView {
                 textLeft = MARGIN + 14 + size;
             }
             StringBuilder line = new StringBuilder();
-            if (state.levelCap != null) line.append("Nivel máx. ").append(state.levelCap);
-            if (state.lives != null) line.append(line.length() > 0 ? "   " : "").append("Vidas: ").append(state.lives);
+            if (state.levelCap != null) line.append(Lang.t("Nivel máx. ", "Level cap ")).append(state.levelCap);
+            if (state.lives != null) line.append(line.length() > 0 ? "   " : "").append(Lang.t("Vidas: ",
+                    "Lives: ")).append(state.lives);
             pixels.text(font, line.toString(), textLeft, 2, width - MARGIN - 10 - textLeft, STATUS, Pixels.LEFT,
                     PanelStyle.base(statusDark, true), PanelStyle.shadow(statusDark, true));
         }
@@ -236,8 +240,9 @@ final class PauseMenuPage extends PixelView {
         String foot = note;
         if (foot.isEmpty() && focused) {
             List<String> hints = new ArrayList<>();
-            if (usable && cursor < entryCount && onPanel(cells.get(cursor).id)) hints.add("X: abrir en el juego");
-            if (state != null && state.challenge) hints.add("Y: reglas del desafío");
+            if (usable && cursor < entryCount && onPanel(cells.get(cursor).id)) hints.add(Lang.t("X: abrir en el juego",
+                    "X: open in the game"));
+            if (state != null && state.challenge) hints.add(Lang.t("Y: reglas del desafío", "Y: challenge rules"));
             foot = String.join(" · ", hints);
         }
         if (!foot.isEmpty())

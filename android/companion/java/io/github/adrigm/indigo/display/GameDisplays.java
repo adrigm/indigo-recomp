@@ -105,6 +105,9 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     public GameDisplays(Activity game, Intent intent, Renderer renderer, File partyRoot) {
         this.game = game;
         this.renderer = renderer;
+        // The game runs in its own process: its side menu and panel start in
+        // the language the app last settled on, before the game reports its own.
+        GameSettings.refreshLanguage(game);
         manager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         dualEnabled = intent == null || intent.getBooleanExtra(DisplayRouting.EXTRA_PANEL_ENABLED, true);
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
@@ -254,7 +257,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                 && (targetId == gameId || !DisplayRouting.isAvailable(manager.getDisplay(targetId)))) {
             closePanel();
             reportAvailable();
-            Toast.makeText(game, "Panel disponible en el menú del juego", Toast.LENGTH_SHORT).show();
+            Toast.makeText(game, Lang.t("Panel disponible en el menú del juego", "Panel available in the game's menu"),
+                    Toast.LENGTH_SHORT).show();
         }
         if (!renderer.isRunning()) {
             if (view != null)
@@ -796,22 +800,29 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         })) {
             panel.setActionPending(true);
         } else {
-            panel.showActionResult(battle ? "El combate cambió. Vuelve a elegir."
-                    : "Espera a que el juego vuelva a la exploración.");
+            panel.showActionResult(battle ? Lang.t("El combate cambió. Vuelve a elegir.",
+                    "The battle changed. Choose again.")
+                    : Lang.t("Espera a que el juego vuelva a la exploración.",
+                            "Wait until the game is back on the map."));
         }
     }
 
     private static String resultMessage(String code, String action) {
         switch (code) {
-            case "ok": return "Acción realizada.";
-            case "opened": return "Has vuelto de la pantalla del juego.";
-            case "stale": return "La partida cambió. Vuelve a elegir la acción.";
-            case "busy": return "Acción no disponible en este momento.";
-            case "unavailable": return "Esta acción todavía no está disponible.";
+            case "ok": return Lang.t("Acción realizada.", "Done.");
+            case "opened": return Lang.t("Has vuelto de la pantalla del juego.",
+                    "You are back from the game's screen.");
+            case "stale": return Lang.t("La partida cambió. Vuelve a elegir la acción.",
+                    "The game changed. Choose the action again.");
+            case "busy": return Lang.t("Acción no disponible en este momento.", "Action not available right now.");
+            case "unavailable": return Lang.t("Esta acción todavía no está disponible.",
+                    "This action is not available yet.");
             case "no_effect": return "use_item".equals(action)
-                    ? "El objeto no se ha usado." : "El orden del equipo sigue igual.";
-            case "cancelled": return "Acción cancelada.";
-            default: return "El juego no pudo completar la acción.";
+                    ? Lang.t("El objeto no se ha usado.",
+                            "The item was not used.") : Lang.t("El orden del equipo sigue igual.",
+                            "The team order is unchanged.");
+            case "cancelled": return Lang.t("Acción cancelada.", "Action cancelled.");
+            default: return Lang.t("El juego no pudo completar la acción.", "The game could not complete the action.");
         }
     }
 
@@ -918,7 +929,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         Display panelDisplay = manager.getDisplay(panelId);
         String gameName = gameDisplay == null ? "—" : gameDisplay.getName();
         String panelName = panelDisplay == null ? "—" : panelDisplay.getName();
-        ((PanelView) contents).setStatus("Juego · " + gameName + "\nPanel · " + panelName,
+        ((PanelView) contents).setStatus(Lang.t("Juego · ", "Game · ") + gameName + "\nPanel · " + panelName,
                 renderer.isRunning());
     }
 

@@ -59,7 +59,7 @@ final class HomePage extends PixelView {
     HomePage(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Inicio");
+        setContentDescription(Lang.t("Inicio", "Home"));
     }
 
     void setSounds(MenuSounds value) {
@@ -296,8 +296,8 @@ final class HomePage extends PixelView {
 
         if (!connected && snapshot == null) {
             DaisyStyle.box(pixels, MARGIN, top, width - 2 * MARGIN, bodyHeight);
-            DaisyStyle.text(pixels, font, "En pausa", MARGIN, top, width - 2 * MARGIN, bodyHeight, Pixels.CENTER,
-                    DaisyStyle.MUTED);
+            DaisyStyle.text(pixels, font, Lang.t("En pausa", "Paused"), MARGIN, top, width - 2 * MARGIN, bodyHeight,
+                    Pixels.CENTER, DaisyStyle.MUTED);
         } else {
             party(pixels, font, small, MARGIN, top, partyWidth, bodyHeight);
             int mapHeight = bodyHeight * 57 / 100;
@@ -325,8 +325,9 @@ final class HomePage extends PixelView {
             card(pixels, font, small, party.get(slot), slot == cursor && focused, cx, cy, cardWidth, cardHeight);
         }
         if (party.isEmpty() && connected) {
-            DaisyStyle.text(pixels, small, snapshot == null ? "Cargando…" : "Sin Pokémon", x, y, width, height,
-                    Pixels.CENTER, DaisyStyle.MUTED);
+            DaisyStyle.text(pixels, small,
+                    snapshot == null ? Lang.t("Cargando…", "Loading…") : Lang.t("Sin Pokémon", "No Pokémon"), x, y,
+                    width, height, Pixels.CENTER, DaisyStyle.MUTED);
         }
     }
 
@@ -343,9 +344,9 @@ final class HomePage extends PixelView {
         int textLeft = x + 10 + iconArea;
         int textWidth = x + width - 8 - textLeft;
         if (!member.egg) {
-            DaisyStyle.text(pixels, small, "Nv." + member.level, textLeft, y + 30, textWidth, 20, Pixels.RIGHT,
-                    DaisyStyle.YELLOW);
-            String status = fainted ? "DEB" : member.status;
+            DaisyStyle.text(pixels, small, Lang.t("Nv.", "Lv.") + member.level, textLeft, y + 30, textWidth, 20,
+                    Pixels.RIGHT, DaisyStyle.YELLOW);
+            String status = fainted ? Lang.t("DEB", "FNT") : member.status;
             if (status != null && !status.isEmpty())
                 DaisyStyle.text(pixels, small, status.length() > 4 ? status.substring(0, 4) : status, textLeft,
                         y + 52, textWidth, 20, Pixels.RIGHT, DaisyStyle.ORANGE);
@@ -354,7 +355,8 @@ final class HomePage extends PixelView {
             DaisyStyle.text(pixels, small, member.hp + "/" + member.maxHp, x + 8, barTop + 8, width - 16, 18,
                     Pixels.RIGHT, DaisyStyle.WHITE);
             if (member.item != null && !member.item.isEmpty())
-                DaisyStyle.text(pixels, small, "Objeto", x + 8, barTop + 8, width / 2, 18, Pixels.LEFT, DaisyStyle.DIM);
+                DaisyStyle.text(pixels, small, Lang.t("Objeto", "Item"), x + 8, barTop + 8, width / 2, 18, Pixels.LEFT,
+                        DaisyStyle.DIM);
         }
     }
 
@@ -383,15 +385,19 @@ final class HomePage extends PixelView {
         DaisyStyle.box(pixels, x, y, width, height);
         String place = position == null ? null : clean(position.place) != null ? position.place : clean(position.area);
         DaisyStyle.bar(pixels, x + 3, y + 3, width - 6, HEADER);
-        DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, place == null ? "MAPA" : place, width - 16),
-                place == null ? "MAPA" : place, x + 8, y + 3, width - 16, HEADER, Pixels.LEFT, DaisyStyle.WHITE);
+        DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, place == null ? Lang.t("MAPA", "MAP") : place, width - 16),
+                place == null ? Lang.t("MAPA", "MAP") : place, x + 8, y + 3, width - 16, HEADER, Pixels.LEFT,
+                        DaisyStyle.WHITE);
         int innerLeft = x + 4, innerTop = y + 4 + HEADER, innerWidth = width - 8, innerHeight = height - 8 - HEADER;
         String message = null;
-        if (!connected) message = "En pausa";
-        else if (position == null) message = "Cargando…";
+        if (!connected) message = Lang.t("En pausa", "Paused");
+        else if (position == null) message = Lang.t("Cargando…", "Loading…");
         else if (clean(position.imagePath) == null)
-            message = position.mapUnlocked ? "No hay mapa de esta zona." : "Necesitas el mapa o la Pokégear.";
-        else if (map == null) message = loading ? "Cargando mapa…" : "Mapa no disponible.";
+            message = position.mapUnlocked ? Lang.t("No hay mapa de esta zona.",
+                    "There is no map of this area.") : Lang.t("Necesitas el mapa o la Pokégear.",
+                    "You need the Town Map or the Pokégear.");
+        else if (map == null) message = loading ? Lang.t("Cargando mapa…",
+                "Loading map…") : Lang.t("Mapa no disponible.", "Map not available.");
         // Without a map to show, the box shows the wild Pokémon of the zone, as the game's encounter list.
         if (message != null && connected && clean(position == null ? null : position.imagePath) == null
                 && WildList.any(position)) {
@@ -434,16 +440,18 @@ final class HomePage extends PixelView {
         boxes[TRAINER] = new int[]{x, y, width, height};
         DaisyStyle.box(pixels, x, y, width, height);
         DaisyStyle.bar(pixels, x + 3, y + 3, width - 6, HEADER);
-        DaisyStyle.text(pixels, font, "ENTRENADOR", x + 8, y + 3, width - 16, HEADER, Pixels.LEFT, DaisyStyle.WHITE);
+        DaisyStyle.text(pixels, font, Lang.t("ENTRENADOR", "TRAINER"), x + 8, y + 3, width - 16, HEADER, Pixels.LEFT,
+                DaisyStyle.WHITE);
         int left = x + 12, inner = width - 24;
         int row = y + 6 + HEADER;
         int line = Math.max(20, (height - HEADER - 12) / 4);
         if (trainer == null) {
-            DaisyStyle.text(pixels, small, connected ? "Cargando…" : "En pausa", left, row, inner,
-                    height - HEADER - 12, Pixels.CENTER, DaisyStyle.MUTED);
+            DaisyStyle.text(pixels, small, connected ? Lang.t("Cargando…", "Loading…") : Lang.t("En pausa", "Paused"),
+                    left, row, inner, height - HEADER - 12, Pixels.CENTER, DaisyStyle.MUTED);
             return;
         }
-        DaisyStyle.text(pixels, small, "TIEMPO", left, row, inner, line, Pixels.LEFT, DaisyStyle.YELLOW);
+        DaisyStyle.text(pixels, small, Lang.t("TIEMPO", "TIME"), left, row, inner, line, Pixels.LEFT,
+                DaisyStyle.YELLOW);
         DaisyStyle.text(pixels, small, trainer.playTime(), left, row, inner, line, Pixels.RIGHT, DaisyStyle.WHITE);
         row += line;
         // Eight badge sockets across the box.
@@ -457,8 +465,9 @@ final class HomePage extends PixelView {
         DaisyStyle.text(pixels, small, dex, left, row, inner, line, Pixels.RIGHT, DaisyStyle.WHITE);
         row += line;
         StringBuilder rules = new StringBuilder();
-        if (menu != null && menu.levelCap != null) rules.append("Nv. máx. ").append(menu.levelCap);
-        if (menu != null && menu.lives != null) rules.append(rules.length() > 0 ? " · " : "").append("Vidas ").append(menu.lives);
+        if (menu != null && menu.levelCap != null) rules.append(Lang.t("Nv. máx. ", "Lv. cap ")).append(menu.levelCap);
+        if (menu != null && menu.lives != null) rules.append(rules.length() > 0 ? " · " : "").append(Lang.t("Vidas ",
+                "Lives ")).append(menu.lives);
         if (rules.length() > 0)
             DaisyStyle.text(pixels, small, rules.toString(), left, row, inner, line, Pixels.CENTER, DaisyStyle.MUTED);
     }
@@ -470,8 +479,9 @@ final class HomePage extends PixelView {
         int left = x + (width - total) / 2;
         if (shortcuts.isEmpty()) {
             DaisyStyle.button(pixels, x, y, width, height, false);
-            DaisyStyle.text(pixels, small, menu == null ? "Atajos: carga una partida" : "Sin atajos", x, y, width,
-                    height, Pixels.CENTER, DaisyStyle.MUTED);
+            DaisyStyle.text(pixels, small,
+                    menu == null ? Lang.t("Atajos: carga una partida", "Shortcuts: load a game") : Lang.t("Sin atajos",
+                    "No shortcuts"), x, y, width, height, Pixels.CENTER, DaisyStyle.MUTED);
             return;
         }
         for (int i = 0; i < shortcuts.size(); i++) {
@@ -505,7 +515,7 @@ final class HomePage extends PixelView {
     private static String name(TeamSnapshot.Member member) {
         if (member.name != null && !member.name.trim().isEmpty()) return member.name.trim();
         if (member.species != null && !member.species.trim().isEmpty()) return member.species.trim();
-        return member.egg ? "Huevo" : "Pokémon";
+        return member.egg ? Lang.t("Huevo", "Egg") : "Pokémon";
     }
 
     private static String clean(String value) {

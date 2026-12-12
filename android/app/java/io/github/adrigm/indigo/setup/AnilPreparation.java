@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.adrigm.indigo.setup;
 
+import io.github.adrigm.indigo.display.Lang;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -254,7 +256,7 @@ public final class AnilPreparation {
 
     private static AnilBundles.PreparationException damagedZip(Throwable cause) {
         return new AnilBundles.PreparationException(
-                "No se puede leer el ZIP: puede estar incompleto o dañado. Vuelve a crearlo o elige la carpeta del juego.",
+                Lang.t("No se puede leer el ZIP: puede estar incompleto o dañado. Vuelve a crearlo o elige la carpeta del juego.", "Cannot read the ZIP: it may be incomplete or damaged. Download or create it again, or choose the game's folder."),
                 cause);
     }
 
@@ -310,13 +312,15 @@ public final class AnilPreparation {
     public Summary prepare(Source source, File destination, Progress progress)
             throws IOException, AnilBundles.PreparationException {
         if (destination.exists())
-            throw new AnilBundles.PreparationException("Ya hay una copia preparada en ese destino.");
+            throw new AnilBundles.PreparationException(Lang.t("Ya hay una copia preparada en ese destino.",
+                    "There is already a prepared copy there."));
         File parent = destination.getParentFile();
         if (parent == null || (!parent.isDirectory() && !parent.mkdirs()))
-            throw new IOException("No se puede crear la carpeta de juegos.");
+            throw new IOException(Lang.t("No se puede crear la carpeta de juegos.", "Cannot create the games folder."));
         File staging = new File(parent, "." + destination.getName() + ".preparing");
         if (staging.exists()) deleteTree(staging);
-        if (!staging.mkdirs()) throw new IOException("No se puede crear la carpeta temporal.");
+        if (!staging.mkdirs()) throw new IOException(Lang.t("No se puede crear la carpeta temporal.",
+                "Cannot create the temporary folder."));
 
         Summary summary = new Summary();
         byte[][] bundles = new byte[2][];
@@ -338,24 +342,27 @@ public final class AnilPreparation {
                 }
                 File target = safeChild(staging, relative);
                 File folder = target.getParentFile();
-                if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+                if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Lang.t("No se puede crear ",
+                        "Cannot create ") + folder);
                 long written;
                 try (InputStream in = entry.open(); OutputStream out = new FileOutputStream(target)) {
                     written = copy(in, out);
                 }
                 if (entry.size() >= 0 && written != entry.size())
-                    throw new IOException("Copia incompleta: " + relative);
+                    throw new IOException(Lang.t("Copia incompleta: ", "Incomplete copy: ") + relative);
                 summary.files++;
                 summary.bytes += written;
                 if (progress != null && !progress.update(summary.bytes, summary.files, relative))
-                    throw new AnilBundles.PreparationException("Preparación cancelada.");
+                    throw new AnilBundles.PreparationException(Lang.t("Preparación cancelada.",
+                            "Preparation cancelled."));
             });
             if (bundles[0] == null || bundles[1] == null)
                 throw new AnilBundles.PreparationException(
-                        "No encuentro los scripts de Añil (Data/Scripts.rxdata). Elige la carpeta del juego o su ZIP.");
+                        Lang.t("No encuentro los scripts de Añil (Data/Scripts.rxdata). Elige la carpeta del juego o su ZIP.", "The game's scripts (Data/Scripts.rxdata) are not there. Choose the game's folder or its ZIP."));
             for (String required : Arrays.asList("Audio/", "Graphics/", "Fonts/"))
                 if (!hasChild(staging, required))
-                    throw new AnilBundles.PreparationException("Falta la carpeta " + required + " del juego.");
+                    throw new AnilBundles.PreparationException(Lang.t("Falta la carpeta ",
+                            "The game's ") + required + Lang.t(" del juego.", " folder is missing."));
 
             AnilBundles.Lock lock = AnilBundles.edition(editions, bundles[0], bundles[1]);
             AnilBundles.Result result = AnilBundles.transform(bundles[0], bundles[1], lock);
@@ -370,7 +377,8 @@ public final class AnilPreparation {
                     + "RTP1=\nRTP2=\nRTP3=\n").getBytes(StandardCharsets.UTF_8));
             write(staging, MARKER, manifest(summary, lock).getBytes(StandardCharsets.UTF_8));
             if (!staging.renameTo(destination))
-                throw new IOException("No se pudo completar la copia preparada.");
+                throw new IOException(Lang.t("No se pudo completar la copia preparada.",
+                        "The prepared copy could not be completed."));
             return summary;
         } catch (IOException | AnilBundles.PreparationException | RuntimeException error) {
             deleteTree(staging);
@@ -391,7 +399,8 @@ public final class AnilPreparation {
         List<String> parts = Arrays.asList(normalized.split("/"));
         for (String part : parts)
             if (part.isEmpty() || part.equals(".") || part.equals("..") || part.indexOf('\0') >= 0)
-                throw new AnilBundles.PreparationException("Nombre de archivo no admitido: " + path);
+                throw new AnilBundles.PreparationException(Lang.t("Nombre de archivo no admitido: ",
+                        "File name not supported: ") + path);
         int root = -1;
         for (int i = 0; i < parts.size(); i++) {
             String lower = parts.get(i).toLowerCase(Locale.ROOT);
@@ -446,7 +455,7 @@ public final class AnilPreparation {
     // ---------------------------------------------------------------- files
 
     private static byte[] readLimited(Entry entry) throws IOException, AnilBundles.PreparationException {
-        if (entry.size() > BUNDLE_LIMIT) throw new AnilBundles.PreparationException("Bundle de scripts demasiado grande.");
+        if (entry.size() > BUNDLE_LIMIT) throw new AnilBundles.PreparationException(Lang.t("Bundle de scripts demasiado grande.", "Script bundle too large."));
         ByteArrayOutputStream out = new ByteArrayOutputStream(entry.size() > 0 ? (int) entry.size() : 1 << 20);
         try (InputStream in = entry.open()) {
             byte[] buffer = new byte[256 * 1024];
@@ -454,7 +463,8 @@ public final class AnilPreparation {
             while ((count = in.read(buffer)) > 0) {
                 out.write(buffer, 0, count);
                 if (out.size() > BUNDLE_LIMIT)
-                    throw new AnilBundles.PreparationException("Bundle de scripts demasiado grande.");
+                    throw new AnilBundles.PreparationException(Lang.t("Bundle de scripts demasiado grande.",
+                            "Script bundle too large."));
             }
         }
         return out.toByteArray();
@@ -487,12 +497,14 @@ public final class AnilPreparation {
     }
 
     private static int refresh(File root, String relative, byte[] content) throws IOException {
-        if (content == null) throw new IOException("Falta un archivo del perfil Android: " + relative);
+        if (content == null) throw new IOException(Lang.t("Falta un archivo del perfil Android: ",
+                "A file of the Android profile is missing: ") + relative);
         File target = safeChild(root, relative);
         if (target.isFile() && target.length() == content.length && Arrays.equals(readFile(target), content))
             return 0;
         File folder = target.getParentFile();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Lang.t("No se puede crear ",
+                "Cannot create ") + folder);
         File temporary = new File(folder, "." + target.getName() + ".new");
         try (FileOutputStream out = new FileOutputStream(temporary)) {
             out.write(content);
@@ -500,7 +512,7 @@ public final class AnilPreparation {
         }
         if (!temporary.renameTo(target)) {
             temporary.delete();
-            throw new IOException("No se pudo actualizar " + relative);
+            throw new IOException(Lang.t("No se pudo actualizar ", "Could not update ") + relative);
         }
         return 1;
     }
@@ -514,10 +526,12 @@ public final class AnilPreparation {
     }
 
     private static void write(File root, String relative, byte[] content) throws IOException {
-        if (content == null) throw new IOException("Falta un archivo del perfil Android: " + relative);
+        if (content == null) throw new IOException(Lang.t("Falta un archivo del perfil Android: ",
+                "A file of the Android profile is missing: ") + relative);
         File target = safeChild(root, relative);
         File folder = target.getParentFile();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Lang.t("No se puede crear ",
+                "Cannot create ") + folder);
         try (OutputStream out = new FileOutputStream(target)) {
             out.write(content);
         }
@@ -526,7 +540,8 @@ public final class AnilPreparation {
     static File safeChild(File root, String relative) throws IOException {
         File target = new File(root, relative);
         String base = root.getCanonicalPath() + File.separator;
-        if (!target.getCanonicalPath().startsWith(base)) throw new IOException("Ruta fuera del juego: " + relative);
+        if (!target.getCanonicalPath().startsWith(base)) throw new IOException(Lang.t("Ruta fuera del juego: ",
+                "Path outside the game: ") + relative);
         return target;
     }
 

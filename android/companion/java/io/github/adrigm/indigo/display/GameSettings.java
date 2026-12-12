@@ -27,6 +27,12 @@ public final class GameSettings {
     public static final String WIDE_MAP = "indigo_wide_map";
     /** L2 and R2, the lower ones, run while held (default). */
     public static final String TRIGGER_RUN = "indigo_trigger_run";
+    /** The app's language: auto (default, follows the game), es or en. See {@link Lang}. */
+    public static final String LANGUAGE = "indigo_language";
+    /** The language the running game reported last: es, en or empty. */
+    public static final String GAME_LANGUAGE = "indigo_game_language";
+    /** The language of the prepared copy's edition: es or en. */
+    public static final String EDITION_LANGUAGE = "indigo_edition_language";
 
     private GameSettings() {}
 
@@ -70,5 +76,26 @@ public final class GameSettings {
     /** Writes one of these settings from the panel; the game's process reads it back at once. */
     public static void set(Context context, String key, boolean value) {
         read(context).edit().putBoolean(key, value).commit();
+    }
+
+    public static String language(Context context) {
+        return read(context).getString(LANGUAGE, Lang.AUTO);
+    }
+
+    /** Applies the language setting to {@link Lang}; returns true when it changed. */
+    public static boolean refreshLanguage(Context context) {
+        SharedPreferences prefs = read(context);
+        String before = Lang.code();
+        Lang.use(Lang.resolve(prefs.getString(LANGUAGE, Lang.AUTO), prefs.getString(GAME_LANGUAGE, ""),
+                prefs.getString(EDITION_LANGUAGE, ""), java.util.Locale.getDefault().getLanguage()));
+        return !before.equals(Lang.code());
+    }
+
+    /** Stores a language setting if it differs, then applies it; returns true when the language changed. */
+    public static boolean setLanguage(Context context, String key, String code) {
+        SharedPreferences prefs = read(context);
+        if (!code.equals(prefs.getString(key, key.equals(LANGUAGE) ? Lang.AUTO : "")))
+            prefs.edit().putString(key, code).commit();
+        return refreshLanguage(context);
     }
 }

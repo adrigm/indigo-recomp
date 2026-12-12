@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.adrigm.indigo.recovery;
 
+import io.github.adrigm.indigo.display.Lang;
+
 import java.io.*;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -103,7 +105,7 @@ final class SaveStore {
         directory(incoming);
         SaveArchive.readZip(zip, incoming, target);
         guard.check();
-        if (hadOriginal != saves.exists() || !current.same(tree(saves))) throw SaveArchive.problem("Las partidas cambiaron durante la comprobación. Vuelve a seleccionar la copia.");
+        if (hadOriginal != saves.exists() || !current.same(tree(saves))) throw SaveArchive.problem(Lang.t("Las partidas cambiaron durante la comprobación. Vuelve a seleccionar la copia.", "The saves changed during the check. Choose the backup again."));
         int conflicts = 0;
         for (SaveArchive.Slot slot : slots) if (current.files.containsKey(slot.name)) conflicts++;
         return new ImportPlan(transaction, slots, conflicts, current, hadOriginal);
@@ -114,18 +116,19 @@ final class SaveStore {
         try { locked(() -> {
             recoverLocked(); guard.check(); checkTransaction(plan.transaction);
             File incoming = new File(plan.transaction, "incoming");
-            if (!SaveArchive.same(plan.slots, SaveArchive.inspect(incoming))) throw SaveArchive.problem("Las partidas preparadas han cambiado.");
+            if (!SaveArchive.same(plan.slots,
+                    SaveArchive.inspect(incoming))) throw SaveArchive.problem(Lang.t("Las partidas preparadas han cambiado.", "The prepared saves have changed."));
             Tree original = tree(saves);
             boolean hadOriginal = saves.exists();
-            if (hadOriginal != plan.hadOriginal || !plan.original.same(original)) throw SaveArchive.problem("Las partidas han cambiado desde la confirmación. Vuelve a seleccionar la copia.");
+            if (hadOriginal != plan.hadOriginal || !plan.original.same(original)) throw SaveArchive.problem(Lang.t("Las partidas han cambiado desde la confirmación. Vuelve a seleccionar la copia.", "The saves have changed since you confirmed. Choose the backup again."));
             SaveArchive.space(recovery, original.bytes + SaveArchive.total(plan.slots));
             File replacement = new File(plan.transaction, "replacement");
-            if (replacement.exists() || !replacement.mkdir()) throw SaveArchive.problem("La transacción ya se ha utilizado.");
+            if (replacement.exists() || !replacement.mkdir()) throw SaveArchive.problem(Lang.t("La transacción ya se ha utilizado.", "The transaction has already been used."));
             copyTree(saves, replacement);
-            if (!original.same(tree(saves)) || !original.same(tree(replacement))) throw SaveArchive.problem("Las partidas cambiaron durante la preparación. Cierra el juego.");
+            if (!original.same(tree(saves)) || !original.same(tree(replacement))) throw SaveArchive.problem(Lang.t("Las partidas cambiaron durante la preparación. Cierra el juego.", "The saves changed during the preparation. Close the game."));
             for (SaveArchive.Slot slot : plan.slots) {
                 File target = new File(replacement, slot.name);
-                if (target.exists() && (!target.isFile() || !target.delete())) throw SaveArchive.problem("No se puede sustituir una copia temporal de slot.");
+                if (target.exists() && (!target.isFile() || !target.delete())) throw SaveArchive.problem(Lang.t("No se puede sustituir una copia temporal de slot.", "Cannot replace a temporary slot copy."));
                 try (InputStream input = new FileInputStream(new File(incoming, slot.name))) {
                     SaveArchive.copy(input, target, SaveArchive.MAX_FILE);
                 }
@@ -133,13 +136,13 @@ final class SaveStore {
             // The final merged directory must remain manageable by the same tools.
             Tree ready = tree(replacement);
             for (SaveArchive.Slot slot : plan.slots) {
-                if (!(slot.size + ":" + slot.hash).equals(ready.files.get(slot.name))) throw SaveArchive.problem("La copia preparada no supera la verificación final.");
+                if (!(slot.size + ":" + slot.hash).equals(ready.files.get(slot.name))) throw SaveArchive.problem(Lang.t("La copia preparada no supera la verificación final.", "The prepared copy fails the final check."));
             }
             writeIndex(new File(plan.transaction, "replacement.index"), ready);
             syncTree(replacement);
             sync.sync(plan.transaction);
             guard.check();
-            if (hadOriginal != saves.exists() || !original.same(tree(saves))) throw SaveArchive.problem("Las partidas cambiaron antes de importar. No se han sustituido.");
+            if (hadOriginal != saves.exists() || !original.same(tree(saves))) throw SaveArchive.problem(Lang.t("Las partidas cambiaron antes de importar. No se han sustituido.", "The saves changed before the import. They have not been replaced."));
             writePending(plan.transaction.getName(), hadOriginal);
             File backup = new File(plan.transaction, "original");
             if (hadOriginal) move(saves, backup);
@@ -153,7 +156,7 @@ final class SaveStore {
                 }
                 throw failure;
             }
-            if (!ready.same(tree(saves))) throw SaveArchive.problem("La promoción requiere recuperación; las partidas anteriores siguen conservadas.");
+            if (!ready.same(tree(saves))) throw SaveArchive.problem(Lang.t("La promoción requiere recuperación; las partidas anteriores siguen conservadas.", "Putting the saves in place needs recovery; the earlier saves are still kept."));
             clearPending();
             // These are expendable copies; the entire previous live directory stays in original/.
             try { cleanupCopies(plan.transaction); } catch (IOException ignored) { /* Harmless extra copies can be pruned next process start. */ }
@@ -192,10 +195,12 @@ final class SaveStore {
         if (!file.exists()) return;
         if (file.isDirectory()) {
             File[] children = file.listFiles();
-            if (children == null) throw SaveArchive.problem("No se puede retirar una copia temporal.");
+            if (children == null) throw SaveArchive.problem(Lang.t("No se puede retirar una copia temporal.",
+                    "Cannot remove a temporary copy."));
             for (File child : children) removeCopy(child);
         }
-        if (!file.delete()) throw SaveArchive.problem("No se puede retirar una copia temporal.");
+        if (!file.delete()) throw SaveArchive.problem(Lang.t("No se puede retirar una copia temporal.",
+                "Cannot remove a temporary copy."));
     }
 
     List<File> backups() throws IOException {
@@ -203,7 +208,8 @@ final class SaveStore {
             recoverLocked(); guard.check();
             List<File> result = new ArrayList<>();
             File[] transactions = recovery.listFiles();
-            if (transactions == null) throw SaveArchive.problem("No se pueden leer las copias anteriores.");
+            if (transactions == null) throw SaveArchive.problem(Lang.t("No se pueden leer las copias anteriores.",
+                    "Cannot read the earlier backups."));
             for (File transaction : transactions) {
                 if (!transaction.getName().matches("transaction-[a-f0-9-]{36}")) continue;
                 File original = new File(transaction, "original");
@@ -218,14 +224,15 @@ final class SaveStore {
         if (!pending.exists()) { pruneAbandoned(); return; }
         guard.check();
         SaveArchive.safe(pending);
-        if (!pending.isFile() || pending.length() > 100) throw SaveArchive.problem("El registro de recuperación necesita revisión. No se han borrado partidas.");
+        if (!pending.isFile() || pending.length() > 100) throw SaveArchive.problem(Lang.t("El registro de recuperación necesita revisión. No se han borrado partidas.", "The recovery record needs a look. No saves have been deleted."));
         String id;
         boolean hadOriginal;
         try (DataInputStream input = new DataInputStream(new FileInputStream(pending))) {
             id = input.readUTF(); hadOriginal = input.readBoolean();
-            if (input.read() != -1) throw SaveArchive.problem("Registro de recuperación no válido.");
+            if (input.read() != -1) throw SaveArchive.problem(Lang.t("Registro de recuperación no válido.",
+                    "Recovery record not valid."));
         }
-        if (!id.matches("transaction-[a-f0-9-]{36}")) throw SaveArchive.problem("Transacción de recuperación no válida.");
+        if (!id.matches("transaction-[a-f0-9-]{36}")) throw SaveArchive.problem(Lang.t("Transacción de recuperación no válida.", "Recovery transaction not valid."));
         File transaction = new File(recovery, id);
         checkTransaction(transaction);
         File original = new File(transaction, "original"), replacement = new File(transaction, "replacement");
@@ -240,12 +247,12 @@ final class SaveStore {
             }
             if (hadOriginal && !original.exists() && replacement.isDirectory()) { clearPending(); return; }
         }
-        throw SaveArchive.problem("Hay una importación interrumpida que necesita revisión. Las copias se conservan; no inicies el juego.");
+        throw SaveArchive.problem(Lang.t("Hay una importación interrumpida que necesita revisión. Las copias se conservan; no inicies el juego.", "An interrupted import needs a look. The backups are kept; do not start the game."));
     }
 
     private void pruneAbandoned() throws IOException {
         File[] transactions = recovery.listFiles();
-        if (transactions == null) throw SaveArchive.problem("No se puede comprobar el área privada de recuperación.");
+        if (transactions == null) throw SaveArchive.problem(Lang.t("No se puede comprobar el área privada de recuperación.", "Cannot check the private recovery area."));
         for (File transaction : transactions) {
             if (!transaction.getName().matches("transaction-[a-f0-9-]{36}") || ACTIVE_TRANSACTIONS.contains(transaction.getPath())) continue;
             checkTransaction(transaction);
@@ -260,32 +267,35 @@ final class SaveStore {
         File lockFile = new File(recovery, "operation.lock"); SaveArchive.safe(lockFile);
         try (RandomAccessFile file = new RandomAccessFile(lockFile, "rw"); FileChannel channel = file.getChannel()) {
             FileLock lock;
-            try { lock = channel.tryLock(); } catch (OverlappingFileLockException e) { throw SaveArchive.problem("Ya hay una operación de partidas en curso."); }
-            if (lock == null) throw SaveArchive.problem("Ya hay una operación de partidas en curso.");
+            try { lock = channel.tryLock(); } catch (OverlappingFileLockException e) { throw SaveArchive.problem(Lang.t("Ya hay una operación de partidas en curso.", "A save operation is already running.")); }
+            if (lock == null) throw SaveArchive.problem(Lang.t("Ya hay una operación de partidas en curso.",
+                    "A save operation is already running."));
             try { return work.run(); } finally { lock.release(); }
         }
     }
 
     private File transaction() throws IOException {
         File transaction = new File(recovery, "transaction-" + UUID.randomUUID());
-        if (!transaction.mkdir()) throw SaveArchive.problem("No se puede crear una transacción privada.");
+        if (!transaction.mkdir()) throw SaveArchive.problem(Lang.t("No se puede crear una transacción privada.",
+                "Cannot create a private transaction."));
         ACTIVE_TRANSACTIONS.add(transaction.getPath());
         return transaction;
     }
 
     private void checkTransaction(File transaction) throws IOException {
         SaveArchive.safe(transaction);
-        if (!transaction.getParentFile().equals(recovery) || !transaction.getName().matches("transaction-[a-f0-9-]{36}") || !transaction.isDirectory()) throw SaveArchive.problem("Transacción privada no válida.");
+        if (!transaction.getParentFile().equals(recovery) || !transaction.getName().matches("transaction-[a-f0-9-]{36}") || !transaction.isDirectory()) throw SaveArchive.problem(Lang.t("Transacción privada no válida.", "Private transaction not valid."));
     }
 
     private void checkBackup(File backup) throws IOException {
         SaveArchive.safe(backup);
         checkTransaction(backup.getParentFile());
-        if (!backup.getName().equals("original") || !backup.isDirectory()) throw SaveArchive.problem("Copia anterior no válida.");
+        if (!backup.getName().equals("original") || !backup.isDirectory()) throw SaveArchive.problem(Lang.t("Copia anterior no válida.", "Earlier backup not valid."));
     }
 
     private void writePending(String transaction, boolean hadOriginal) throws IOException {
-        if (pending.exists()) throw SaveArchive.problem("Ya hay una importación pendiente de recuperación.");
+        if (pending.exists()) throw SaveArchive.problem(Lang.t("Ya hay una importación pendiente de recuperación.",
+                "An import is already waiting for recovery."));
         File temporary = new File(recovery, "pending-" + UUID.randomUUID());
         try (FileOutputStream stream = new FileOutputStream(temporary); DataOutputStream output = new DataOutputStream(stream)) {
             output.writeUTF(transaction); output.writeBoolean(hadOriginal); output.flush(); stream.getFD().sync();
@@ -294,40 +304,45 @@ final class SaveStore {
     }
 
     private void clearPending() throws IOException {
-        if (!pending.delete()) throw SaveArchive.problem("No se ha podido cerrar el registro de recuperación.");
+        if (!pending.delete()) throw SaveArchive.problem(Lang.t("No se ha podido cerrar el registro de recuperación.",
+                "Could not close the recovery record."));
         sync.sync(recovery);
     }
 
     private void move(File from, File to) throws IOException {
         SaveArchive.safe(from); SaveArchive.safe(to);
-        if (to.exists() || !from.renameTo(to)) throw SaveArchive.problem("No se puede promover la carpeta de partidas de forma segura.");
+        if (to.exists() || !from.renameTo(to)) throw SaveArchive.problem(Lang.t("No se puede promover la carpeta de partidas de forma segura.", "Cannot put the saves folder in place safely."));
         sync.sync(from.getParentFile());
         sync.sync(to.getParentFile());
     }
 
     private void directory(File directory) throws IOException {
         SaveArchive.safe(directory);
-        if (!directory.exists() && !directory.mkdirs()) throw SaveArchive.problem("No se puede crear la carpeta privada de recuperación.");
-        if (!directory.isDirectory()) throw SaveArchive.problem("La ruta privada no es una carpeta.");
+        if (!directory.exists() && !directory.mkdirs()) throw SaveArchive.problem(Lang.t("No se puede crear la carpeta privada de recuperación.", "Cannot create the private recovery folder."));
+        if (!directory.isDirectory()) throw SaveArchive.problem(Lang.t("La ruta privada no es una carpeta.",
+                "The private path is not a folder."));
     }
 
     private void copyTree(File source, File destination) throws IOException {
         if (!source.exists()) return;
         SaveArchive.safe(source);
         File[] children = source.listFiles();
-        if (children == null) throw SaveArchive.problem("No se pueden copiar las partidas actuales.");
+        if (children == null) throw SaveArchive.problem(Lang.t("No se pueden copiar las partidas actuales.",
+                "Cannot copy the current saves."));
         for (File child : children) {
             SaveArchive.safe(child);
             File target = new File(destination, child.getName());
-            if (child.isDirectory()) { if (!target.mkdir()) throw SaveArchive.problem("No se puede preparar una subcarpeta."); copyTree(child, target); }
+            if (child.isDirectory()) { if (!target.mkdir()) throw SaveArchive.problem(Lang.t("No se puede preparar una subcarpeta.", "Cannot prepare a subfolder.")); copyTree(child, target); }
             else if (child.isFile()) { try (InputStream input = new FileInputStream(child)) { SaveArchive.copy(input, target, SaveArchive.MAX_FILE); } }
-            else throw SaveArchive.problem("Tipo de archivo de partida no admitido.");
+            else throw SaveArchive.problem(Lang.t("Tipo de archivo de partida no admitido.",
+                    "Save file type not supported."));
         }
     }
 
     private void syncTree(File directory) throws IOException {
         File[] children = directory.listFiles();
-        if (children == null) throw SaveArchive.problem("No se puede sincronizar la copia preparada.");
+        if (children == null) throw SaveArchive.problem(Lang.t("No se puede sincronizar la copia preparada.",
+                "Cannot sync the prepared copy."));
         for (File child : children) if (child.isDirectory()) syncTree(child);
         sync.sync(directory);
     }
@@ -343,40 +358,46 @@ final class SaveStore {
         Tree result = new Tree();
         SaveArchive.safe(directory);
         if (!directory.exists()) return result;
-        if (!directory.isDirectory()) throw SaveArchive.problem("La ruta de partidas no es una carpeta.");
+        if (!directory.isDirectory()) throw SaveArchive.problem(Lang.t("La ruta de partidas no es una carpeta.",
+                "The saves path is not a folder."));
         walk(directory, "", 0, result, new HashSet<>(), limit);
         return result;
     }
 
     private void walk(File directory, String prefix, int depth, Tree tree, Set<String> names, long limit) throws IOException {
-        if (depth > 16) throw SaveArchive.problem("Demasiadas subcarpetas de partidas.");
+        if (depth > 16) throw SaveArchive.problem(Lang.t("Demasiadas subcarpetas de partidas.",
+                "Too many saves subfolders."));
         File[] children = directory.listFiles();
-        if (children == null) throw SaveArchive.problem("No se puede leer una carpeta de partidas.");
+        if (children == null) throw SaveArchive.problem(Lang.t("No se puede leer una carpeta de partidas.",
+                "Cannot read a saves folder."));
         for (File file : children) {
             SaveArchive.safe(file);
             String name = prefix + file.getName();
-            if (tree.files.size() >= SaveArchive.MAX_SLOTS || !names.add(name.toLowerCase(Locale.ROOT))) throw SaveArchive.problem("Demasiados archivos de partida o nombres ambiguos.");
+            if (tree.files.size() >= SaveArchive.MAX_SLOTS || !names.add(name.toLowerCase(Locale.ROOT))) throw SaveArchive.problem(Lang.t("Demasiados archivos de partida o nombres ambiguos.", "Too many save files or ambiguous names."));
             if (file.isDirectory()) { tree.files.put(name, "directory"); walk(file, name + "/", depth + 1, tree, names, limit); }
             else if (file.isFile()) {
                 long length = file.length();
-                if (length > SaveArchive.MAX_FILE || (tree.bytes += length) > limit) throw SaveArchive.problem("Las partidas actuales superan el límite de recuperación.");
+                if (length > SaveArchive.MAX_FILE || (tree.bytes += length) > limit) throw SaveArchive.problem(Lang.t("Las partidas actuales superan el límite de recuperación.", "The current saves are over the recovery limit."));
                 MessageDigest hash;
                 try { hash = MessageDigest.getInstance("SHA-256"); } catch (NoSuchAlgorithmException e) { throw new IOException(e); }
                 long readTotal = 0;
                 try (InputStream input = new FileInputStream(file)) {
                     byte[] buffer = new byte[65536]; int read;
-                    while ((read = input.read(buffer)) != -1) { readTotal += read; if (readTotal > length) throw SaveArchive.problem("Un archivo de partida cambió."); hash.update(buffer, 0, read); }
+                    while ((read = input.read(buffer)) != -1) { readTotal += read; if (readTotal > length) throw SaveArchive.problem(Lang.t("Un archivo de partida cambió.", "A save file changed.")); hash.update(buffer, 0, read); }
                 }
-                if (readTotal != length) throw SaveArchive.problem("Un archivo de partida cambió.");
+                if (readTotal != length) throw SaveArchive.problem(Lang.t("Un archivo de partida cambió.",
+                        "A save file changed."));
                 StringBuilder hex = new StringBuilder();
                 for (byte b : hash.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
                 tree.files.put(name, length + ":" + hex);
-            } else throw SaveArchive.problem("Archivo de partida especial no admitido.");
+            } else throw SaveArchive.problem(Lang.t("Archivo de partida especial no admitido.",
+                    "Special save file not supported."));
         }
     }
 
     private void writeIndex(File file, Tree tree) throws IOException {
-        if (!file.createNewFile()) throw SaveArchive.problem("El índice de la transacción ya existe.");
+        if (!file.createNewFile()) throw SaveArchive.problem(Lang.t("El índice de la transacción ya existe.",
+                "The transaction index already exists."));
         try (FileOutputStream stream = new FileOutputStream(file); DataOutputStream output = new DataOutputStream(stream)) {
             output.writeLong(tree.bytes); output.writeInt(tree.files.size());
             for (Map.Entry<String, String> entry : tree.files.entrySet()) { output.writeUTF(entry.getKey()); output.writeUTF(entry.getValue()); }
@@ -386,13 +407,16 @@ final class SaveStore {
 
     private Tree readIndex(File file) throws IOException {
         SaveArchive.safe(file);
-        if (!file.isFile() || file.length() > 4 * 1024 * 1024) throw SaveArchive.problem("Índice de recuperación no válido.");
+        if (!file.isFile() || file.length() > 4 * 1024 * 1024) throw SaveArchive.problem(Lang.t("Índice de recuperación no válido.", "Recovery index not valid."));
         Tree tree = new Tree();
         try (DataInputStream input = new DataInputStream(new FileInputStream(file))) {
             tree.bytes = input.readLong(); int count = input.readInt();
-            if (tree.bytes < 0 || tree.bytes > SaveArchive.MAX_TOTAL || count < 0 || count > SaveArchive.MAX_SLOTS) throw SaveArchive.problem("Índice fuera de límites.");
-            for (int i = 0; i < count; i++) if (tree.files.put(input.readUTF(), input.readUTF()) != null) throw SaveArchive.problem("Índice duplicado.");
-            if (input.read() != -1) throw SaveArchive.problem("Datos extra en el índice.");
+            if (tree.bytes < 0 || tree.bytes > SaveArchive.MAX_TOTAL || count < 0 || count > SaveArchive.MAX_SLOTS) throw SaveArchive.problem(Lang.t("Índice fuera de límites.", "Index out of bounds."));
+            for (int i = 0; i < count; i++) if (tree.files.put(input.readUTF(),
+                    input.readUTF()) != null) throw SaveArchive.problem(Lang.t("Índice duplicado.",
+                    "Duplicate index."));
+            if (input.read() != -1) throw SaveArchive.problem(Lang.t("Datos extra en el índice.",
+                    "Extra data in the index."));
         }
         return tree;
     }

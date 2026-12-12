@@ -29,7 +29,7 @@ final class TabBar extends PixelView {
     TabBar(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        setContentDescription("Secciones del panel");
+        setContentDescription(Lang.t("Secciones del panel", "Panel sections"));
     }
 
     void setTabs(int[] sections, String[] labels) {

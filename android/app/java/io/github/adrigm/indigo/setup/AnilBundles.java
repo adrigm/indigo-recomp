@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.adrigm.indigo.setup;
 
+import io.github.adrigm.indigo.display.Lang;
 import io.github.adrigm.indigo.setup.RubyMarshal.RArray;
 import io.github.adrigm.indigo.setup.RubyMarshal.RHash;
 import io.github.adrigm.indigo.setup.RubyMarshal.Str;
@@ -92,16 +93,20 @@ public final class AnilBundles {
         String plugins = sha256(pluginBytes);
         for (Lock lock : editions)
             if (lock.baseSha256.equals(base) && lock.pluginsSha256.equals(plugins)) return lock;
-        throw new PreparationException(UNSUPPORTED);
+        throw new PreparationException(unsupported());
     }
 
-    static final String UNSUPPORTED = "Esta copia del juego no es compatible. Indigo funciona con la descarga "
-            + "de Pokémon Añil v4.14 (versión interna 4.1.1) o con Pokémon Indigo 4.0.2 EN-6, la traducción al inglés.";
+    static String unsupported() {
+        return Lang.t("Esta copia del juego no es compatible. Indigo funciona con la descarga de Pokémon Añil v4.14 "
+                        + "(versión interna 4.1.1) o con Pokémon Indigo 4.0.2 EN-6, la traducción al inglés.",
+                "This copy of the game is not supported. Indigo works with Pokémon Indigo 4.0.2 EN-6, the English "
+                        + "translation, or with the Pokémon Añil v4.14 download (internal version 4.1.1).");
+    }
 
     public static Result transform(byte[] baseBytes, byte[] pluginBytes, Lock lock)
             throws PreparationException {
         if (!sha256(baseBytes).equals(lock.baseSha256) || !sha256(pluginBytes).equals(lock.pluginsSha256))
-            throw new PreparationException(UNSUPPORTED);
+            throw new PreparationException(unsupported());
         RArray base = list(load(baseBytes));
         RArray plugins = list(load(pluginBytes));
         RArray originalBase = list(load(baseBytes));

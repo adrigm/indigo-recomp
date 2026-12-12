@@ -208,7 +208,7 @@ module IndigoAndroid
         return "unavailable" unless defined?(pbCanUseOnPokemon?) && pbCanUseOnPokemon?(item.id)
         return "unavailable" unless defined?(PokemonParty_Scene) && defined?(PokemonPartyScreen)
         with_menu do
-          with_party_screen(player, "Usar un objeto en el equipo") do |screen|
+          with_party_screen(player, Lang.t("Usar un objeto en el equipo", "Use an item on the party")) do |screen|
             if resolve_member(player, target_id).equal?(target) && pbCheckUseOnPokemon(item.id, target, screen)
               result = pbUseItemOnPokemon(item.id, target, screen) ? 1 : 0
             end

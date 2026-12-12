@@ -2,16 +2,17 @@ diff --git a/app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java b
 index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db20a9b39d 100644
 --- a/app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java
 +++ b/app/src/main/java/com/hatkid/mkxpz/launcher/LauncherActivity.java
-@@ -43,6 +43,8 @@ import com.hatkid.mkxpz.ui.BackHandler;
+@@ -43,6 +43,9 @@ import com.hatkid.mkxpz.ui.BackHandler;
  import com.hatkid.mkxpz.ui.SideDrawer;
  import com.hatkid.mkxpz.ui.Ui;
  
 +import io.github.adrigm.indigo.display.DisplayRouting;
++import io.github.adrigm.indigo.display.Lang;
 +
  import java.io.File;
  import java.util.ArrayList;
  import java.util.Collections;
-@@ -62,6 +64,7 @@ public class LauncherActivity extends Activity
+@@ -62,6 +65,7 @@ public class LauncherActivity extends Activity
      private static final int REQ_IMPORT_ZIP = 602;
      private static final int REQ_EXPORT_TREE = 603;
  
@@ -19,7 +20,7 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
      private SideDrawer mDrawer;
      private ListView mList;
      private LinearLayout mEmpty;
-@@ -76,6 +79,7 @@ public class LauncherActivity extends Activity
+@@ -76,6 +80,7 @@ public class LauncherActivity extends Activity
      protected void onCreate(Bundle savedInstanceState)
      {
          super.onCreate(savedInstanceState);
@@ -27,7 +28,7 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
          buildUi();
          mBack = new BackHandler(this, () -> {
              if (mDrawer.isOpen()) {
-@@ -96,9 +100,17 @@ public class LauncherActivity extends Activity
+@@ -96,9 +101,17 @@ public class LauncherActivity extends Activity
          refresh();
      }
  
@@ -45,7 +46,7 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
          mBack.unregister();
          super.onDestroy();
      }
-@@ -125,7 +137,7 @@ public class LauncherActivity extends Activity
+@@ -125,7 +138,7 @@ public class LauncherActivity extends Activity
          View menu = Ui.iconButton(this, R.drawable.ic_menu, getString(R.string.menu));
          menu.setOnClickListener(v -> mDrawer.toggle());
          bar.addView(menu);
@@ -54,31 +55,33 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
          View add = Ui.iconButton(this, R.drawable.ic_add, getString(R.string.add_game));
          add.setOnClickListener(v -> showAddDialog());
          bar.addView(add);
-@@ -200,8 +212,23 @@ public class LauncherActivity extends Activity
+@@ -200,8 +213,25 @@ public class LauncherActivity extends Activity
          if (Build.VERSION.SDK_INT >= 21)
              mDrawer.addItem(R.drawable.ic_folder, getString(R.string.import_folder_saf), this::pickFolder);
          mDrawer.addItem(R.drawable.ic_zip_import, getString(R.string.import_zip), this::pickZip);
-+        mDrawer.addItem(R.drawable.ic_gamepad, getString(R.string.indigo_controller), () -> {
++        String controller = Lang.t("Botones del mando", "Controller buttons");
++        mDrawer.addItem(R.drawable.ic_gamepad, controller, () -> {
 +            boolean swapped = Prefs.get(this).getBoolean("indigo_swap_ab", false);
-+            Ui.dialog(this).setTitle(R.string.indigo_controller).setSingleChoiceItems(
-+                new String[] {getString(R.string.indigo_pad_a), getString(R.string.indigo_pad_b)}, swapped ? 1 : 0,
++            Ui.dialog(this).setTitle(controller).setSingleChoiceItems(new String[] {
++                    Lang.t("A confirma · B vuelve", "A confirms · B goes back"),
++                    Lang.t("B confirma · A vuelve", "B confirms · A goes back")}, swapped ? 1 : 0,
 +                (dialog, choice) -> {
 +                    Prefs.get(this).edit().putBoolean("indigo_swap_ab", choice == 1).apply();
 +                    dialog.dismiss();
 +                }).setNegativeButton(android.R.string.cancel, null).show();
 +        });
-+        mDrawer.addItem(R.drawable.ic_desktop, "Pantallas", () -> DisplayRouting.showSettings(this));
++        mDrawer.addItem(R.drawable.ic_desktop, Lang.t("Pantallas", "Screens"), () -> DisplayRouting.showSettings(this));
 +        if (getPackageName().equals("io.github.adrigm.indigo")) {
-+            mDrawer.addItem(R.drawable.ic_zip_import, "Buscar actualizaciones",
++            mDrawer.addItem(R.drawable.ic_zip_import, Lang.t("Buscar actualizaciones", "Check for updates"),
 +                () -> io.github.adrigm.indigo.update.ReleaseUpdates.show(this));
 +        }
          mDrawer.addItem(R.drawable.ic_storage, getString(R.string.use_traditional_folder), this::useTraditional);
          mDrawer.addSection(getString(R.string.tools));
-+        mDrawer.addItem(R.drawable.ic_storage, "Copias de partidas", mSaveRecovery::show);
++        mDrawer.addItem(R.drawable.ic_storage, Lang.t("Copias de partidas", "Save backups"), mSaveRecovery::show);
          mDrawer.addItem(R.drawable.ic_folder, getString(R.string.file_manager), () -> openFileManager(null));
          mDrawer.addItem(R.drawable.ic_settings, getString(R.string.settings), this::showSettings);
          mDrawer.addItem(R.drawable.ic_info, getString(R.string.about), this::showAbout);
-@@ -210,7 +237,7 @@ public class LauncherActivity extends Activity
+@@ -210,7 +240,7 @@ public class LauncherActivity extends Activity
      private void refresh()
      {
          boolean access = Storage.hasAccess(this);
@@ -87,7 +90,7 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
          new Thread(() -> {
              List<GameInfo> found = GameLibrary.scan(this, access);
              runOnUiThread(() -> {
-@@ -394,6 +421,7 @@ public class LauncherActivity extends Activity
+@@ -394,6 +424,7 @@ public class LauncherActivity extends Activity
      protected void onActivityResult(int requestCode, int resultCode, Intent data)
      {
          super.onActivityResult(requestCode, resultCode, data);
@@ -95,31 +98,34 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
  
          if (requestCode == Storage.REQUEST_ALL_FILES) {
              if (Storage.hasAccess(this)) {
-@@ -461,6 +489,8 @@ public class LauncherActivity extends Activity
+@@ -461,6 +492,9 @@ public class LauncherActivity extends Activity
          runImport(getString(R.string.importing, src.getName()), dest, (ops) -> {
              List<FsEntry> top = src.list();
              ops.measure(top);
 +            if (ops.totalBytes() > dest.getUsableSpace())
-+                throw new java.io.IOException(getString(R.string.indigo_no_space));
++                throw new java.io.IOException(Lang.t("No hay espacio suficiente para importar esta carpeta.",
++                    "There is not enough space to import this folder."));
              LocalEntry dst = new LocalEntry(dest, dest);
              for (FsEntry e : top)
                  ops.copy(e, dst, e.getName(), FileOps.Conflict.REPLACE);
-@@ -722,6 +752,14 @@ public class LauncherActivity extends Activity
+@@ -722,6 +756,16 @@ public class LauncherActivity extends Activity
  
      private void launch(GameInfo g)
      {
 +        if (mSaveRecovery.isBusy()) {
-+            Ui.error(this, "Espera a que termine la operación de partidas.");
++            Ui.error(this, Lang.t("Espera a que termine la operación de partidas.",
++                "Wait for the save operation to finish."));
 +            return;
 +        }
 +        if (new File(g.dir, "pu_config").isFile() && new File(g.dir, "poke_updater").isDirectory()) {
-+            Ui.error(this, getString(R.string.indigo_unprepared));
++            Ui.error(this, Lang.t("Prepara la copia de Añil en el PC e importa la carpeta o ZIP preparado.",
++                "Prepare the copy of the game on a PC, then import the prepared folder or ZIP."));
 +            return;
 +        }
          if (g.incomplete) {
              Ui.dialog(this).setTitle(g.title).setMessage(R.string.import_incomplete_message)
                  .setPositiveButton(R.string.delete, (d, w) -> {
-@@ -744,7 +782,7 @@ public class LauncherActivity extends Activity
+@@ -744,7 +788,7 @@ public class LauncherActivity extends Activity
          i.putExtra(MainActivity.EXTRA_ONESHOT, g.isOneShot);
          if (g.scriptsOverride != null)
              i.putExtra(MainActivity.EXTRA_SCRIPTS, g.scriptsOverride);

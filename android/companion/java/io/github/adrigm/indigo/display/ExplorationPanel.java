@@ -49,10 +49,10 @@ public final class ExplorationPanel extends LinearLayout {
     private final boolean embedded;
     private final Runnable toggleFocus;
     private final Actions actions;
-    private static final String[] TAB_NAMES = {"EQUIPO", "MAPA", "MOCHILA", "COMBATE", TabBar.HOUSE, TabBar.GRID,
-            "DEX", TabBar.GEAR};
-    private static final String[] TITLES = {"EQUIPO", "MAPA", "MOCHILA", "COMBATE", "AÑIL", "MÁS", "POKÉDEX",
-            "AJUSTES"};
+    /** The language the game reported last, and when the setting was last read. */
+    private String seenLanguage;
+    private long languageCheckedAt;
+    private int[] shownSections = NAVIGATION;
     private final StatusBar statusBar;
     private final TabBar tabBar;
     private final NoteView note;
@@ -104,7 +104,7 @@ public final class ExplorationPanel extends LinearLayout {
         noDefaultHighlight(this);
 
         // On its own screen the panel stays open: only over the game does it need a way back.
-        statusBar = new StatusBar(context, toggleFocus != null, embedded && close != null ? "VOLVER" : null,
+        statusBar = new StatusBar(context, toggleFocus != null, embedded && close != null,
                 new StatusBar.Listener() {
                     @Override public void toggleFocus() { if (ExplorationPanel.this.toggleFocus != null) ExplorationPanel.this.toggleFocus.run(); }
                     @Override public void close() { if (close != null) close.run(); }
@@ -119,7 +119,8 @@ public final class ExplorationPanel extends LinearLayout {
         team = new TeamPage(context, new TeamPage.Listener() {
             @Override public void reorder(List<String> memberIds) {
                 if (canAct("reorder_party")) sendAction(() -> ExplorationPanel.this.actions.requestPartyOrder(memberIds));
-                else showActionResult("Podrás cambiar el orden cuando vuelvas a moverte por el mapa.");
+                else showActionResult(Lang.t("Podrás cambiar el orden cuando vuelvas a moverte por el mapa.",
+                        "You can change the order once you are back on the map."));
             }
             @Override public void reorderRefused(String reason) {
                 showActionResult(reason);
@@ -154,7 +155,8 @@ public final class ExplorationPanel extends LinearLayout {
             @Override public void openMap() { openOriginalMenu("map"); }
             @Override public void fly(int point) {
                 if (point >= 0 && canAct("fly")) sendAction(() -> ExplorationPanel.this.actions.requestFly(point));
-                else showActionResult("Podrás volar cuando vuelvas a moverte por el mapa.");
+                else showActionResult(Lang.t("Podrás volar cuando vuelvas a moverte por el mapa.",
+                        "You can fly once you are back on the map."));
             }
         });
         pages[MAP] = mapPage;
@@ -168,7 +170,8 @@ public final class ExplorationPanel extends LinearLayout {
             }
             @Override public void useItem(String itemId) {
                 if (canAct("use_item")) sendAction(() -> ExplorationPanel.this.actions.requestUseItem(itemId, null));
-                else showActionResult("Podrás usar objetos cuando vuelvas a moverte por el mapa.");
+                else showActionResult(Lang.t("Podrás usar objetos cuando vuelvas a moverte por el mapa.",
+                        "You can use items once you are back on the map."));
             }
             @Override public void refused(String reason) {
                 showActionResult(reason);
@@ -222,7 +225,8 @@ public final class ExplorationPanel extends LinearLayout {
         else if (!inGame && "card".equals(entry)) openCard();
         else if (!inGame && "pokedex".equals(entry)) selectTab(DEX, true);
         else if (canAct("pause_menu")) sendAction(() -> this.actions.requestPauseMenu(entry));
-        else showActionResult("El menú se puede usar cuando vuelvas a moverte por el mapa.");
+        else showActionResult(Lang.t("El menú se puede usar cuando vuelvas a moverte por el mapa.",
+                "The menu can be used once you are back on the map."));
     }
 
     /** The game's look for the pixel-drawn parts: fonts, frames, icons and menu sounds. */
@@ -257,9 +261,45 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void showTabs(int[] sections) {
+        shownSections = sections;
+        String[] names = {Lang.t("EQUIPO", "TEAM"), Lang.t("MAPA", "MAP"), Lang.t("MOCHILA", "BAG"),
+                Lang.t("COMBATE", "BATTLE"), TabBar.HOUSE, TabBar.GRID, "DEX", TabBar.GEAR};
         String[] labels = new String[sections.length];
-        for (int i = 0; i < sections.length; i++) labels[i] = TAB_NAMES[sections[i]];
+        for (int i = 0; i < sections.length; i++) labels[i] = names[sections[i]];
         tabBar.setTabs(sections, labels);
+    }
+
+    /** The page's name in the status bar; null on Inicio, which shows the game's. */
+    private static String title(int tab) {
+        String[] titles = {Lang.t("EQUIPO", "TEAM"), Lang.t("MAPA", "MAP"), Lang.t("MOCHILA", "BAG"),
+                Lang.t("COMBATE", "BATTLE"), null, Lang.t("MÁS", "MORE"), "POKÉDEX", Lang.t("AJUSTES", "SETTINGS")};
+        return titles[tab];
+    }
+
+    /**
+     * Follows the app's language: the game's own when it reports one, read
+     * again every few seconds so a change in Ajustes reaches the panel too.
+     * Returns true when the language changed.
+     */
+    private boolean languageChanged(String reported) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (Objects.equals(reported, seenLanguage) && now - languageCheckedAt < 3000) return false;
+        seenLanguage = reported;
+        languageCheckedAt = now;
+        return reported != null
+                ? GameSettings.setLanguage(getContext(), GameSettings.GAME_LANGUAGE, reported)
+                : GameSettings.refreshLanguage(getContext());
+    }
+
+    /** Redraws the tabs, the status bar and every page after a change of language. */
+    private void relabel() {
+        int selected = tab;
+        showTabs(shownSections);
+        tabBar.setSelected(selected);
+        statusBar.setTitle(title(selected));
+        statusBar.redraw();
+        for (View page : pages) if (page instanceof PixelView) ((PixelView) page).redraw();
+        for (View page : new View[]{summary, card, rules, note}) if (page instanceof PixelView) ((PixelView) page).redraw();
     }
 
     /** B on the map: Inicio stands in for the pause menu, with the first entry selected. */
@@ -280,6 +320,7 @@ public final class ExplorationPanel extends LinearLayout {
     public void render(TeamSnapshot next, boolean connected) {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> render(next, connected)); return; }
         boolean changedSession = snapshot != null && next != null && !Objects.equals(snapshot.sessionId, next.sessionId);
+        boolean languageSwitched = next != null && languageChanged(next.language);
         snapshot = next;
         this.connected = connected;
         if (next != null) {
@@ -308,6 +349,7 @@ public final class ExplorationPanel extends LinearLayout {
         if (tab == MAP) renderMap();
         if (tab == BAG) renderBag();
         updateActions();
+        if (languageSwitched) relabel();
     }
 
     public void setPanelFocus(boolean focused) {
@@ -325,8 +367,8 @@ public final class ExplorationPanel extends LinearLayout {
         if (Looper.myLooper() != Looper.getMainLooper()) { post(() -> setActionPending(pending)); return; }
         actionPending = pending;
         battle.setActionPending(pending);
-        if (pending) note.show("Aplicando…", true);
-        else if ("Aplicando…".equals(note.message())) note.show(null, false);
+        if (pending) note.show(Lang.t("Aplicando…", "Applying…"), true);
+        else if (Lang.t("Aplicando…", "Applying…").equals(note.message())) note.show(null, false);
         updateActions();
     }
 
@@ -522,7 +564,7 @@ public final class ExplorationPanel extends LinearLayout {
         closeOverlay(false);
         for (int index = 0; index < pages.length; index++) pages[index].setVisibility(index == tab ? VISIBLE : GONE);
         tabBar.setSelected(tab);
-        statusBar.setTitle(TITLES[tab]);
+        statusBar.setTitle(title(tab));
         pageFocus();
         if (tab == MAP) renderMap();
         if (tab == BAG) renderBag();
@@ -652,7 +694,7 @@ public final class ExplorationPanel extends LinearLayout {
     }
 
     private void openOriginalMenu(String menu) {
-        if(!canAct("map".equals(menu)?"open_map":"open_bag")) { showActionResult("Este menú no se puede abrir ahora."); return; }
+        if(!canAct("map".equals(menu)?"open_map":"open_bag")) { showActionResult(Lang.t("Este menú no se puede abrir ahora.", "This menu cannot be opened now.")); return; }
         sendAction(() -> actions.requestOpenGameMenu(menu, "bag".equals(menu) ? bagPage.pocket() : 0));
     }
 
@@ -662,7 +704,7 @@ public final class ExplorationPanel extends LinearLayout {
             action.run();
         } catch (RuntimeException failure) {
             setActionPending(false);
-            showActionResult("No se pudo enviar la acción.");
+            showActionResult(Lang.t("No se pudo enviar la acción.", "The action could not be sent."));
         }
     }
 

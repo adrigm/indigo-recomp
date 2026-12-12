@@ -8,6 +8,8 @@ import com.hatkid.mkxpz.AppPaths;
 import com.hatkid.mkxpz.MainActivity;
 import com.hatkid.mkxpz.launcher.GameInfo;
 
+import io.github.adrigm.indigo.display.GameSettings;
+import io.github.adrigm.indigo.display.Lang;
 import io.github.adrigm.indigo.setup.AnilBundles;
 import io.github.adrigm.indigo.setup.AnilPreparation;
 
@@ -29,11 +31,24 @@ import java.util.List;
  * or the English translation; each keeps its saves in a folder of its own.
  */
 public final class AnilGame {
-    static final String TITLE = "Pokémon Añil";
     private static final String FOLDER = "anil";
     private static final String KEY_PATH = "prepared_path";
 
     private AnilGame() {}
+
+    /** The game's name in the app's language: Añil is Indigo in English. */
+    static String title() {
+        return Lang.t("Pokémon Añil", "Pokémon Indigo");
+    }
+
+    /**
+     * Tells the language setting which edition the prepared copy holds, and
+     * applies the language. Returns true when the language changed.
+     */
+    static boolean rememberEdition(Context context) {
+        String language = find(context) != null ? edition(context).language : "";
+        return GameSettings.setLanguage(context, GameSettings.EDITION_LANGUAGE, language);
+    }
 
     /** The folder the wizard prepares into. */
     static File preparedFolder(Context context) {
@@ -101,7 +116,7 @@ public final class AnilGame {
         GameInfo info = GameInfo.detect(folder, GameInfo.Source.INTERNAL);
         Intent intent = new Intent(context, MainActivity.class);
         intent.putExtra(MainActivity.EXTRA_GAME_PATH, folder.getAbsolutePath());
-        intent.putExtra(MainActivity.EXTRA_GAME_TITLE, TITLE);
+        intent.putExtra(MainActivity.EXTRA_GAME_TITLE, title());
         intent.putExtra(MainActivity.EXTRA_GAME_ID, info != null ? info.id() : folder.getName());
         intent.putExtra(MainActivity.EXTRA_RGSS, 1);
         intent.putExtra(MainActivity.EXTRA_ONESHOT, false);

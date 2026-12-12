@@ -267,21 +267,23 @@ module IndigoAndroid
                         move_art(move, battler))
         end
         if entry[:special] && read(entry[:window], :mode, 0).to_i > 0
-          label = entry[:special] == :mega ? "Megaevolución" : "Mecánica especial"
+          label = if entry[:special] == :mega then Lang.t("Megaevolución", "Mega Evolution")
+                  else Lang.t("Mecánica especial", "Special mechanic")
+                  end
           result << row(label, [:key, :ACTION], text(entry[:special]))
         end
         if read(entry[:window], :shiftMode, 0).to_i > 0
-          result << row("Cambiar posición", [:key, :SPECIAL])
+          result << row(Lang.t("Cambiar posición", "Shift"), [:key, :SPECIAL])
         end
         result
       when :target
         texts = owner.pbCreateTargetTexts(entry[:actor], entry[:target])
         if read(entry[:target], :num_targets, 1).to_i != 1
-          [row("Confirmar objetivos", [:cursor, read(entry[:window], :index, 0)])]
+          [row(Lang.t("Confirmar objetivos", "Confirm targets"), [:cursor, read(entry[:window], :index, 0)])]
         else
           texts.each_with_index.filter_map do |label, index|
             next if label.nil?
-            row(label.empty? ? "Posición #{index + 1}" : label, [:cursor, index])
+            row(label.empty? ? Lang.t("Posición ", "Position ") + (index + 1).to_s : label, [:cursor, index])
           end
         end
       when :party, :bag_party
@@ -290,7 +292,7 @@ module IndigoAndroid
         party.first(6).each_with_index.filter_map do |pokemon, index|
           next unless pokemon
           row(read(pokemon, :name), [:party, index, pokemon.object_id],
-              "PS #{read(pokemon, :hp, 0)}/#{read(pokemon, :totalhp, 0)}", true, false,
+              "#{Lang.t("PS", "HP")} #{read(pokemon, :hp, 0)}/#{read(pokemon, :totalhp, 0)}", true, false,
               index == best ? { "best" => true } : nil)
         end
       when :bag
@@ -321,8 +323,8 @@ module IndigoAndroid
         row(data.name, [:bag, start + offset, pocket, source, item[0].to_s], "×#{item[1].to_i}", true, false,
             { "item" => item[0].to_s })
       end
-      result << row("Objetos anteriores", [:page, -1]) if entry[:page] > 0
-      result << row("Más objetos", [:page, 1]) if entry[:page] + 1 < pages
+      result << row(Lang.t("Objetos anteriores", "Previous items"), [:page, -1]) if entry[:page] > 0
+      result << row(Lang.t("Más objetos", "More items"), [:page, 1]) if entry[:page] + 1 < pages
       result.concat(pocket_rows(pockets, filter, pocket))
       result
     end
@@ -333,7 +335,7 @@ module IndigoAndroid
       (1...pockets.length).filter_map do |number|
         count = (filter ? filter[number] : pockets[number]).to_a.length
         next if count <= 0 && number != shown
-        name = pocket_name(number) || "Bolsillo #{number}"
+        name = pocket_name(number) || Lang.t("Bolsillo ", "Pocket ") + number.to_s
         row(name, [:pocket, number], count.to_s, true, false, { "pocket" => number, "current" => number == shown })
       end
     end
@@ -408,7 +410,7 @@ module IndigoAndroid
         "turn" => [read(@battle, :turnCount, 0).to_i, 0].max,
         "actorIndex" => actor, "actorName" => battler ? text(read(battler, :name), 128) : nil,
         "actorParty" => party_slot(battler),
-        "prompt" => "Continúa en la pantalla del juego.", "canCancel" => false,
+        "prompt" => Lang.t("Continúa en la pantalla del juego.", "Continue on the game screen."), "canCancel" => false,
         "cursorToken" => nil, "options" => [], "info" => info(entry) }
     end
 
@@ -993,22 +995,22 @@ module IndigoAndroid
 
       def pbFightMenu(actor, special = nil, &block)
         IndigoAndroid::BattleAdapter.with_context(self, :fight, "fight", actor,
-          special: special, prompt: "Elige un movimiento.") { super }
+          special: special, prompt: Lang.t("Elige un movimiento.", "Choose a move.")) { super }
       end
 
       def pbChooseTarget(actor, target, visible = nil, &block)
         IndigoAndroid::BattleAdapter.with_context(self, :target, "target", actor,
-          target: target, prompt: "Elige un objetivo.") { super }
+          target: target, prompt: Lang.t("Elige un objetivo.", "Choose a target.")) { super }
       end
 
       def pbPartyScreen(actor, can_cancel = false, mode = 0, &block)
         IndigoAndroid::BattleAdapter.with_context(self, :party_root, "switch", actor,
-          can_cancel: can_cancel, prompt: "Elige un Pokémon.") { super }
+          can_cancel: can_cancel, prompt: Lang.t("Elige un Pokémon.", "Choose a Pokémon.")) { super }
       end
 
       def pbItemMenu(actor, first_action, &block)
         IndigoAndroid::BattleAdapter.with_context(self, :item_root, "item", actor,
-          prompt: "Elige un objeto.") { super }
+          prompt: Lang.t("Elige un objeto.", "Choose an item.")) { super }
       end
 
       def pbShowCommands(prompt, labels, default_value, &block)
@@ -1030,7 +1032,7 @@ module IndigoAndroid
         return super unless root
         phase = root[:kind] == :party_root ? "switch" : "item"
         IndigoAndroid::BattleAdapter.with_context(self, :party, phase, root[:actor],
-          prompt: "Elige un Pokémon.", can_cancel: root[:can_cancel]) { super }
+          prompt: Lang.t("Elige un Pokémon.", "Choose a Pokémon."), can_cancel: root[:can_cancel]) { super }
       end
 
       def pbShowCommands(prompt, labels, index = 0, &block)
@@ -1055,21 +1057,21 @@ module IndigoAndroid
         root = IndigoAndroid::BattleAdapter.family_root
         return super unless root && root[:kind] == :item_root && option == 0
         IndigoAndroid::BattleAdapter.with_context(self, :bag_party, "item", root[:actor],
-          prompt: "Elige el destinatario del objeto.") { super }
+          prompt: Lang.t("Elige el destinatario del objeto.", "Choose who gets the item.")) { super }
       end
 
       def pbChoosePokemon(*arguments, &block)
         root = IndigoAndroid::BattleAdapter.family_root
         return super unless root && root[:kind] == :item_root
         IndigoAndroid::BattleAdapter.with_context(self, :bag_party, "item", root[:actor],
-          prompt: "Elige un Pokémon.") { super }
+          prompt: Lang.t("Elige un Pokémon.", "Choose a Pokémon.")) { super }
       end
 
       def pbChooseItem(*arguments, &block)
         root = IndigoAndroid::BattleAdapter.family_root
         return super unless root && root[:kind] == :item_root
         IndigoAndroid::BattleAdapter.with_context(self, :bag, "item", root[:actor],
-          prompt: "Elige un objeto.") { super }
+          prompt: Lang.t("Elige un objeto.", "Choose an item.")) { super }
       end
 
       def pbShowCommands(prompt, labels, index = 0, &block)

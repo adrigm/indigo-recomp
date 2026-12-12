@@ -7,6 +7,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
 
+import io.github.adrigm.indigo.display.Lang;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -51,7 +53,8 @@ final class UpdateApk {
     static File download(Context context, ReleaseCatalog.Installed installed, ReleaseCatalog.Candidate candidate)
             throws IOException {
         File parent = cache(context);
-        if (!parent.mkdirs() && !parent.isDirectory()) throw new IOException("No se pudo abrir la caché.");
+        if (!parent.mkdirs() && !parent.isDirectory()) throw new IOException(Lang.t("No se pudo abrir la caché.",
+                "Could not open the cache."));
         File finalFile = new File(parent, candidate.versionCode + "-" + candidate.sha256 + ".apk");
         long deadline = ReleaseCatalog.deadline(480);
         if (finalFile.isFile()) {
@@ -59,10 +62,12 @@ final class UpdateApk {
                 verifyPackage(context, finalFile, installed, candidate);
                 return finalFile;
             }
-            if (!finalFile.delete()) throw new IOException("No se pudo reemplazar la descarga anterior.");
+            if (!finalFile.delete()) throw new IOException(Lang.t("No se pudo reemplazar la descarga anterior.",
+                    "Could not replace the earlier download."));
         }
         if (parent.getUsableSpace() < candidate.size + MIN_FREE_AFTER_DOWNLOAD) {
-            throw new IOException("No hay espacio suficiente para descargar la actualización.");
+            throw new IOException(Lang.t("No hay espacio suficiente para descargar la actualización.",
+                    "There is not enough space to download the update."));
         }
 
         File partial = File.createTempFile("partial-", ".apk", parent);
@@ -76,16 +81,19 @@ final class UpdateApk {
                 while ((count = response.input.read(buffer)) != -1) {
                     ReleaseCatalog.checkTime(deadline);
                     remaining -= count;
-                    if (remaining < 0) throw new IOException("La descarga supera el tamaño anunciado.");
+                    if (remaining < 0) throw new IOException(Lang.t("La descarga supera el tamaño anunciado.",
+                            "The download is larger than announced."));
                     hash.update(buffer, 0, count);
                     output.write(buffer, 0, count);
                 }
                 if (remaining != 0 || !candidate.sha256.equals(hex(hash.digest()))) {
-                    throw new IOException("La descarga no coincide con la suma SHA-256 publicada.");
+                    throw new IOException(Lang.t("La descarga no coincide con la suma SHA-256 publicada.",
+                            "The download does not match the published SHA-256 sum."));
                 }
             }
             verifyPackage(context, partial, installed, candidate);
-            if (!partial.renameTo(finalFile)) throw new IOException("No se pudo conservar la APK verificada.");
+            if (!partial.renameTo(finalFile)) throw new IOException(Lang.t("No se pudo conservar la APK verificada.",
+                    "Could not keep the checked APK."));
             return finalFile;
         } finally {
             partial.delete();
@@ -116,15 +124,17 @@ final class UpdateApk {
                 || !candidate.versionName.equals(archive.versionName)
                 || !installed.certificate.equals(certificate(archive))
                 || !candidate.certificate.equals(installed.certificate)) {
-            throw new IOException("El paquete o el certificado de la APK no coincide con la instalación.");
+            throw new IOException(Lang.t("El paquete o el certificado de la APK no coincide con la instalación.",
+                    "The APK's package or certificate does not match the installed app."));
         }
         if (Build.VERSION.SDK_INT >= 24
                 && (archive.applicationInfo.minSdkVersion != candidate.minSdk || candidate.minSdk > installed.sdk)) {
-            throw new IOException("La versión de Android requerida por la APK no coincide.");
+            throw new IOException(Lang.t("La versión de Android requerida por la APK no coincide.",
+                    "The Android version the APK needs does not match."));
         }
         try (ZipFile zip = new ZipFile(apk)) {
             if (zip.getEntry("lib/" + ReleaseCatalog.ABI + "/libmkxp-z.so") == null) {
-                throw new IOException("La APK carece del runtime ARM64.");
+                throw new IOException(Lang.t("La APK carece del runtime ARM64.", "The APK lacks the ARM64 runtime."));
             }
         }
     }
@@ -144,7 +154,8 @@ final class UpdateApk {
         Signature[] signatures = Build.VERSION.SDK_INT >= 28
                 ? (info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners()) : info.signatures;
         if (signatures == null || signatures.length != 1) {
-            throw new IOException("No se pudo comprobar el certificado de firma.");
+            throw new IOException(Lang.t("No se pudo comprobar el certificado de firma.",
+                    "Could not check the signing certificate."));
         }
         return hex(sha256().digest(signatures[0].toByteArray()));
     }
