@@ -254,7 +254,7 @@ module IndigoAndroid
     def self.title
       left = false
       in_pause_menu do
-        next unless pbConfirmMessage(Lang.t(*TITLE_QUESTION))
+        next unless pbConfirmMessage(Lang.game_t(*TITLE_QUESTION))
         PokemonSaveScreen.new(PokemonSave_Scene.new).pbSaveScreen(true)
         pbFadeOutIn(99999) do
           $scene.dispose

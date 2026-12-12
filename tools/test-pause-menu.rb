@@ -9,13 +9,14 @@ end
 
 module Android
   class << self
-    attr_accessor :answer, :asked, :fps, :run_held
+    attr_accessor :answer, :asked, :fps, :run_held, :language
     def bridge(command, value)
       if command == "fps"
         (self.fps ||= []) << value
         return ""
       end
       return run_held ? "1" : "0" if command == "indigo.run.held"
+      return language.to_s if command == "indigo.language"
       raise "unexpected bridge method #{command}" unless command == "indigo.menu.request"
       self.asked += 1
       answer
@@ -360,6 +361,30 @@ $calls = []
 menu.run("title", player)
 check($calls.select { |call| call[0] == :confirm },
       [[:confirm, "Are you sure you want to quit to the title screen?"]], "the English question before Exit")
+
+# Ajustes › Idioma fixed to English while the game runs in Spanish: the panel
+# follows the app, and what the game shows itself follows the game.
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 0)
+Android.language = "en"
+lang.forget
+check([lang.code, menu.look["language"]], %w[es es], "the game still reports Spanish")
+check(menu.state(player)["entries"].map { |entry| entry["label"] }[2..],
+      %w[Bag Rojo Save Options Exit], "the panel's menu in the app's English")
+$calls = []
+menu.run("title", player)
+check($calls.select { |call| call[0] == :confirm }, [[:confirm, IndigoAndroid::PauseMenu::TITLE_QUESTION[0]]],
+      "the game asks in its own Spanish")
+Android.language = "es"
+lang.forget
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 1)
+check(menu.state(player)["entries"].map { |entry| entry["label"] }[2..],
+      %w[Bolsa Rojo Guardar Opciones Salir], "the app fixed to Spanish with the game in English")
+Android.language = "xx"
+lang.forget
+check(lang.app_code, "en", "an answer the adapter does not know follows the game")
+Android.language = nil
+lang.forget
+
 $PokemonSystem = Struct::LanguageSystem.new(0, 50, 7)
 check(lang.code, "es", "a language out of the list falls back to the first")
 check([lang.name("English"), lang.name("ESPAÑOL"), lang.name("deutsch"), lang.name(nil)], ["en", "es", "", ""],

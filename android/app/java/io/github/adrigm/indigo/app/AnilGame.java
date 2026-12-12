@@ -34,6 +34,14 @@ public final class AnilGame {
     private static final String FOLDER = "anil";
     private static final String KEY_PATH = "prepared_path";
 
+    /**
+     * The name the engine gets, the same for both editions and languages.
+     * mkxp-z guesses its encoding to convert it and, for "Pokémon Indigo",
+     * opens a conversion it cannot do and crashes reading Game.ini; this one
+     * it reads as UTF-8. The app's own screens use {@link #title()}.
+     */
+    private static final String ENGINE_TITLE = "Pokémon Añil";
+
     private AnilGame() {}
 
     /** The game's name in the app's language: Añil is Indigo in English. */
@@ -116,7 +124,7 @@ public final class AnilGame {
         GameInfo info = GameInfo.detect(folder, GameInfo.Source.INTERNAL);
         Intent intent = new Intent(context, MainActivity.class);
         intent.putExtra(MainActivity.EXTRA_GAME_PATH, folder.getAbsolutePath());
-        intent.putExtra(MainActivity.EXTRA_GAME_TITLE, title());
+        intent.putExtra(MainActivity.EXTRA_GAME_TITLE, ENGINE_TITLE);
         intent.putExtra(MainActivity.EXTRA_GAME_ID, info != null ? info.id() : folder.getName());
         intent.putExtra(MainActivity.EXTRA_RGSS, 1);
         intent.putExtra(MainActivity.EXTRA_ONESHOT, false);

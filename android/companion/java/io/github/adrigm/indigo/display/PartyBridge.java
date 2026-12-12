@@ -43,6 +43,9 @@ public final class PartyBridge {
         // L2 or R2 held on the controller: the game runs as with its own run button.
         if ("indigo.run.held".equals(command))
             return GameDisplays.runHeld() ? ON : OFF;
+        // The app's language, "es" or "en", for the texts the adapters write for the panel.
+        if ("indigo.language".equals(command))
+            return Lang.code().getBytes(StandardCharsets.US_ASCII);
         // Ajustes › Mapa arriba: "1" while the map may fill a wide top screen.
         if ("indigo.widescreen".equals(command))
             return GameDisplays.wideMap() ? ON : OFF;
