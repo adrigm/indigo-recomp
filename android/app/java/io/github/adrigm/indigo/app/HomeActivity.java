@@ -65,7 +65,8 @@ public final class HomeActivity extends Activity {
         if (sWorker != null) return;
         showIdle(setup && AnilGame.find(this) != null
                 ? "Elige otra copia de Añil para sustituir la actual. Tus partidas no se tocan."
-                : "Para jugar necesitas tu propia copia de Pokémon Añil v4.14. Elige su ZIP o su carpeta. "
+                : "Para jugar necesitas tu propia copia de Pokémon Añil v4.14, o de Pokémon Indigo 4.0.2 EN-6 "
+                  + "en inglés. Elige su ZIP o su carpeta. "
                   + "La app copia lo necesario y prepara el juego; el original no se modifica.", SOURCE_HINT);
     }
 
@@ -255,7 +256,7 @@ public final class HomeActivity extends Activity {
             String note = "";
             AnilPreparation.Summary summary = null;
             try {
-                AnilPreparation preparation = new AnilPreparation(AnilGame.lock(app), AnilGame.profile(app));
+                AnilPreparation preparation = new AnilPreparation(AnilGame.editions(app), AnilGame.profile(app));
                 // Hidden names, so a copy left by an interrupted re-import is never adopted.
                 File fresh = new File(games, "." + destination.getName() + "-new");
                 File previous = AnilGame.previousFolder(app);

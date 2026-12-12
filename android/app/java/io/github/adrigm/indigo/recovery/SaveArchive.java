@@ -14,7 +14,9 @@ import java.util.zip.*;
 final class SaveArchive {
     static final String SCHEMA = "indigo.anil-saves.v1";
     static final String MANIFEST = "indigo-save-backup.json";
-    static final String TARGET = "files/saves/indigo-anil";
+    /** The Spanish edition's saves; each edition writes its own folder into its copies. */
+    static final String PROFILE = "indigo-anil";
+    static final String TARGET = target(PROFILE);
     static final long MAX_FILE = 128L * 1024 * 1024;
     static final long MAX_TOTAL = 512L * 1024 * 1024;
     static final long MAX_ARCHIVE = MAX_TOTAL + 2L * 1024 * 1024;
@@ -30,6 +32,12 @@ final class SaveArchive {
     }
 
     static boolean slotName(String name) { return SLOT.matcher(name).matches(); }
+
+    /** Where the copies of an edition's saves go back to, relative to the app's data. */
+    static String target(String profile) {
+        if (!profile.matches("[a-z0-9-]{1,40}")) throw new IllegalArgumentException("Unexpected save profile.");
+        return "files/saves/" + profile;
+    }
 
     static List<Slot> inspect(File directory) throws IOException {
         List<Slot> result = new ArrayList<>();
@@ -58,6 +66,10 @@ final class SaveArchive {
     }
 
     static void exportZip(File directory, File destination) throws IOException {
+        exportZip(directory, destination, TARGET);
+    }
+
+    static void exportZip(File directory, File destination, String target) throws IOException {
         List<Slot> slots = inspect(directory);
         if (slots.isEmpty()) throw problem("Todavía no hay partidas guardadas de Añil.");
         if (!destination.createNewFile()) throw problem("El archivo de copia ya existe.");
@@ -75,17 +87,24 @@ final class SaveArchive {
             List<Slot> after = inspect(directory);
             if (!same(slots, after)) throw problem("Las partidas cambiaron durante la copia. Cierra el juego.");
             zip.putNextEntry(new ZipEntry(MANIFEST));
-            zip.write(manifest(slots).getBytes(StandardCharsets.UTF_8));
+            zip.write(manifest(slots, target).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
             zip.finish();
             zip.flush();
             file.getFD().sync();
         }
-        readZip(destination, null);
+        readZip(destination, null, target);
     }
 
-    /** Destination, when present, must be a new empty directory owned by this transaction. */
     static List<Slot> readZip(File archive, File destination) throws IOException {
+        return readZip(archive, destination, TARGET);
+    }
+
+    /**
+     * Destination, when present, must be a new empty directory owned by this transaction.
+     * A copy of another edition's saves is refused: each edition keeps its own.
+     */
+    static List<Slot> readZip(File archive, File destination, String target) throws IOException {
         safe(archive);
         if (!archive.isFile() || archive.length() > MAX_ARCHIVE) throw problem("El ZIP de partidas supera el límite admitido.");
         if (destination != null) {
@@ -111,7 +130,7 @@ final class SaveArchive {
                 value = new Json(new String(readBytes(input, 1024 * 1024), StandardCharsets.UTF_8)).parse();
             }
             Map<?, ?> object = object(value);
-            if (!SCHEMA.equals(object.get("schema")) || !TARGET.equals(object.get("targetDirectory"))) throw problem("Esta copia no corresponde al perfil Añil admitido.");
+            if (!SCHEMA.equals(object.get("schema")) || !target.equals(object.get("targetDirectory"))) throw problem("Esta copia no corresponde al perfil Añil admitido.");
             Object rawFiles = object.get("files");
             if (!(rawFiles instanceof List)) throw problem("El manifiesto no contiene una lista de partidas.");
             List<?> records = (List<?>) rawFiles;
@@ -222,12 +241,12 @@ final class SaveArchive {
         return output.toByteArray();
     }
 
-    private static String manifest(List<Slot> slots) {
+    private static String manifest(List<Slot> slots, String target) {
         SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT);
         date.setTimeZone(TimeZone.getTimeZone("UTC"));
         StringBuilder json = new StringBuilder("{\"schema\":\"").append(SCHEMA)
             .append("\",\"createdUtc\":\"").append(date.format(new Date()))
-            .append("\",\"targetDirectory\":\"").append(TARGET)
+            .append("\",\"targetDirectory\":\"").append(target)
             .append("\",\"validation\":\"names-marshal-header-and-checksums-only-game-load-not-tested\",\"files\":[");
         for (int i = 0; i < slots.size(); i++) {
             Slot slot = slots.get(i);

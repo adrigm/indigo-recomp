@@ -20,7 +20,9 @@ import java.util.zip.Inflater;
  * Removes the desktop updater and Discord from the two script bundles of the
  * user's copy of Añil, as tools/anil/prepare_bundles.rb does on the PC.
  *
- * <p>Inputs are accepted only with the exact SHA-256 in the bundle lock. The
+ * <p>The bundle lock lists the supported editions: the Spanish download and
+ * the fan translation into English, each with its own hashes. Inputs are
+ * accepted only with the exact SHA-256 of one edition. The
  * result is checked against a canonical digest computed once from the PC
  * transformer: the bundles with every script inflated, written with Marshal.
  * Nothing in the bundles is evaluated.
@@ -31,7 +33,14 @@ public final class AnilBundles {
 
     private AnilBundles() {}
 
+    /** One supported edition of the game, as tools/anil/bundle-lock.json pins it. */
     public static final class Lock {
+        public String id = "es-4.14";
+        public String label = "Pokémon Añil v4.14";
+        /** The language the edition's own texts are written in: es or en. */
+        public String language = "es";
+        /** Folder under files/saves that keeps this edition's saves apart. */
+        public String saveFolder = "indigo-anil";
         public String baseSha256;
         public int baseEntries;
         public String pluginsSha256;
@@ -64,7 +73,8 @@ public final class AnilBundles {
     private static final List<Pattern> UPDATER = Arrays.asList(
             Pattern.compile("^\\s*PokeUpdater\\.check_for_updates\\(\\).*$"),
             Pattern.compile("^\\s*cmd_update\\s*=\\s*-1\\s*$"),
-            Pattern.compile("^\\s*commands\\[cmd_update\\s*=\\s*commands\\.length\\].*PokeUpdater.*$"),
+            // The English edition ships this line commented out in Multi Save.
+            Pattern.compile("^\\s*#?\\s*commands\\[cmd_update\\s*=\\s*commands\\.length\\].*PokeUpdater.*$"),
             Pattern.compile("^\\s*when cmd_update\\s*$"),
             Pattern.compile("^\\s*PokeUpdater\\.validate_game_version_and_update\\(true\\).*$"));
     private static final List<Pattern> TITLE_DISCORD = Arrays.asList(Pattern.compile(
@@ -75,10 +85,23 @@ public final class AnilBundles {
     private static final String TITLE = "Pantalla de Título Animada";
     private static final String TITLE_INTRO = "[000] Scripts/Scene Intro.rb";
 
+    /** The edition whose exact input hashes these bundles have. */
+    public static Lock edition(List<Lock> editions, byte[] baseBytes, byte[] pluginBytes)
+            throws PreparationException {
+        String base = sha256(baseBytes);
+        String plugins = sha256(pluginBytes);
+        for (Lock lock : editions)
+            if (lock.baseSha256.equals(base) && lock.pluginsSha256.equals(plugins)) return lock;
+        throw new PreparationException(UNSUPPORTED);
+    }
+
+    static final String UNSUPPORTED = "Esta copia del juego no es compatible. Indigo funciona con la descarga "
+            + "de Pokémon Añil v4.14 (versión interna 4.1.1) o con Pokémon Indigo 4.0.2 EN-6, la traducción al inglés.";
+
     public static Result transform(byte[] baseBytes, byte[] pluginBytes, Lock lock)
             throws PreparationException {
         if (!sha256(baseBytes).equals(lock.baseSha256) || !sha256(pluginBytes).equals(lock.pluginsSha256))
-            throw new PreparationException("Esta copia de Añil no es la compatible: Indigo funciona con la descarga v4.14 (versión interna 4.1.1).");
+            throw new PreparationException(UNSUPPORTED);
         RArray base = list(load(baseBytes));
         RArray plugins = list(load(pluginBytes));
         RArray originalBase = list(load(baseBytes));

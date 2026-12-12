@@ -11,10 +11,12 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -64,6 +66,49 @@ public final class AnilPreparation {
         public int files;
         public long bytes;
         public int skipped;
+        /** The edition the source turned out to be. */
+        public AnilBundles.Lock edition;
+    }
+
+    /** What a prepared copy's record says about the edition it holds. */
+    public static final class Prepared {
+        public final String edition;
+        public final String language;
+        public final String saveFolder;
+
+        Prepared(String edition, String language, String saveFolder) {
+            this.edition = edition;
+            this.language = language;
+            this.saveFolder = saveFolder;
+        }
+
+        /** The Spanish edition, which copies prepared before 0.4 hold. */
+        public static final Prepared DEFAULT = new Prepared("es-4.14", "es", "indigo-anil");
+
+        /**
+         * Reads the record of a prepared copy. A missing or older record, or a
+         * value out of shape, gives the Spanish edition and its save folder.
+         */
+        public static Prepared read(File folder) {
+            File marker = new File(folder, MARKER);
+            if (!marker.isFile() || marker.length() > 64 * 1024) return DEFAULT;
+            String text;
+            try {
+                text = new String(readFile(marker), StandardCharsets.UTF_8);
+            } catch (IOException unreadable) {
+                return DEFAULT;
+            }
+            String edition = field(text, "edition", "[a-z0-9.-]{1,32}");
+            String language = field(text, "language", "[a-z]{2}");
+            String saveFolder = field(text, "saveFolder", "[a-z0-9-]{1,40}");
+            if (edition == null || language == null || saveFolder == null) return DEFAULT;
+            return new Prepared(edition, language, saveFolder);
+        }
+
+        private static String field(String json, String name, String shape) {
+            Matcher match = Pattern.compile("\"" + name + "\"\\s*:\\s*\"(" + shape + ")\"").matcher(json);
+            return match.find() ? match.group(1) : null;
+        }
     }
 
     /** A folder on a normal file system, for tests and for already-imported copies. */
@@ -239,15 +284,22 @@ public final class AnilPreparation {
     private static final Set<String> GRAPHICS = lower(Arrays.asList(".png", ".jpg", ".jpeg", ".bmp", ".gif"));
     private static final Set<String> FONTS = lower(Arrays.asList(".ttf", ".otf"));
     private static final Pattern MAP = Pattern.compile("Map[0-9]{3}\\.rxdata");
+    /** Translations, such as messages_english_game.dat in the English edition. */
+    private static final Pattern MESSAGES = Pattern.compile("messages_[a-z]+_(?:core|game)\\.dat");
     private static final Set<String> ROOTS = new HashSet<>(Arrays.asList("audio", "graphics", "fonts", "data"));
     private static final long BUNDLE_LIMIT = 64L * 1024 * 1024;
 
-    private final AnilBundles.Lock lock;
+    private final List<AnilBundles.Lock> editions;
     private final Profile profile;
 
-    public AnilPreparation(AnilBundles.Lock lock, Profile profile) {
-        this.lock = lock;
+    /** Accepts any of {@code editions}; the bundles' hashes pick one. */
+    public AnilPreparation(List<AnilBundles.Lock> editions, Profile profile) {
+        this.editions = new ArrayList<>(editions);
         this.profile = profile;
+    }
+
+    public AnilPreparation(AnilBundles.Lock lock, Profile profile) {
+        this(Collections.singletonList(lock), profile);
     }
 
     /**
@@ -305,7 +357,9 @@ public final class AnilPreparation {
                 if (!hasChild(staging, required))
                     throw new AnilBundles.PreparationException("Falta la carpeta " + required + " del juego.");
 
+            AnilBundles.Lock lock = AnilBundles.edition(editions, bundles[0], bundles[1]);
             AnilBundles.Result result = AnilBundles.transform(bundles[0], bundles[1], lock);
+            summary.edition = lock;
             write(staging, AnilBundles.BASE, result.base);
             write(staging, AnilBundles.PLUGINS, result.plugins);
             write(staging, "mkxp.json", profile.mkxpJson);
@@ -314,7 +368,7 @@ public final class AnilPreparation {
             write(staging, "indigo-ruby/ipaddr.rb", profile.ipaddrRb);
             write(staging, "Game.ini", ("[Game]\nScripts=Data/Scripts.rxdata\nTitle=Pokemon Anil\n"
                     + "RTP1=\nRTP2=\nRTP3=\n").getBytes(StandardCharsets.UTF_8));
-            write(staging, MARKER, manifest(summary).getBytes(StandardCharsets.UTF_8));
+            write(staging, MARKER, manifest(summary, lock).getBytes(StandardCharsets.UTF_8));
             if (!staging.renameTo(destination))
                 throw new IOException("No se pudo completar la copia preparada.");
             return summary;
@@ -367,17 +421,21 @@ public final class AnilPreparation {
             case "fonts": return FONTS.contains(extension);
             case "data":
                 return relative.indexOf('/', slash + 1) < 0
-                        && (DATA_NAMES.contains(lowerName) || MAP.matcher(name).matches());
+                        && (DATA_NAMES.contains(lowerName) || MAP.matcher(name).matches()
+                            || MESSAGES.matcher(lowerName).matches());
             default:
                 return relative.equalsIgnoreCase("soundfont.sf2");
         }
     }
 
-    private String manifest(Summary summary) {
+    private String manifest(Summary summary, AnilBundles.Lock lock) {
         return "{\n  \"schema\": \"indigo.anil.prepared.v2\",\n"
                 + "  \"launchable\": true,\n"
                 + "  \"profile\": \"anil-fixed-android\",\n"
                 + "  \"preparedBy\": \"android\",\n"
+                + "  \"edition\": \"" + lock.id + "\",\n"
+                + "  \"language\": \"" + lock.language + "\",\n"
+                + "  \"saveFolder\": \"" + lock.saveFolder + "\",\n"
                 + "  \"appVersion\": \"" + profile.appVersion.replaceAll("[^0-9A-Za-z.+-]", "") + "\",\n"
                 + "  \"baseSha256\": \"" + lock.baseSha256 + "\",\n"
                 + "  \"pluginsSha256\": \"" + lock.pluginsSha256 + "\",\n"
