@@ -57,7 +57,8 @@ module IndigoAnilBundles
     remove_lines(code, [
       /^\s*PokeUpdater\.check_for_updates\(\).*$/,
       /^\s*cmd_update\s*=\s*-1\s*$/,
-      /^\s*commands\[cmd_update\s*=\s*commands\.length\].*PokeUpdater.*$/,
+      # The English edition ships this line commented out in Multi Save.
+      /^\s*#?\s*commands\[cmd_update\s*=\s*commands\.length\].*PokeUpdater.*$/,
       /^\s*when cmd_update\s*$/,
       /^\s*PokeUpdater\.validate_game_version_and_update\(true\).*$/
     ], identifier)
@@ -74,6 +75,15 @@ module IndigoAnilBundles
     codes.concat(plugins.flat_map { |entry| entry[2].map { |script| Zlib::Inflate.inflate(script[1]) } })
     forbidden = /PokeUpdater|\$DiscordRPC|DiscordAPI_XP|DiscordAPI\.new|\bcmd_update\b/
     fail!("Desktop integration reference remains in an executable bundle.") if codes.any? { |code| forbidden.match?(code) }
+  end
+
+  # Each edition of the lock pins its own input bundles and expected output.
+  def self.edition_for(lock, hashes)
+    found = lock.fetch("editions").find do |edition|
+      [BASE, PLUGINS].all? { |relative| edition.fetch("bundles").fetch(relative).fetch("sha256") == hashes[relative] }
+    end
+    fail!("Input bundles do not match any supported edition.") unless found
+    found
   end
 
   def self.transform(input, lock)
@@ -120,8 +130,12 @@ module IndigoAnilBundles
       next if ["Multi Save", "Pantalla de Título Animada"].include?(entry[0])
       fail!("Unrelated plugin changed: #{entry[0]}.") unless entry == unique(original_plugins, entry[0])
     end
-    aai = unique(plugins, "Advanced AI System")
-    fail!("AAI content changed.") unless aai == unique(original_plugins, aai[0])
+    # The Spanish edition's battle AI must survive untouched; the English one has none.
+    required = lock.fetch("requiredPlugins", []).to_h do |name|
+      entry = unique(plugins, name)
+      fail!("Required plugin changed: #{name}.") unless entry == unique(original_plugins, name)
+      [name, Digest::SHA256.hexdigest(Marshal.dump(entry))]
+    end
     assert_no_integrations(base, plugins)
     output = { BASE => Marshal.dump(base), PLUGINS => Marshal.dump(plugins) }
     summary = {
@@ -131,8 +145,7 @@ module IndigoAnilBundles
       "excludedPlugins" => excluded,
       "modifiedScripts" => modified,
       "pluginOrderSha256" => Digest::SHA256.hexdigest(Marshal.dump(expected_names)),
-      "aaiUnchanged" => true,
-      "aaiEntrySha256" => Digest::SHA256.hexdigest(Marshal.dump(aai))
+      "requiredPluginsUnchanged" => required
     }
     [output, summary]
   end
@@ -180,22 +193,19 @@ module IndigoAnilBundles
     fail!("Source and staging directories overlap.") if inside?(source, destination) || inside?(destination, source)
     lock_path = File.join(__dir__, "bundle-lock.json")
     lock = JSON.parse(File.read(lock_path))
-    fail!("Unsupported bundle lock.") unless lock["schemaVersion"] == 1
+    fail!("Unsupported bundle lock.") unless lock["schemaVersion"] == 2
     input = {}
     source_hashes = {}
-    lock.fetch("bundles").each do |relative, entry|
-      fail!("Unexpected bundle path in lock.") unless [BASE, PLUGINS].include?(relative)
+    [BASE, PLUGINS].each do |relative|
       bytes = File.binread(File.join(source, relative))
-      actual = Digest::SHA256.hexdigest(bytes)
-      fail!("Input bundle does not match the fixed local copy: #{relative}.") unless actual == entry.fetch("sha256")
       input[relative] = bytes
-      source_hashes[relative] = actual
+      source_hashes[relative] = Digest::SHA256.hexdigest(bytes)
     end
-    fail!("Incomplete bundle lock.") unless input.keys.sort == [BASE, PLUGINS].sort
-    output, summary = transform(input, lock)
+    edition = edition_for(lock, source_hashes)
+    output, summary = transform(input, edition)
     report = {
       "schema" => "indigo.anil-bundles.v1", "status" => "transformed-not-device-validated",
-      "profile" => lock["profile"], "hostRuby" => RUBY_VERSION,
+      "profile" => lock["profile"], "edition" => edition["id"], "hostRuby" => RUBY_VERSION,
       "transformerSha256" => Digest::SHA256.file(__FILE__).hexdigest,
       "lockSha256" => Digest::SHA256.file(lock_path).hexdigest,
       "inputBundleSha256" => source_hashes,

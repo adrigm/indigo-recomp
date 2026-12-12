@@ -20,8 +20,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Where the app keeps its single prepared copy of Añil, and how it starts it. */
+/**
+ * Where the app keeps its single prepared copy of Añil, and how it starts it.
+ * The copy is either edition the bundle lock supports, the Spanish download
+ * or the English translation; each keeps its saves in a folder of its own.
+ */
 public final class AnilGame {
     static final String TITLE = "Pokémon Añil";
     private static final String FOLDER = "anil";
@@ -54,6 +60,16 @@ public final class AnilGame {
         File previous = previousFolder(context);
         if (!own.exists() && launchable(previous) && !previous.renameTo(own))
             android.util.Log.w("IndigoHome", "Could not restore the previous copy");
+    }
+
+    /** What the prepared copy holds; the Spanish edition when there is none yet. */
+    public static AnilPreparation.Prepared edition(Context context) {
+        return AnilPreparation.Prepared.read(preparedFolder(context));
+    }
+
+    /** The folder under files/saves of the prepared copy's edition. */
+    public static String saveFolder(Context context) {
+        return edition(context).saveFolder;
     }
 
     /** A prepared copy: the Android profile, both bundles and a preparation record. */
@@ -94,25 +110,43 @@ public final class AnilGame {
 
     // ------------------------------------------------------------- assets
 
-    static AnilBundles.Lock lock(Context context) throws IOException {
+    /** The editions the wizard accepts, from tools/anil/bundle-lock.json. */
+    static List<AnilBundles.Lock> editions(Context context) throws IOException {
         try {
             JSONObject json = new JSONObject(new String(asset(context, "indigo-setup/bundle-lock.json"),
                     StandardCharsets.UTF_8));
-            JSONObject bundles = json.getJSONObject("bundles");
-            JSONObject canonical = json.getJSONObject("outputCanonicalSha256");
-            AnilBundles.Lock lock = new AnilBundles.Lock();
-            lock.baseSha256 = bundles.getJSONObject(AnilBundles.BASE).getString("sha256");
-            lock.baseEntries = bundles.getJSONObject(AnilBundles.BASE).getInt("entries");
-            lock.pluginsSha256 = bundles.getJSONObject(AnilBundles.PLUGINS).getString("sha256");
-            lock.pluginEntries = bundles.getJSONObject(AnilBundles.PLUGINS).getInt("entries");
-            JSONArray excluded = json.getJSONArray("excludedPlugins");
-            for (int i = 0; i < excluded.length(); i++) lock.excludedPlugins.add(excluded.getString(i));
-            lock.baseOutputCanonicalSha256 = canonical.getString(AnilBundles.BASE);
-            lock.pluginsOutputCanonicalSha256 = canonical.getString(AnilBundles.PLUGINS);
-            return lock;
+            if (json.getInt("schemaVersion") != 2) throw new IOException("Unsupported bundle lock.");
+            JSONArray editions = json.getJSONArray("editions");
+            List<AnilBundles.Lock> locks = new ArrayList<>();
+            for (int i = 0; i < editions.length(); i++) locks.add(lock(editions.getJSONObject(i)));
+            if (locks.isEmpty()) throw new IOException("The bundle lock lists no edition.");
+            return locks;
         } catch (JSONException error) {
             throw new IOException("Bundle lock is not valid JSON.", error);
         }
+    }
+
+    private static AnilBundles.Lock lock(JSONObject edition) throws JSONException, IOException {
+        JSONObject bundles = edition.getJSONObject("bundles");
+        JSONObject canonical = edition.getJSONObject("outputCanonicalSha256");
+        AnilBundles.Lock lock = new AnilBundles.Lock();
+        lock.id = edition.getString("id");
+        lock.label = edition.getString("label");
+        lock.language = edition.getString("language");
+        lock.saveFolder = edition.getString("saveFolder");
+        // These go into the preparation record and name the save folder.
+        if (!lock.id.matches("[a-z0-9.-]{1,32}") || !lock.language.matches("[a-z]{2}")
+                || !lock.saveFolder.matches("[a-z0-9-]{1,40}"))
+            throw new IOException("Unexpected edition in the bundle lock.");
+        lock.baseSha256 = bundles.getJSONObject(AnilBundles.BASE).getString("sha256");
+        lock.baseEntries = bundles.getJSONObject(AnilBundles.BASE).getInt("entries");
+        lock.pluginsSha256 = bundles.getJSONObject(AnilBundles.PLUGINS).getString("sha256");
+        lock.pluginEntries = bundles.getJSONObject(AnilBundles.PLUGINS).getInt("entries");
+        JSONArray excluded = edition.getJSONArray("excludedPlugins");
+        for (int i = 0; i < excluded.length(); i++) lock.excludedPlugins.add(excluded.getString(i));
+        lock.baseOutputCanonicalSha256 = canonical.getString(AnilBundles.BASE);
+        lock.pluginsOutputCanonicalSha256 = canonical.getString(AnilBundles.PLUGINS);
+        return lock;
     }
 
     static AnilPreparation.Profile profile(Context context) throws IOException {

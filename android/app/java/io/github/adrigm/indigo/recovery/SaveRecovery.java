@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * checks the durable journal before allowing any launch. No storage permission is needed.
  */
 public final class SaveRecovery {
-    public static final String PROFILE = "indigo-anil";
+    /** The Spanish edition's save folder; {@link #profile} gives the one in use. */
+    public static final String PROFILE = SaveArchive.PROFILE;
     public static final int REQUEST_EXPORT = 0x6A10;
     public static final int REQUEST_IMPORT = 0x6A11;
     private static final String STATE_REQUEST = "indigo.saveRecovery.request";
@@ -70,7 +71,8 @@ public final class SaveRecovery {
         IO.execute(() -> {
             Exception failure = null;
             try {
-                store = new SaveStore(activity.getFilesDir(), this::requireGameStopped, SaveRecovery::syncDirectory);
+                store = new SaveStore(activity.getFilesDir(), profile(activity), this::requireGameStopped,
+                        SaveRecovery::syncDirectory);
                 store.recover();
             } catch (Exception e) { failure = e; }
             Exception outcome = failure;
@@ -174,7 +176,7 @@ public final class SaveRecovery {
     private void pickExport() {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/zip")
-            .putExtra(Intent.EXTRA_TITLE, "indigo-anil-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".zip");
+            .putExtra(Intent.EXTRA_TITLE, profile(activity) + "-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".zip");
         pick(intent, REQUEST_EXPORT);
     }
 
@@ -275,12 +277,18 @@ public final class SaveRecovery {
      */
     public static boolean recoverBeforeLaunch(Context context) {
         try {
-            new SaveStore(context.getFilesDir(), () -> requireGameStopped(context), SaveRecovery::syncDirectory).recover();
+            new SaveStore(context.getFilesDir(), profile(context), () -> requireGameStopped(context),
+                    SaveRecovery::syncDirectory).recover();
             return true;
         } catch (Exception failure) {
             android.util.Log.w("IndigoSaves", "Save recovery before launch failed", failure);
             return false;
         }
+    }
+
+    /** The save folder of the edition the prepared copy holds: each edition keeps its own saves. */
+    public static String profile(Context context) {
+        return io.github.adrigm.indigo.app.AnilGame.saveFolder(context);
     }
 
     /** True while the game process is running. */

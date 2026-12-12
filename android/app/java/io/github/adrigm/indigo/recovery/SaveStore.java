@@ -32,13 +32,20 @@ final class SaveStore {
     }
 
     private final File files, saves, recovery, pending;
+    private final String target;
     private final Guard guard;
     private final DirectorySync sync;
 
     SaveStore(File files, Guard guard, DirectorySync sync) throws IOException {
+        this(files, SaveArchive.PROFILE, guard, sync);
+    }
+
+    /** {@code profile} is the edition's folder under saves, such as indigo-anil-en. */
+    SaveStore(File files, String profile, Guard guard, DirectorySync sync) throws IOException {
         this.files = files.getCanonicalFile();
-        this.saves = new File(this.files, "saves/indigo-anil");
-        this.recovery = new File(this.files, "save-recovery/indigo-anil");
+        this.target = SaveArchive.target(profile);
+        this.saves = new File(this.files, "saves/" + profile);
+        this.recovery = new File(this.files, "save-recovery/" + profile);
         this.pending = new File(recovery, "pending");
         this.guard = guard;
         this.sync = sync;
@@ -55,7 +62,7 @@ final class SaveStore {
             recoverLocked(); guard.check();
             List<SaveArchive.Slot> slots = SaveArchive.inspect(saves);
             SaveArchive.space(recovery, SaveArchive.total(slots) + 2 * 1024 * 1024);
-            SaveArchive.exportZip(saves, destination);
+            SaveArchive.exportZip(saves, destination, target);
             guard.check();
             return null;
         });
@@ -81,20 +88,20 @@ final class SaveStore {
             try {
                 File zip = new File(transaction, "archive.zip");
                 SaveArchive.space(recovery, SaveArchive.total(SaveArchive.inspect(backup)) + 2 * 1024 * 1024);
-                SaveArchive.exportZip(backup, zip);
+                SaveArchive.exportZip(backup, zip, target);
                 return prepareLocked(transaction, zip);
             } catch (IOException failure) { try { discardLocked(transaction); } catch (IOException cleanup) { failure.addSuppressed(cleanup); } throw failure; }
         });
     }
 
     private ImportPlan prepareLocked(File transaction, File zip) throws IOException {
-        List<SaveArchive.Slot> slots = SaveArchive.readZip(zip, null);
+        List<SaveArchive.Slot> slots = SaveArchive.readZip(zip, null, target);
         Tree current = tree(saves);
         boolean hadOriginal = saves.exists();
         SaveArchive.space(recovery, SaveArchive.total(slots) * 2 + current.bytes);
         File incoming = new File(transaction, "incoming");
         directory(incoming);
-        SaveArchive.readZip(zip, incoming);
+        SaveArchive.readZip(zip, incoming, target);
         guard.check();
         if (hadOriginal != saves.exists() || !current.same(tree(saves))) throw SaveArchive.problem("Las partidas cambiaron durante la comprobación. Vuelve a seleccionar la copia.");
         int conflicts = 0;
