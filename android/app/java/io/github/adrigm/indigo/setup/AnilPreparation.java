@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.adrigm.indigo.setup;
 
+import io.github.adrigm.indigo.display.Lang;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -11,10 +13,12 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -64,6 +68,49 @@ public final class AnilPreparation {
         public int files;
         public long bytes;
         public int skipped;
+        /** The edition the source turned out to be. */
+        public AnilBundles.Lock edition;
+    }
+
+    /** What a prepared copy's record says about the edition it holds. */
+    public static final class Prepared {
+        public final String edition;
+        public final String language;
+        public final String saveFolder;
+
+        Prepared(String edition, String language, String saveFolder) {
+            this.edition = edition;
+            this.language = language;
+            this.saveFolder = saveFolder;
+        }
+
+        /** The Spanish edition, which copies prepared before 0.4 hold. */
+        public static final Prepared DEFAULT = new Prepared("es-4.14", "es", "indigo-anil");
+
+        /**
+         * Reads the record of a prepared copy. A missing or older record, or a
+         * value out of shape, gives the Spanish edition and its save folder.
+         */
+        public static Prepared read(File folder) {
+            File marker = new File(folder, MARKER);
+            if (!marker.isFile() || marker.length() > 64 * 1024) return DEFAULT;
+            String text;
+            try {
+                text = new String(readFile(marker), StandardCharsets.UTF_8);
+            } catch (IOException unreadable) {
+                return DEFAULT;
+            }
+            String edition = field(text, "edition", "[a-z0-9.-]{1,32}");
+            String language = field(text, "language", "[a-z]{2}");
+            String saveFolder = field(text, "saveFolder", "[a-z0-9-]{1,40}");
+            if (edition == null || language == null || saveFolder == null) return DEFAULT;
+            return new Prepared(edition, language, saveFolder);
+        }
+
+        private static String field(String json, String name, String shape) {
+            Matcher match = Pattern.compile("\"" + name + "\"\\s*:\\s*\"(" + shape + ")\"").matcher(json);
+            return match.find() ? match.group(1) : null;
+        }
     }
 
     /** A folder on a normal file system, for tests and for already-imported copies. */
@@ -209,7 +256,7 @@ public final class AnilPreparation {
 
     private static AnilBundles.PreparationException damagedZip(Throwable cause) {
         return new AnilBundles.PreparationException(
-                "No se puede leer el ZIP: puede estar incompleto o dañado. Vuelve a crearlo o elige la carpeta del juego.",
+                Lang.t("No se puede leer el ZIP: puede estar incompleto o dañado. Vuelve a crearlo o elige la carpeta del juego.", "Cannot read the ZIP: it may be incomplete or damaged. Download or create it again, or choose the game's folder."),
                 cause);
     }
 
@@ -239,15 +286,22 @@ public final class AnilPreparation {
     private static final Set<String> GRAPHICS = lower(Arrays.asList(".png", ".jpg", ".jpeg", ".bmp", ".gif"));
     private static final Set<String> FONTS = lower(Arrays.asList(".ttf", ".otf"));
     private static final Pattern MAP = Pattern.compile("Map[0-9]{3}\\.rxdata");
+    /** Translations, such as messages_english_game.dat in the English edition. */
+    private static final Pattern MESSAGES = Pattern.compile("messages_[a-z]+_(?:core|game)\\.dat");
     private static final Set<String> ROOTS = new HashSet<>(Arrays.asList("audio", "graphics", "fonts", "data"));
     private static final long BUNDLE_LIMIT = 64L * 1024 * 1024;
 
-    private final AnilBundles.Lock lock;
+    private final List<AnilBundles.Lock> editions;
     private final Profile profile;
 
-    public AnilPreparation(AnilBundles.Lock lock, Profile profile) {
-        this.lock = lock;
+    /** Accepts any of {@code editions}; the bundles' hashes pick one. */
+    public AnilPreparation(List<AnilBundles.Lock> editions, Profile profile) {
+        this.editions = new ArrayList<>(editions);
         this.profile = profile;
+    }
+
+    public AnilPreparation(AnilBundles.Lock lock, Profile profile) {
+        this(Collections.singletonList(lock), profile);
     }
 
     /**
@@ -258,13 +312,15 @@ public final class AnilPreparation {
     public Summary prepare(Source source, File destination, Progress progress)
             throws IOException, AnilBundles.PreparationException {
         if (destination.exists())
-            throw new AnilBundles.PreparationException("Ya hay una copia preparada en ese destino.");
+            throw new AnilBundles.PreparationException(Lang.t("Ya hay una copia preparada en ese destino.",
+                    "There is already a prepared copy there."));
         File parent = destination.getParentFile();
         if (parent == null || (!parent.isDirectory() && !parent.mkdirs()))
-            throw new IOException("No se puede crear la carpeta de juegos.");
+            throw new IOException(Lang.t("No se puede crear la carpeta de juegos.", "Cannot create the games folder."));
         File staging = new File(parent, "." + destination.getName() + ".preparing");
         if (staging.exists()) deleteTree(staging);
-        if (!staging.mkdirs()) throw new IOException("No se puede crear la carpeta temporal.");
+        if (!staging.mkdirs()) throw new IOException(Lang.t("No se puede crear la carpeta temporal.",
+                "Cannot create the temporary folder."));
 
         Summary summary = new Summary();
         byte[][] bundles = new byte[2][];
@@ -286,26 +342,31 @@ public final class AnilPreparation {
                 }
                 File target = safeChild(staging, relative);
                 File folder = target.getParentFile();
-                if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+                if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Lang.t("No se puede crear ",
+                        "Cannot create ") + folder);
                 long written;
                 try (InputStream in = entry.open(); OutputStream out = new FileOutputStream(target)) {
                     written = copy(in, out);
                 }
                 if (entry.size() >= 0 && written != entry.size())
-                    throw new IOException("Copia incompleta: " + relative);
+                    throw new IOException(Lang.t("Copia incompleta: ", "Incomplete copy: ") + relative);
                 summary.files++;
                 summary.bytes += written;
                 if (progress != null && !progress.update(summary.bytes, summary.files, relative))
-                    throw new AnilBundles.PreparationException("Preparación cancelada.");
+                    throw new AnilBundles.PreparationException(Lang.t("Preparación cancelada.",
+                            "Preparation cancelled."));
             });
             if (bundles[0] == null || bundles[1] == null)
                 throw new AnilBundles.PreparationException(
-                        "No encuentro los scripts de Añil (Data/Scripts.rxdata). Elige la carpeta del juego o su ZIP.");
+                        Lang.t("No encuentro los scripts de Añil (Data/Scripts.rxdata). Elige la carpeta del juego o su ZIP.", "The game's scripts (Data/Scripts.rxdata) are not there. Choose the game's folder or its ZIP."));
             for (String required : Arrays.asList("Audio/", "Graphics/", "Fonts/"))
                 if (!hasChild(staging, required))
-                    throw new AnilBundles.PreparationException("Falta la carpeta " + required + " del juego.");
+                    throw new AnilBundles.PreparationException(Lang.t("Falta la carpeta ",
+                            "The game's ") + required + Lang.t(" del juego.", " folder is missing."));
 
+            AnilBundles.Lock lock = AnilBundles.edition(editions, bundles[0], bundles[1]);
             AnilBundles.Result result = AnilBundles.transform(bundles[0], bundles[1], lock);
+            summary.edition = lock;
             write(staging, AnilBundles.BASE, result.base);
             write(staging, AnilBundles.PLUGINS, result.plugins);
             write(staging, "mkxp.json", profile.mkxpJson);
@@ -314,9 +375,10 @@ public final class AnilPreparation {
             write(staging, "indigo-ruby/ipaddr.rb", profile.ipaddrRb);
             write(staging, "Game.ini", ("[Game]\nScripts=Data/Scripts.rxdata\nTitle=Pokemon Anil\n"
                     + "RTP1=\nRTP2=\nRTP3=\n").getBytes(StandardCharsets.UTF_8));
-            write(staging, MARKER, manifest(summary).getBytes(StandardCharsets.UTF_8));
+            write(staging, MARKER, manifest(summary, lock).getBytes(StandardCharsets.UTF_8));
             if (!staging.renameTo(destination))
-                throw new IOException("No se pudo completar la copia preparada.");
+                throw new IOException(Lang.t("No se pudo completar la copia preparada.",
+                        "The prepared copy could not be completed."));
             return summary;
         } catch (IOException | AnilBundles.PreparationException | RuntimeException error) {
             deleteTree(staging);
@@ -337,7 +399,8 @@ public final class AnilPreparation {
         List<String> parts = Arrays.asList(normalized.split("/"));
         for (String part : parts)
             if (part.isEmpty() || part.equals(".") || part.equals("..") || part.indexOf('\0') >= 0)
-                throw new AnilBundles.PreparationException("Nombre de archivo no admitido: " + path);
+                throw new AnilBundles.PreparationException(Lang.t("Nombre de archivo no admitido: ",
+                        "File name not supported: ") + path);
         int root = -1;
         for (int i = 0; i < parts.size(); i++) {
             String lower = parts.get(i).toLowerCase(Locale.ROOT);
@@ -367,17 +430,21 @@ public final class AnilPreparation {
             case "fonts": return FONTS.contains(extension);
             case "data":
                 return relative.indexOf('/', slash + 1) < 0
-                        && (DATA_NAMES.contains(lowerName) || MAP.matcher(name).matches());
+                        && (DATA_NAMES.contains(lowerName) || MAP.matcher(name).matches()
+                            || MESSAGES.matcher(lowerName).matches());
             default:
                 return relative.equalsIgnoreCase("soundfont.sf2");
         }
     }
 
-    private String manifest(Summary summary) {
+    private String manifest(Summary summary, AnilBundles.Lock lock) {
         return "{\n  \"schema\": \"indigo.anil.prepared.v2\",\n"
                 + "  \"launchable\": true,\n"
                 + "  \"profile\": \"anil-fixed-android\",\n"
                 + "  \"preparedBy\": \"android\",\n"
+                + "  \"edition\": \"" + lock.id + "\",\n"
+                + "  \"language\": \"" + lock.language + "\",\n"
+                + "  \"saveFolder\": \"" + lock.saveFolder + "\",\n"
                 + "  \"appVersion\": \"" + profile.appVersion.replaceAll("[^0-9A-Za-z.+-]", "") + "\",\n"
                 + "  \"baseSha256\": \"" + lock.baseSha256 + "\",\n"
                 + "  \"pluginsSha256\": \"" + lock.pluginsSha256 + "\",\n"
@@ -388,7 +455,7 @@ public final class AnilPreparation {
     // ---------------------------------------------------------------- files
 
     private static byte[] readLimited(Entry entry) throws IOException, AnilBundles.PreparationException {
-        if (entry.size() > BUNDLE_LIMIT) throw new AnilBundles.PreparationException("Bundle de scripts demasiado grande.");
+        if (entry.size() > BUNDLE_LIMIT) throw new AnilBundles.PreparationException(Lang.t("Bundle de scripts demasiado grande.", "Script bundle too large."));
         ByteArrayOutputStream out = new ByteArrayOutputStream(entry.size() > 0 ? (int) entry.size() : 1 << 20);
         try (InputStream in = entry.open()) {
             byte[] buffer = new byte[256 * 1024];
@@ -396,7 +463,8 @@ public final class AnilPreparation {
             while ((count = in.read(buffer)) > 0) {
                 out.write(buffer, 0, count);
                 if (out.size() > BUNDLE_LIMIT)
-                    throw new AnilBundles.PreparationException("Bundle de scripts demasiado grande.");
+                    throw new AnilBundles.PreparationException(Lang.t("Bundle de scripts demasiado grande.",
+                            "Script bundle too large."));
             }
         }
         return out.toByteArray();
@@ -429,12 +497,14 @@ public final class AnilPreparation {
     }
 
     private static int refresh(File root, String relative, byte[] content) throws IOException {
-        if (content == null) throw new IOException("Falta un archivo del perfil Android: " + relative);
+        if (content == null) throw new IOException(Lang.t("Falta un archivo del perfil Android: ",
+                "A file of the Android profile is missing: ") + relative);
         File target = safeChild(root, relative);
         if (target.isFile() && target.length() == content.length && Arrays.equals(readFile(target), content))
             return 0;
         File folder = target.getParentFile();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Lang.t("No se puede crear ",
+                "Cannot create ") + folder);
         File temporary = new File(folder, "." + target.getName() + ".new");
         try (FileOutputStream out = new FileOutputStream(temporary)) {
             out.write(content);
@@ -442,7 +512,7 @@ public final class AnilPreparation {
         }
         if (!temporary.renameTo(target)) {
             temporary.delete();
-            throw new IOException("No se pudo actualizar " + relative);
+            throw new IOException(Lang.t("No se pudo actualizar ", "Could not update ") + relative);
         }
         return 1;
     }
@@ -456,10 +526,12 @@ public final class AnilPreparation {
     }
 
     private static void write(File root, String relative, byte[] content) throws IOException {
-        if (content == null) throw new IOException("Falta un archivo del perfil Android: " + relative);
+        if (content == null) throw new IOException(Lang.t("Falta un archivo del perfil Android: ",
+                "A file of the Android profile is missing: ") + relative);
         File target = safeChild(root, relative);
         File folder = target.getParentFile();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se puede crear " + folder);
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Lang.t("No se puede crear ",
+                "Cannot create ") + folder);
         try (OutputStream out = new FileOutputStream(target)) {
             out.write(content);
         }
@@ -468,7 +540,8 @@ public final class AnilPreparation {
     static File safeChild(File root, String relative) throws IOException {
         File target = new File(root, relative);
         String base = root.getCanonicalPath() + File.separator;
-        if (!target.getCanonicalPath().startsWith(base)) throw new IOException("Ruta fuera del juego: " + relative);
+        if (!target.getCanonicalPath().startsWith(base)) throw new IOException(Lang.t("Ruta fuera del juego: ",
+                "Path outside the game: ") + relative);
         return target;
     }
 

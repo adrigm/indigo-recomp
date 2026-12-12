@@ -1,7 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Loaded by mkxp-z before the imported game's scripts.
 module IndigoAndroid
-  SAVE_DIRECTORY = File.join(System.data_directory, 'saves', 'indigo-anil').freeze
+  # Each edition keeps its saves apart: the app names the folder in the
+  # prepared copy's record. Copies prepared before 0.4 hold the Spanish one.
+  def self.save_folder
+    record = File.join(Dir.pwd, 'indigo-prepared.json')
+    text = File.file?(record) && File.size(record) < 65_536 ? File.read(record) : ''
+    text[/"saveFolder"\s*:\s*"([a-z0-9-]{1,40})"/, 1] || 'indigo-anil'
+  rescue StandardError
+    'indigo-anil'
+  end
+
+  SAVE_DIRECTORY = File.join(System.data_directory, 'saves', save_folder).freeze
 
   def self.ensure_directory(path)
     return if File.directory?(path)

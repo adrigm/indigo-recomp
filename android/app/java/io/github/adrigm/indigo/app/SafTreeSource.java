@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 
+import io.github.adrigm.indigo.display.Lang;
 import io.github.adrigm.indigo.setup.AnilBundles;
 import io.github.adrigm.indigo.setup.AnilPreparation;
 
@@ -39,7 +40,8 @@ final class SafTreeSource implements AnilPreparation.Source {
         if (depth > 12) return;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId);
         try (Cursor cursor = resolver.query(children, COLUMNS, null, null, null)) {
-            if (cursor == null) throw new IOException("No se puede leer la carpeta elegida.");
+            if (cursor == null) throw new IOException(Lang.t("No se puede leer la carpeta elegida.",
+                    "Cannot read the chosen folder."));
             while (cursor.moveToNext()) {
                 String id = cursor.getString(0);
                 String name = cursor.getString(1);
@@ -56,7 +58,7 @@ final class SafTreeSource implements AnilPreparation.Source {
                         public long size() { return size; }
                         public InputStream open() throws IOException {
                             InputStream in = resolver.openInputStream(document);
-                            if (in == null) throw new IOException("No se puede abrir " + path);
+                            if (in == null) throw new IOException(Lang.t("No se puede abrir ", "Cannot open ") + path);
                             return in;
                         }
                     });

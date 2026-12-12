@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.github.adrigm.indigo.update;
 
+import io.github.adrigm.indigo.display.Lang;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -98,12 +100,14 @@ final class ReleaseCatalog {
             }
             if (releases.length() < PAGE_SIZE) {
                 if (best == null && invalidRelease) {
-                    throw new IOException("Hay publicaciones con metadatos de actualización no válidos.");
+                    throw new IOException(Lang.t("Hay publicaciones con metadatos de actualización no válidos.",
+                            "Some releases have update metadata that is not valid."));
                 }
                 return best;
             }
         }
-        throw new IOException("Hay demasiadas publicaciones para completar la comprobación.");
+        throw new IOException(Lang.t("Hay demasiadas publicaciones para completar la comprobación.",
+                "There are too many releases to finish the check."));
     }
 
     private static Candidate readCandidate(JSONObject release, Installed installed, long deadline)
@@ -212,7 +216,7 @@ final class ReleaseCatalog {
             int count;
             while ((count = response.input.read(buffer)) != -1) {
                 checkTime(deadline);
-                if (count > maxBytes - body.size()) throw new IOException("La respuesta supera el tamaño admitido.");
+                if (count > maxBytes - body.size()) throw new IOException(Lang.t("La respuesta supera el tamaño admitido.", "The response is over the supported size."));
                 body.write(buffer, 0, count);
             }
             return new String(body.toByteArray(), StandardCharsets.UTF_8);
@@ -224,8 +228,9 @@ final class ReleaseCatalog {
     }
 
     static void checkTime(long deadline) throws IOException {
-        if (Thread.currentThread().isInterrupted()) throw new IOException("Operación cancelada.");
-        if (deadline - System.nanoTime() <= 0) throw new IOException("Se agotó el tiempo de conexión.");
+        if (Thread.currentThread().isInterrupted()) throw new IOException(Lang.t("Operación cancelada.", "Cancelled."));
+        if (deadline - System.nanoTime() <= 0) throw new IOException(Lang.t("Se agotó el tiempo de conexión.",
+                "The connection timed out."));
     }
 
     static Response open(String address, boolean asset, long deadline) throws IOException {
@@ -233,7 +238,8 @@ final class ReleaseCatalog {
         String assetPath = url.getPath();
         for (int hop = 0; hop <= 4; hop++) {
             checkTime(deadline);
-            if (!allowedUrl(url, asset, assetPath)) throw new IOException("GitHub devolvió una URL inesperada.");
+            if (!allowedUrl(url, asset, assetPath)) throw new IOException(Lang.t("GitHub devolvió una URL inesperada.",
+                    "GitHub returned an unexpected URL."));
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             boolean retained = false;
             try {
@@ -262,14 +268,17 @@ final class ReleaseCatalog {
                     continue;
                 }
                 if (code == 403 || code == 429) {
-                    throw new IOException("GitHub ha limitado temporalmente las consultas.");
+                    throw new IOException(Lang.t("GitHub ha limitado temporalmente las consultas.",
+                            "GitHub has limited requests for a while."));
                 }
-                throw new IOException("GitHub no pudo servir la publicación (HTTP " + code + ").");
+                throw new IOException(Lang.t("GitHub no pudo servir la publicación (HTTP ",
+                        "GitHub could not serve the release (HTTP ") + code + ").");
             } finally {
                 if (!retained) connection.disconnect();
             }
         }
-        throw new IOException("GitHub devolvió demasiadas redirecciones.");
+        throw new IOException(Lang.t("GitHub devolvió demasiadas redirecciones.",
+                "GitHub returned too many redirects."));
     }
 
     private static boolean allowedUrl(URL url, boolean asset, String originalPath) {

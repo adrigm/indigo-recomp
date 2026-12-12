@@ -92,7 +92,7 @@ final class BattlePage extends PixelView {
     BattlePage(Context context, Actions actions) {
         super(context);
         this.actions = actions;
-        setContentDescription("Combate");
+        setContentDescription(Lang.t("Combate", "Battle"));
     }
 
     void setSounds(MenuSounds value) {
@@ -293,7 +293,7 @@ final class BattlePage extends PixelView {
     private void describe() {
         BattleState.Option option = state != null && selected >= 0 && selected < state.options.size()
                 ? state.options.get(selected) : null;
-        setContentDescription("Combate" + (option == null ? "" : ". " + option.label));
+        setContentDescription(Lang.t("Combate", "Battle") + (option == null ? "" : ". " + option.label));
     }
 
     // ------------------------------------------------------------------ drawing
@@ -353,16 +353,17 @@ final class BattlePage extends PixelView {
     }
 
     private String header() {
-        if (!connected) return "En pausa";
+        if (!connected) return Lang.t("En pausa", "Paused");
         if (state == null) return "…";
         String prompt = state.prompt == null ? "" : state.prompt.replace('\n', ' ').trim();
         if (!prompt.isEmpty()) return prompt;
         switch (state.phase) {
-            case "fight": return "Elige un movimiento.";
-            case "target": return "Elige un objetivo.";
-            case "switch": return "Elige un Pokémon.";
-            case "item": return "Elige un objeto.";
-            case "command": return state.actorName == null ? "¿Qué vas a hacer?" : "¿Qué debería hacer " + state.actorName + "?";
+            case "fight": return Lang.t("Elige un movimiento.", "Choose a move.");
+            case "target": return Lang.t("Elige un objetivo.", "Choose a target.");
+            case "switch": return Lang.t("Elige un Pokémon.", "Choose a Pokémon.");
+            case "item": return Lang.t("Elige un objeto.", "Choose an item.");
+            case "command": return state.actorName == null ? Lang.t("¿Qué vas a hacer?", "What will you do?")
+                    : Lang.t("¿Qué debería hacer ", "What will ") + state.actorName + Lang.t("?", " do?");
             default: return "…";
         }
     }
@@ -460,7 +461,7 @@ final class BattlePage extends PixelView {
             textLeft = left + 60;
         }
         int detailWidth = option.detail == null || option.detail.isEmpty() ? 0 : pixels.measure(small, option.detail) + 8;
-        String text = "Lanzar " + option.label;
+        String text = Lang.t("Lanzar ", "Throw ") + option.label;
         int textWidth = right - 14 - detailWidth - textLeft;
         pixels.outlined(DaisyStyle.fit(pixels, art, text, textWidth), text, textLeft, y, textWidth, QUICK_HEIGHT,
                 Pixels.LEFT, base, outline);
@@ -857,12 +858,12 @@ final class BattlePage extends PixelView {
                         Pixels.RIGHT, base, outline);
         }
         if (gridItems.isEmpty())
-            pixels.text(font, "Nada que usar en este bolsillo.", MARGIN, gridTop, inner, ITEM_ROW, Pixels.CENTER,
-                    PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
+            pixels.text(font, Lang.t("Nada que usar en este bolsillo.", "Nothing to use in this pocket."), MARGIN,
+                    gridTop, inner, ITEM_ROW, Pixels.CENTER, PanelStyle.LIGHT_BASE, PanelStyle.LIGHT_SHADOW);
         if (pages <= 1) return;
         // The pages: arrows at the foot, beside Volver, and which page this is.
         int y = height - GAP - CANCEL;
-        String where = "Página " + (gridPage + 1) + " de " + pages;
+        String where = Lang.f("Página %d de %d", "Page %d of %d", gridPage + 1, pages);
         int whereWidth = pixels.measure(small, where) + 16;
         previousPageBox = new int[]{MARGIN, y, 64, CANCEL};
         nextPageBox = new int[]{MARGIN + 64 + whereWidth, y, 64, CANCEL};
@@ -1015,7 +1016,7 @@ final class BattlePage extends PixelView {
     }
 
     private String infoTitle() {
-        return "INFO" + (state != null && state.turn > 0 ? " · TURNO " + state.turn : "");
+        return "INFO" + (state != null && state.turn > 0 ? Lang.t(" · TURNO ", " · TURN ") + state.turn : "");
     }
 
     /**
@@ -1029,8 +1030,9 @@ final class BattlePage extends PixelView {
         int inner = width - 2 * MARGIN;
         int half = (inner - GAP) / 2;
         int fightersHeight = 112;
-        side(pixels, font, small, "TÚ", info.player, MARGIN, top, half, fightersHeight);
-        side(pixels, font, small, "RIVAL", info.foe, MARGIN + half + GAP, top, inner - half - GAP, fightersHeight);
+        side(pixels, font, small, Lang.t("TÚ", "YOU"), info.player, MARGIN, top, half, fightersHeight);
+        side(pixels, font, small, Lang.t("RIVAL", "FOE"), info.foe, MARGIN + half + GAP, top, inner - half - GAP,
+                fightersHeight);
         int y = top + fightersHeight + GAP;
         int matchupHeight = 3 * 32 + 12;
         int movesHeight = Math.max(60, bottom - y - GAP - matchupHeight);
@@ -1070,7 +1072,8 @@ final class BattlePage extends PixelView {
         int row = y + (title != null ? 18 : 2);
         DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, fighter.name, w - 56), fighter.name, left, row, w - 56, 24,
                 Pixels.LEFT, DaisyStyle.WHITE);
-        DaisyStyle.text(pixels, small, "Nv." + fighter.level, left, row, w, 24, Pixels.RIGHT, DaisyStyle.YELLOW);
+        DaisyStyle.text(pixels, small, Lang.t("Nv.", "Lv.") + fighter.level, left, row, w, 24, Pixels.RIGHT,
+                DaisyStyle.YELLOW);
         row += 26;
         int hp = fighter.hp >= 0 ? fighter.hp : fighter.hpPercent;
         int max = fighter.hp >= 0 ? fighter.totalHp : 100;
@@ -1098,7 +1101,8 @@ final class BattlePage extends PixelView {
         DaisyStyle.box(pixels, x, y, width, height);
         String foe = info.foe.isEmpty() ? null : info.foe.get(0).name;
         DaisyStyle.bar(pixels, x + 3, y + 3, width - 6, 22);
-        DaisyStyle.text(pixels, small, foe == null ? "MOVIMIENTOS" : "MOVIMIENTOS CONTRA " + foe.toUpperCase(),
+        DaisyStyle.text(pixels, small, foe == null ? Lang.t("MOVIMIENTOS", "MOVES")
+                : Lang.t("MOVIMIENTOS CONTRA ", "MOVES AGAINST ") + foe.toUpperCase(),
                 x + 10, y + 3, width - 20, 22, Pixels.LEFT, DaisyStyle.WHITE);
         if (info.moves.isEmpty()) return;
         Bitmap types = image(GameFiles.UI, "types");
@@ -1115,7 +1119,8 @@ final class BattlePage extends PixelView {
                         cx + 6, cy + (cellHeight - TYPE_HEIGHT) / 2);
                 textLeft = cx + 74;
             }
-            String effect = move.damaging ? (move.quarters < 0 ? "" : effect(move.quarters)) : "Estado";
+            String effect = move.damaging ? (move.quarters < 0 ? "" : effect(move.quarters)) : Lang.t("Estado",
+                    "Status");
             int effectColor = move.damaging ? effectColor(move.quarters) : DaisyStyle.MUTED;
             int effectWidth = pixels.measure(small, effect) + 4;
             String damage = move.damaging && move.quarters != 0 ? damageText(move.damage) : "";
@@ -1148,18 +1153,18 @@ final class BattlePage extends PixelView {
             if (hint.length() > 0) hint.append(" · ");
             hint.append(damageText(move.damage));
             if (move.ko == 2) hint.append(" · KO");
-            else if (move.ko == 1) hint.append(" · KO posible");
+            else if (move.ko == 1) hint.append(Lang.t(" · KO posible", " · KO possible"));
         }
         return hint.toString();
     }
 
     private static String effect(int quarters) {
         if (quarters < 0) return "";
-        if (quarters == 0) return "No afecta";
-        if (quarters >= 16) return "Eficaz ×4";
-        if (quarters >= 8) return "Eficaz ×2";
-        if (quarters <= 1) return "Poco ×¼";
-        if (quarters < 4) return "Poco ×½";
+        if (quarters == 0) return Lang.t("No afecta", "No effect");
+        if (quarters >= 16) return Lang.t("Eficaz ×4", "Super ×4");
+        if (quarters >= 8) return Lang.t("Eficaz ×2", "Super ×2");
+        if (quarters <= 1) return Lang.t("Poco ×¼", "Weak ×¼");
+        if (quarters < 4) return Lang.t("Poco ×½", "Weak ×½");
         return "Normal";
     }
 
@@ -1182,11 +1187,12 @@ final class BattlePage extends PixelView {
             if (entry[1] >= 4) doubled.add(entry[0]);
         }
         int rowHeight = (height - 8) / 3;
-        typeRow(pixels, small, "DÉBIL", weak, doubled, x + 6, y + 4, width - 12, rowHeight, DaisyStyle.HP_GREEN);
-        typeRow(pixels, small, "RESISTE", info.resist, null, x + 6, y + 4 + rowHeight, width - 12, rowHeight,
-                DaisyStyle.ORANGE);
-        typeRow(pixels, small, "INMUNE", info.immune, null, x + 6, y + 4 + 2 * rowHeight, width - 12, rowHeight,
-                DaisyStyle.HP_RED);
+        typeRow(pixels, small, Lang.t("DÉBIL", "WEAK"), weak, doubled, x + 6, y + 4, width - 12, rowHeight,
+                DaisyStyle.HP_GREEN);
+        typeRow(pixels, small, Lang.t("RESISTE", "RESISTS"), info.resist, null, x + 6, y + 4 + rowHeight, width - 12,
+                rowHeight, DaisyStyle.ORANGE);
+        typeRow(pixels, small, Lang.t("INMUNE", "IMMUNE"), info.immune, null, x + 6, y + 4 + 2 * rowHeight, width - 12,
+                rowHeight, DaisyStyle.HP_RED);
     }
 
     /** A label and type icons in a row; ×4 marks the types in {@code marked}; what does not fit is counted. */
@@ -1257,10 +1263,11 @@ final class BattlePage extends PixelView {
             int left = x + 72, w = x + cellWidth - 8 - left;
             DaisyStyle.text(pixels, DaisyStyle.fit(pixels, art, option.label, w), option.label, left, y + 6, w, 24,
                     Pixels.LEFT, enabled ? DaisyStyle.WHITE : DaisyStyle.DIM);
-            DaisyStyle.text(pixels, small, member.egg ? "" : "Nv." + member.level, left, y + 30, w, 20, Pixels.LEFT,
-                    DaisyStyle.YELLOW);
+            DaisyStyle.text(pixels, small, member.egg ? "" : Lang.t("Nv.", "Lv.") + member.level, left, y + 30, w, 20,
+                    Pixels.LEFT, DaisyStyle.YELLOW);
             boolean best = !active.contains(i) && !fainted && option.best;
-            String tag = active.contains(i) ? "ACTIVO" : fainted ? "DEB." : best ? "MEJOR" : null;
+            String tag = active.contains(i) ? Lang.t("ACTIVO", "ACTIVE") : fainted ? Lang.t("DEB.",
+                    "FNT") : best ? Lang.t("MEJOR", "BEST") : null;
             if (tag != null) {
                 int tagWidth = pixels.measure(small, tag) + 10;
                 int tagLeft = x + cellWidth - 8 - tagWidth;
@@ -1283,7 +1290,7 @@ final class BattlePage extends PixelView {
 
     private void cancel(Pixels pixels, int width, int height) {
         Pixels.Font small = PanelStyle.smallFont(art);
-        String label = "B: Volver";
+        String label = Lang.t("B: Volver", "B: Back");
         int boxWidth = pixels.measure(small, label) + 44;
         int x = width - MARGIN - boxWidth, y = height - GAP - CANCEL;
         cancelBox = new int[]{x, y, boxWidth, CANCEL};

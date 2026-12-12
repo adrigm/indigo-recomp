@@ -357,8 +357,12 @@ def setup_asset_sources(source_root: Path, runtime: Path) -> dict:
 
 def stage_setup_assets(source_root: Path, runtime: Path):
     lock = load_json(source_root / "tools/anil/bundle-lock.json")
-    if set(lock.get("outputCanonicalSha256", {})) != {"Data/Scripts.rxdata", "Data/PluginScripts.rxdata"}:
-        fail("bundle-lock.json lacks the canonical output digests.")
+    editions = lock.get("editions") if lock.get("schemaVersion") == 2 else None
+    if not editions:
+        fail("bundle-lock.json has no editions.")
+    for edition in editions:
+        if set(edition.get("outputCanonicalSha256", {})) != {"Data/Scripts.rxdata", "Data/PluginScripts.rxdata"}:
+            fail("bundle-lock.json lacks the canonical output digests of " + str(edition.get("id")) + ".")
     if SETUP_ASSET_DIRECTORY.exists():
         shutil.rmtree(SETUP_ASSET_DIRECTORY)
     for name, source in setup_asset_sources(source_root, runtime).items():

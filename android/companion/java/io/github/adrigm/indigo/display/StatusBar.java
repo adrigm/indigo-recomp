@@ -24,11 +24,12 @@ final class StatusBar extends PixelView {
     private static final long TICK = 20_000;
 
     private final Listener listener;
-    private String title = "AÑIL";
+    /** The page's name, or null for the game's. */
+    private String title;
     private String money;
     private boolean panelFocus;
     private final boolean canToggle;
-    private final String closeLabel;
+    private final boolean canClose;
     private int closeLeft, closeWidth;
     private int chipLeft, chipWidth;
     private int battery = -1;
@@ -41,20 +42,19 @@ final class StatusBar extends PixelView {
         }
     };
 
-    /** {@code closeLabel}: a button back to the game, over it on one screen; null on a screen of its own. */
-    StatusBar(Context context, boolean canToggle, String closeLabel, Listener listener) {
+    /** {@code canClose}: a button back to the game, over it on one screen; none on a screen of its own. */
+    StatusBar(Context context, boolean canToggle, boolean canClose, Listener listener) {
         super(context);
         this.canToggle = canToggle;
-        this.closeLabel = closeLabel;
+        this.canClose = canClose;
         this.listener = listener;
-        setContentDescription("Barra de estado");
+        setContentDescription(Lang.t("Barra de estado", "Status bar"));
     }
 
     /** The page's name, in capitals, or the game's name on Inicio. */
     void setTitle(String value) {
-        String next = value == null ? "AÑIL" : value;
-        if (next.equals(title)) return;
-        title = next;
+        if (java.util.Objects.equals(value, title)) return;
+        title = value;
         redraw();
     }
 
@@ -103,13 +103,15 @@ final class StatusBar extends PixelView {
         Pixels.Font font = PanelStyle.font(art);
         Pixels.Font small = PanelStyle.smallFont(art);
         int left = 14;
+        String title = this.title != null ? this.title : Lang.t("AÑIL", "INDIGO");
         int titleWidth = Math.min(width / 3, pixels.measure(font, title) + 2);
         DaisyStyle.text(pixels, font, title, left, top, titleWidth, barHeight, Pixels.LEFT, DaisyStyle.WHITE);
         left += titleWidth + 8;
 
         // Who has the controller: the chip is lit while the panel has it.
-        String chip = panelFocus ? "MANDO: PANEL" : "MANDO: JUEGO";
-        chipWidth = Math.max(pixels.measure(small, "MANDO: PANEL"), pixels.measure(small, "MANDO: JUEGO")) + 14;
+        String onPanel = Lang.t("MANDO: PANEL", "PAD: PANEL"), onGame = Lang.t("MANDO: JUEGO", "PAD: GAME");
+        String chip = panelFocus ? onPanel : onGame;
+        chipWidth = Math.max(pixels.measure(small, onPanel), pixels.measure(small, onGame)) + 14;
         chipLeft = left;
         int chipTop = top + 3, chipHeight = barHeight - 6;
         pixels.rect(chipLeft, chipTop, chipWidth, chipHeight, DaisyStyle.EDGE);
@@ -121,6 +123,7 @@ final class StatusBar extends PixelView {
         // Right side, from the edge inwards: the way back, battery, clock, money.
         int right = width - 14;
         closeWidth = 0;
+        String closeLabel = canClose ? Lang.t("VOLVER", "BACK") : null;
         if (closeLabel != null) {
             closeWidth = pixels.measure(small, closeLabel) + 14;
             closeLeft = right - closeWidth;

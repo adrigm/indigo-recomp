@@ -9,13 +9,14 @@ end
 
 module Android
   class << self
-    attr_accessor :answer, :asked, :fps, :run_held
+    attr_accessor :answer, :asked, :fps, :run_held, :language
     def bridge(command, value)
       if command == "fps"
         (self.fps ||= []) << value
         return ""
       end
       return run_held ? "1" : "0" if command == "indigo.run.held"
+      return language.to_s if command == "indigo.language"
       raise "unexpected bridge method #{command}" unless command == "indigo.menu.request"
       self.asked += 1
       answer
@@ -30,6 +31,7 @@ class Scene_Map
   end
 end
 
+load File.expand_path("../android/adapter/indigo_lang.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_party.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_exploration_commands.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_pause_menu.rb", __dir__)
@@ -299,7 +301,7 @@ $scene = FakeTitleScene.new
 $calls = []
 check(menu.run("title", player), "ok", "Salir confirmed")
 check($calls.select { |call| %i[confirm save dispose unloaded].include?(call[0]) }, [
-  [:confirm, IndigoAndroid::PauseMenu::TITLE_QUESTION], [:save, true, true], [:dispose], [:unloaded]
+  [:confirm, IndigoAndroid::PauseMenu::TITLE_QUESTION[0]], [:save, true, true], [:dispose], [:unloaded]
 ], "Salir offers to save and goes to the title")
 check($scene, :title, "title scene")
 
@@ -329,11 +331,65 @@ module Settings
 end
 Struct.new("System", :frame, :sevolume)
 $PokemonSystem = Struct::System.new(1, 80)
-check(menu.look, { "menuSkin" => "choice 2", "seVolume" => 80 }, "menu frame and volume")
+check(menu.look, { "menuSkin" => "choice 2", "seVolume" => 80, "language" => "" }, "menu frame and volume")
 $PokemonSystem = Struct::System.new(2, 140)
-check(menu.look, { "seVolume" => 100 }, "an unsafe frame name is left out and the volume capped")
+check(menu.look, { "seVolume" => 100, "language" => "" }, "an unsafe frame name is left out and the volume capped")
 $PokemonSystem = Struct::System.new(9, nil)
-check(menu.look, {}, "a frame out of the list")
+check(menu.look, { "language" => "" }, "a frame out of the list")
+
+# The English edition: the player picks Español or English, and the menu
+# follows with the names that edition's own menu gives its entries.
+lang = IndigoAndroid::Lang
+check(lang.code, "", "the Spanish edition offers no language")
+module Settings
+  LANGUAGES = [["Español", "español"], ["English", "english"]].freeze
+end
+Struct.new("LanguageSystem", :frame, :sevolume, :language)
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 0)
+check([lang.code, menu.look["language"]], %w[es es], "Español picked in the English edition")
+check(menu.state(player)["entries"].map { |entry| entry["label"] }[2..],
+      %w[Bolsa Rojo Guardar Opciones Salir], "Spanish entries")
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 1)
+check([lang.code, menu.look["language"]], %w[en en], "English picked")
+english = menu.state(player)
+check(english["entries"].map { |entry| entry["label"] },
+      %w[Pokédex Pokémon Bag Rojo Save Options Exit], "English entries")
+check(english["shortcuts"].map { |entry| entry["label"] }, ["Fly", "Vial (1/1)", "Radar", "Inf. Rep."],
+      "English shortcuts")
+$answers[:confirm] = false
+$calls = []
+menu.run("title", player)
+check($calls.select { |call| call[0] == :confirm },
+      [[:confirm, "Are you sure you want to quit to the title screen?"]], "the English question before Exit")
+
+# Ajustes › Idioma fixed to English while the game runs in Spanish: the panel
+# follows the app, and what the game shows itself follows the game.
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 0)
+Android.language = "en"
+lang.forget
+check([lang.code, menu.look["language"]], %w[es es], "the game still reports Spanish")
+check(menu.state(player)["entries"].map { |entry| entry["label"] }[2..],
+      %w[Bag Rojo Save Options Exit], "the panel's menu in the app's English")
+$calls = []
+menu.run("title", player)
+check($calls.select { |call| call[0] == :confirm }, [[:confirm, IndigoAndroid::PauseMenu::TITLE_QUESTION[0]]],
+      "the game asks in its own Spanish")
+Android.language = "es"
+lang.forget
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 1)
+check(menu.state(player)["entries"].map { |entry| entry["label"] }[2..],
+      %w[Bolsa Rojo Guardar Opciones Salir], "the app fixed to Spanish with the game in English")
+Android.language = "xx"
+lang.forget
+check(lang.app_code, "en", "an answer the adapter does not know follows the game")
+Android.language = nil
+lang.forget
+
+$PokemonSystem = Struct::LanguageSystem.new(0, 50, 7)
+check(lang.code, "es", "a language out of the list falls back to the first")
+check([lang.name("English"), lang.name("ESPAÑOL"), lang.name("deutsch"), lang.name(nil)], ["en", "es", "", ""],
+      "message file names")
+$PokemonSystem = Struct::System.new(9, nil)
 
 # Icon rows for the party screen's status and type pictures.
 module GameData

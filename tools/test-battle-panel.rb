@@ -77,6 +77,7 @@ end
 IndigoAndroid::PartyAdapter.requests = []
 IndigoAndroid::PartyAdapter.finished = []
 
+load File.expand_path("../android/adapter/indigo_lang.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_battle.rb", __dir__)
 Input.singleton_class.prepend(IndigoAndroid::BattleAdapter::InputHook)
 
@@ -550,6 +551,31 @@ adapter.with_context(scene, :command, "command", 0, labels: labels, prompt: "¿Q
   scene.frame
   check(adapter.snapshot["options"].length, 4, "quick ball: not where the game would not offer it")
 end
+
+# The English edition run in English: the texts the adapter writes itself
+# change language with the game; the game's own names come as the game gives them.
+module Settings
+  LANGUAGES = [["Español", "español"], ["English", "english"]].freeze
+end
+LanguageSystem = Struct.new(:language)
+$PokemonSystem = LanguageSystem.new(0)
+check(adapter.busy_snapshot(nil)["prompt"], "Continúa en la pantalla del juego.", "Spanish picked: waiting prompt")
+adapter.with_context(owner, :party, "switch", 0) do
+  check(adapter.rows(adapter.context)[1][:detail], "PS 25/30", "Spanish picked: HP")
+end
+$PokemonSystem = LanguageSystem.new(1)
+check(adapter.busy_snapshot(nil)["prompt"], "Continue on the game screen.", "English: waiting prompt")
+adapter.with_context(owner, :party, "switch", 0) do
+  check(adapter.rows(adapter.context)[1][:detail], "HP 25/30", "English: HP")
+end
+full = adapter::BAG_PAGE_SIZE + 1
+crowded = FakeBagScene.new([nil, [], Array.new(full) { [:POTION, 1] }, []], [nil, [], (0...full).to_a, []])
+adapter.with_context(crowded, :bag, "item", 0, prompt: "Which item?") do
+  crowded.frame
+  check(adapter.rows(adapter.context).map { |choice| choice[:label] }.last(2), ["More items", "Medicinas"],
+        "English: the next page; pockets keep the game's names")
+end
+$PokemonSystem = nil
 
 if $failures.zero?
   puts "#{$checks} comprobaciones de la Bolsa, los comandos, el INFO, el daño, el cambio y la Poké Ball del combate correctas"

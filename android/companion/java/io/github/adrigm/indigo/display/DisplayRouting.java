@@ -122,8 +122,8 @@ public final class DisplayRouting {
         List<Display> displays = available(manager);
         List<String> labels = new ArrayList<>();
         List<Display[]> pairs = new ArrayList<>();
-        labels.add("Automático");
-        labels.add("Una pantalla");
+        labels.add(Lang.t("Automático", "Automatic"));
+        labels.add(Lang.t("Una pantalla", "One screen"));
         String mode = prefs.getString("mode", AUTOMATIC);
         int selected = SINGLE.equals(mode) ? 1 : 0;
         for (Display game : displays) {
@@ -133,7 +133,7 @@ public final class DisplayRouting {
                 // Only persist names that unambiguously identify a role this session.
                 if (byName(displays, game.getName()) == null || byName(displays, panel.getName()) == null)
                     continue;
-                labels.add("Juego · " + game.getName() + "\nPanel · " + panel.getName());
+                labels.add(Lang.t("Juego · ", "Game · ") + game.getName() + "\nPanel · " + panel.getName());
                 pairs.add(new Display[] {game, panel});
                 if (PAIRED.equals(mode) && game.getName().equals(prefs.getString("game", null))
                         && panel.getName().equals(prefs.getString("panel", null)))
@@ -141,7 +141,7 @@ public final class DisplayRouting {
             }
         }
         new AlertDialog.Builder(activity)
-                .setTitle("Pantallas del próximo arranque")
+                .setTitle(Lang.t("Pantallas del próximo arranque", "Screens from the next start"))
                 .setSingleChoiceItems(labels.toArray(new String[0]), selected, (dialog, choice) -> {
                     SharedPreferences.Editor edit = prefs.edit().remove("game").remove("panel");
                     if (choice >= 2) {
@@ -154,7 +154,7 @@ public final class DisplayRouting {
                     edit.apply();
                     dialog.dismiss();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Lang.t("Cancelar", "Cancel"), null)
                 .show();
     }
 

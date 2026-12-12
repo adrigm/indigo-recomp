@@ -1,24 +1,62 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "profile": "fixed-local-copy-no-desktop-integrations-v1",
-  "bundles": {
-    "Data/Scripts.rxdata": {
-      "sha256": "e276de98e8ac8e8577968cd4b9c981cfb74e93c4dd598446cfcc219977f50831",
-      "entries": 450,
-      "scripts": 356
+  "editions": [
+    {
+      "id": "es-4.14",
+      "label": "Pokémon Añil v4.14",
+      "language": "es",
+      "saveFolder": "indigo-anil",
+      "bundles": {
+        "Data/Scripts.rxdata": {
+          "sha256": "e276de98e8ac8e8577968cd4b9c981cfb74e93c4dd598446cfcc219977f50831",
+          "entries": 450,
+          "scripts": 356
+        },
+        "Data/PluginScripts.rxdata": {
+          "sha256": "aa1a2afd4003063b7c650c840b15d20dc9eee0cc95ba66ab0041395e739a3c5e",
+          "entries": 52,
+          "scripts": 320
+        }
+      },
+      "excludedPlugins": [
+        "Discord Rich Presence API",
+        "Pokemon Essentials Game Updater"
+      ],
+      "requiredPlugins": [
+        "Advanced AI System"
+      ],
+      "outputCanonicalSha256": {
+        "Data/Scripts.rxdata": "2610c0268bd6b7eec646d3c7dce3867a5e11aa17fbcdbb3d00ffc1435e7aa59a",
+        "Data/PluginScripts.rxdata": "f0d3cd5f2e29a9b46e499fbf946b4e3c8224322afaf4c7b91ec12b20e7bd0a94"
+      }
     },
-    "Data/PluginScripts.rxdata": {
-      "sha256": "aa1a2afd4003063b7c650c840b15d20dc9eee0cc95ba66ab0041395e739a3c5e",
-      "entries": 52,
-      "scripts": 320
+    {
+      "id": "en-4.0.2",
+      "label": "Pokémon Indigo 4.0.2 (English)",
+      "language": "en",
+      "saveFolder": "indigo-anil-en",
+      "bundles": {
+        "Data/Scripts.rxdata": {
+          "sha256": "0cd5fa0661df9c7b4c6dc9eb8359fcc7d46f7fb5199e77f30f64f268fd116c66",
+          "entries": 452,
+          "scripts": 358
+        },
+        "Data/PluginScripts.rxdata": {
+          "sha256": "5e23e979da0dcf9972633239e5827758892073085932e693c65d6a39f84e55d9",
+          "entries": 51,
+          "scripts": 272
+        }
+      },
+      "excludedPlugins": [
+        "Discord Rich Presence API",
+        "Pokemon Essentials Game Updater"
+      ],
+      "requiredPlugins": [],
+      "outputCanonicalSha256": {
+        "Data/Scripts.rxdata": "c3e3755e7188179021c08d166545e18248e9d2d72db26a84463390b184968879",
+        "Data/PluginScripts.rxdata": "dab8b3c6e3cf07a9a6d91ed972589aaca9c090a3c1f9c69daa667ef067f986fc"
+      }
     }
-  },
-  "excludedPlugins": [
-    "Discord Rich Presence API",
-    "Pokemon Essentials Game Updater"
-  ],
-  "outputCanonicalSha256": {
-    "Data/Scripts.rxdata": "2610c0268bd6b7eec646d3c7dce3867a5e11aa17fbcdbb3d00ffc1435e7aa59a",
-    "Data/PluginScripts.rxdata": "f0d3cd5f2e29a9b46e499fbf946b4e3c8224322afaf4c7b91ec12b20e7bd0a94"
-  }
+  ]
 }

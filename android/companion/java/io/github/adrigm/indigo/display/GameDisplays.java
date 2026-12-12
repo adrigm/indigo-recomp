@@ -10,6 +10,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** Owns the Android panel for exactly one existing game activity. Main thread only. */
@@ -100,11 +103,16 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private TeamSnapshot renderedSnapshot;
     /** Told when the panel opens on or leaves the other screen; see {@link #panelOnOtherScreen}. */
     private Runnable panelChanged;
+    private Runnable languageChanged;
     private boolean panelElsewhere;
 
     public GameDisplays(Activity game, Intent intent, Renderer renderer, File partyRoot) {
         this.game = game;
         this.renderer = renderer;
+        // The game runs in its own process: its side menu and panel start in
+        // the language the app last settled on, before the game reports its own.
+        GameSettings.refreshLanguage(game);
+        followLanguage();
         manager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         dualEnabled = intent == null || intent.getBooleanExtra(DisplayRouting.EXTRA_PANEL_ENABLED, true);
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
@@ -254,7 +262,8 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
                 && (targetId == gameId || !DisplayRouting.isAvailable(manager.getDisplay(targetId)))) {
             closePanel();
             reportAvailable();
-            Toast.makeText(game, "Panel disponible en el menú del juego", Toast.LENGTH_SHORT).show();
+            Toast.makeText(game, Lang.t("Panel disponible en el menú del juego", "Panel available in the game's menu"),
+                    Toast.LENGTH_SHORT).show();
         }
         if (!renderer.isRunning()) {
             if (view != null)
@@ -426,6 +435,11 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
 
                     @Override public void requestFly(int point) {
                         runAction("fly", Collections.singletonList(Integer.toString(point)));
+                    }
+
+                    @Override public void languageChanged() {
+                        followLanguage();
+                        if (languageChanged != null) languageChanged.run();
                     }
                 });
         panel.setMapLoader(mapArtwork);
@@ -796,22 +810,29 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         })) {
             panel.setActionPending(true);
         } else {
-            panel.showActionResult(battle ? "El combate cambió. Vuelve a elegir."
-                    : "Espera a que el juego vuelva a la exploración.");
+            panel.showActionResult(battle ? Lang.t("El combate cambió. Vuelve a elegir.",
+                    "The battle changed. Choose again.")
+                    : Lang.t("Espera a que el juego vuelva a la exploración.",
+                            "Wait until the game is back on the map."));
         }
     }
 
     private static String resultMessage(String code, String action) {
         switch (code) {
-            case "ok": return "Acción realizada.";
-            case "opened": return "Has vuelto de la pantalla del juego.";
-            case "stale": return "La partida cambió. Vuelve a elegir la acción.";
-            case "busy": return "Acción no disponible en este momento.";
-            case "unavailable": return "Esta acción todavía no está disponible.";
+            case "ok": return Lang.t("Acción realizada.", "Done.");
+            case "opened": return Lang.t("Has vuelto de la pantalla del juego.",
+                    "You are back from the game's screen.");
+            case "stale": return Lang.t("La partida cambió. Vuelve a elegir la acción.",
+                    "The game changed. Choose the action again.");
+            case "busy": return Lang.t("Acción no disponible en este momento.", "Action not available right now.");
+            case "unavailable": return Lang.t("Esta acción todavía no está disponible.",
+                    "This action is not available yet.");
             case "no_effect": return "use_item".equals(action)
-                    ? "El objeto no se ha usado." : "El orden del equipo sigue igual.";
-            case "cancelled": return "Acción cancelada.";
-            default: return "El juego no pudo completar la acción.";
+                    ? Lang.t("El objeto no se ha usado.",
+                            "The item was not used.") : Lang.t("El orden del equipo sigue igual.",
+                            "The team order is unchanged.");
+            case "cancelled": return Lang.t("Acción cancelada.", "Action cancelled.");
+            default: return Lang.t("El juego no pudo completar la acción.", "The game could not complete the action.");
         }
     }
 
@@ -874,6 +895,34 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         panelChanged = listener;
     }
 
+    /**
+     * Run on the main thread after the app's language changes during the game,
+     * so the game's side menu can be built again in it.
+     */
+    public void setOnLanguageChanged(Runnable listener) {
+        languageChanged = listener;
+    }
+
+    /** The game's name in the side menu's header: Añil is Indigo in English. */
+    public static String gameTitle(String title) {
+        return "Pokémon Añil".equals(title) ? Lang.t("Pokémon Añil", "Pokémon Indigo") : title;
+    }
+
+    /**
+     * Points the game screen's own Android texts (the runtime's side menu,
+     * in English with a Spanish translation) at the app's language instead of
+     * the device's.
+     */
+    @SuppressWarnings("deprecation")
+    private void followLanguage() {
+        Resources resources = game.getResources();
+        Configuration configuration = new Configuration(resources.getConfiguration());
+        Locale locale = new Locale(Lang.code());
+        if (configuration.locale != null && locale.getLanguage().equals(configuration.locale.getLanguage())) return;
+        configuration.setLocale(locale);
+        resources.updateConfiguration(configuration, resources.getDisplayMetrics());
+    }
+
     /** Whether the Indigo panel is shown on a screen other than the game's. */
     public boolean panelOnOtherScreen() {
         return panelElsewhere;
@@ -918,7 +967,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         Display panelDisplay = manager.getDisplay(panelId);
         String gameName = gameDisplay == null ? "—" : gameDisplay.getName();
         String panelName = panelDisplay == null ? "—" : panelDisplay.getName();
-        ((PanelView) contents).setStatus("Juego · " + gameName + "\nPanel · " + panelName,
+        ((PanelView) contents).setStatus(Lang.t("Juego · ", "Game · ") + gameName + "\nPanel · " + panelName,
                 renderer.isRunning());
     }
 

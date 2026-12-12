@@ -22,6 +22,7 @@ module Android
     end
   end
 end
+load File.expand_path("../android/adapter/indigo_lang.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_party.rb", __dir__)
 load File.expand_path("../android/adapter/indigo_pause_menu.rb", __dir__)
 module IndigoAndroid::ExplorationCommands

@@ -43,6 +43,27 @@ public final class GameFilesTest {
         check(files.find(GameFiles.ITEMS, "LINK", ".png"), null, "a link that leaves the copy");
         check(files.find(GameFiles.WINDOWSKINS, "secret", ".png"), null, "a linked folder that leaves the copy");
         check(new GameFiles(null).find(GameFiles.UI, "types", ".png"), null, "no imported copy");
+
+        // The English edition's interface pictures, kept apart in one flat folder.
+        png(root.resolve("Graphics/UI/Party/overlay_lv.png"), 24, 14);
+        png(root.resolve("Graphics/UI/Pokedex/icon_types.png"), 96, 608);
+        png(root.resolve("Graphics/UI/Battle/cursor_command.png"), 260, 552);
+        png(root.resolve("Graphics/Translations/English/overlay_lv.png"), 22, 14);
+        png(root.resolve("Graphics/Translations/English/icon_types.png"), 100, 608);
+        png(root.resolve("Graphics/Translations/English/cursor_command.png"), 260, 414);
+        png(root.resolve("Graphics/Translations/English/sel_arrow.png"), 16, 16);
+        GameFiles english = new GameFiles(root.toFile());
+        check(relative(root, english.find("Graphics/UI/Party", "overlay_lv", true, ".png")),
+                "Graphics/Translations/English/overlay_lv.png", "the English level label");
+        check(relative(root, english.find("Graphics/UI/Pokedex", "ICON_TYPES", true, ".png")),
+                "Graphics/Translations/English/icon_types.png", "English type labels a little wider");
+        check(relative(root, english.find("Graphics/UI/Party", "overlay_lv", false, ".png")),
+                "Graphics/UI/Party/overlay_lv.png", "the Spanish one with the app in Spanish");
+        check(relative(root, english.find("Graphics/UI/Battle", "cursor_command", true, ".png")),
+                "Graphics/UI/Battle/cursor_command.png", "not when the rows would move");
+        check(english.find(GameFiles.UI, "sel_arrow", true, ".png"), null, "only in place of a picture the copy has");
+        check(english.find(GameFiles.TRANSLATIONS, "overlay_lv", ".png"), null, "the folder is not readable directly");
+        check(GameFiles.pngHeight(root.resolve("Graphics/UI/Party/Panel_Rect.png").toFile()), -1, "not a PNG");
         check(String.join("|", GameFiles.picture("Graphics/Pokemon/Icons shiny/PIKACHU_1.png")),
                 "Graphics/Pokemon/Icons shiny|PIKACHU_1", "a reported icon path");
         check(String.join("|", GameFiles.picture("Graphics/Pokemon/Front shiny/PIKACHU_female.png")),
@@ -51,6 +72,19 @@ public final class GameFilesTest {
         check(GameFiles.picture("Graphics/Pokemon/Icons/../../Data/x.png"), null, "a reported path that climbs");
         check(GameFiles.picture("Graphics/Pokemon/Icons/PIKACHU.gif"), null, "not a PNG");
         System.out.println(passed + " comprobaciones de lectura de recursos correctas");
+    }
+
+    /** A file with just the start of a PNG: its signature and its size. */
+    private static void png(Path path, int width, int height) throws IOException {
+        Files.createDirectories(path.getParent());
+        java.nio.ByteBuffer header = java.nio.ByteBuffer.allocate(33);
+        header.put(new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'});
+        header.putInt(width).putInt(height).put(new byte[]{8, 6, 0, 0, 0, 0, 0, 0, 0});
+        Files.write(path, header.array());
+    }
+
+    private static String relative(Path root, File file) {
+        return file == null ? null : root.relativize(file.toPath()).toString().replace(File.separatorChar, '/');
     }
 
     private static void touch(Path path) throws IOException {

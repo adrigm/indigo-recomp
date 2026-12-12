@@ -35,7 +35,7 @@ public final class PanelView extends ScrollView {
         setClipToPadding(false);
         setFocusable(false);
         setVerticalScrollBarEnabled(true);
-        setContentDescription("Panel de diagnóstico de pantallas");
+        setContentDescription(Lang.t("Panel de diagnóstico de pantallas", "Screens diagnostic panel"));
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -44,36 +44,40 @@ public final class PanelView extends ScrollView {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         if (!embedded)
-            content.addView(text(context, "Panel de diagnóstico", 11, ACCENT, true));
-        content.addView(text(context, embedded ? "Panel de diagnóstico" : "Prueba de pantallas",
-                23, TEXT, true), fullWidth(5));
+            content.addView(text(context, Lang.t("Panel de diagnóstico", "Diagnostic panel"), 11, ACCENT, true));
+        content.addView(text(context,
+                embedded ? Lang.t("Panel de diagnóstico", "Diagnostic panel") : Lang.t("Prueba de pantallas",
+                "Screens test"), 23, TEXT, true), fullWidth(5));
         if (!embedded)
             content.addView(text(context,
-                    "Comprueba el tacto y el foco mientras el juego sigue abierto.",
+                    Lang.t("Comprueba el tacto y el foco mientras el juego sigue abierto.",
+                            "Checks touch and focus while the game stays open."),
                     14, MUTED, false), fullWidth(6));
 
         LinearLayout statusCard = card(context);
         content.addView(statusCard, fullWidth(16));
-        statusCard.addView(text(context, "ESTADO ACTUAL", 11, MUTED, true));
-        displayStatus = text(context, "Esperando información de las pantallas…", 13, TEXT, false);
+        statusCard.addView(text(context, Lang.t("ESTADO ACTUAL", "CURRENT STATE"), 11, MUTED, true));
+        displayStatus = text(context,
+                Lang.t("Esperando información de las pantallas…", "Waiting for screen information…"), 13, TEXT, false);
         displayStatus.setContentDescription("m3-display-status");
         statusCard.addView(displayStatus, fullWidth(7));
-        gameStatus = text(context, "Juego: esperando estado", 15, MUTED, true);
+        gameStatus = text(context, Lang.t("Juego: esperando estado", "Game: waiting for state"), 15, MUTED, true);
         gameStatus.setContentDescription("m3-game-status");
         gameStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         statusCard.addView(gameStatus, fullWidth(10));
 
         LinearLayout touchCard = card(context);
         content.addView(touchCard, fullWidth(12));
-        touchCard.addView(text(context, "RESPUESTA LOCAL DEL PANEL", 11, MUTED, true));
-        countStatus = text(context, "Pulsaciones: 0", 26, TEXT, true);
+        touchCard.addView(text(context, Lang.t("RESPUESTA LOCAL DEL PANEL", "PANEL'S LOCAL RESPONSE"), 11, MUTED,
+                true));
+        countStatus = text(context, Lang.t("Pulsaciones: 0", "Taps: 0"), 26, TEXT, true);
         // A stable selector for local UI validation; the visible text carries the value.
         countStatus.setContentDescription("m3-touch-count");
         touchCard.addView(countStatus, fullWidth(6));
 
-        Button action = button(context, "Registrar pulsación", true);
+        Button action = button(context, Lang.t("Registrar pulsación", "Record a tap"), true);
         action.setId(View.generateViewId());
-        action.setContentDescription("Registrar una pulsación de diagnóstico");
+        action.setContentDescription(Lang.t("Registrar una pulsación de diagnóstico", "Record a diagnostic tap"));
         touchCard.addView(action, fullWidth(12));
         action.setOnClickListener(view -> {
             if (touchCount < Integer.MAX_VALUE) {
@@ -83,15 +87,19 @@ public final class PanelView extends ScrollView {
             Log.i("IndigoDisplays", "panel-touch display="
                     + (display == null ? -1 : display.getDisplayId())
                     + " count=" + touchCount);
-            action.announceForAccessibility("Pulsaciones registradas: " + touchCount);
+            action.announceForAccessibility(Lang.t("Pulsaciones registradas: ", "Taps recorded: ") + touchCount);
         });
         if (!embedded)
-            touchCard.addView(text(context, "El mando sigue asignado al juego.", 12, MUTED, false),
-                    fullWidth(9));
+            touchCard.addView(text(context,
+                    Lang.t("El mando sigue asignado al juego.", "The controller stays with the game."), 12, MUTED,
+                    false), fullWidth(9));
 
-        Button close = button(context, embedded ? "Volver al juego" : "Cerrar panel", false);
+        Button close = button(context,
+                embedded ? Lang.t("Volver al juego", "Back to the game") : Lang.t("Cerrar panel", "Close panel"),
+                false);
         close.setId(View.generateViewId());
-        close.setContentDescription(embedded ? "Volver al juego" : "Cerrar panel de diagnóstico");
+        close.setContentDescription(embedded ? Lang.t("Volver al juego",
+                "Back to the game") : Lang.t("Cerrar panel de diagnóstico", "Close diagnostic panel"));
         close.setEnabled(closeAction != null);
         close.setOnClickListener(view -> {
             if (closeAction != null) {
@@ -113,8 +121,9 @@ public final class PanelView extends ScrollView {
             return;
         }
         displayStatus.setText(displaySummary == null || displaySummary.trim().isEmpty()
-                ? "Información de pantalla no disponible" : displaySummary);
-        gameStatus.setText(gameRunning ? "Juego: en ejecución" : "Juego: en espera");
+                ? Lang.t("Información de pantalla no disponible", "Screen information not available") : displaySummary);
+        gameStatus.setText(gameRunning ? Lang.t("Juego: en ejecución", "Game: running") : Lang.t("Juego: en espera",
+                "Game: waiting"));
         gameStatus.setTextColor(gameRunning ? ACCENT : MUTED);
     }
 
@@ -129,7 +138,7 @@ public final class PanelView extends ScrollView {
             return;
         }
         touchCount = Math.max(0, count);
-        countStatus.setText("Pulsaciones: " + touchCount);
+        countStatus.setText(Lang.t("Pulsaciones: ", "Taps: ") + touchCount);
     }
 
     private TextView text(Context context, String value, int sizeSp, int color, boolean bold) {

@@ -43,12 +43,37 @@ public final class AnilBundlesTest {
         wrong.pluginsOutputCanonicalSha256 = "0".repeat(64);
         rejects(() -> AnilBundles.transform(base, plugins, wrong), "different output rejected");
 
+        english(fixtures, lock, base, plugins);
+
         byte[] missing = AnilBundles.removeLines("a\nwhen cmd_update\nb".getBytes(StandardCharsets.ISO_8859_1),
                 Arrays.asList(java.util.regex.Pattern.compile("^\\s*when cmd_update\\s*$")));
         check(new String(missing, StandardCharsets.ISO_8859_1).equals("a\nb"), "line removal keeps the rest");
         rejects(() -> AnilBundles.removeLines("a\n".getBytes(StandardCharsets.ISO_8859_1),
                 Arrays.asList(java.util.regex.Pattern.compile("^when$"))), "missing anchor rejected");
         System.out.println("AnilBundlesTest: " + assertions + " assertions passed (synthetic data only)");
+    }
+
+    /**
+     * The English edition: its own hashes, the updater's menu line commented
+     * out in Multi Save, and no battle AI plugin. The hashes pick the edition.
+     */
+    private static void english(Path fixtures, AnilBundles.Lock spanish, byte[] spanishBase, byte[] spanishPlugins)
+            throws Exception {
+        AnilBundles.Lock english = lock(fixtures.resolve("en/lock.properties"));
+        byte[] base = Files.readAllBytes(fixtures.resolve("en/Scripts.rxdata"));
+        byte[] plugins = Files.readAllBytes(fixtures.resolve("en/PluginScripts.rxdata"));
+        check(english.language.equals("en") && english.saveFolder.equals("indigo-anil-en"), "English lock fields");
+        java.util.List<AnilBundles.Lock> both = Arrays.asList(spanish, english);
+        check(AnilBundles.edition(both, base, plugins) == english, "English bundles pick the English edition");
+        check(AnilBundles.edition(both, spanishBase, spanishPlugins) == spanish, "Spanish bundles pick the Spanish edition");
+        rejects(() -> AnilBundles.edition(both, spanishBase, plugins), "mixed editions rejected");
+        AnilBundles.Result result = AnilBundles.transform(base, plugins, english);
+        check(result.baseCanonicalSha256.equals(english.baseOutputCanonicalSha256), "English base matches the Ruby transformer");
+        check(result.pluginsCanonicalSha256.equals(english.pluginsOutputCanonicalSha256),
+                "English plugins match the Ruby transformer");
+        String text = new String(RubyMarshal.dump(RubyMarshal.load(result.plugins)), StandardCharsets.ISO_8859_1);
+        check(!text.contains("Pokemon Essentials Game Updater"), "English updater removed");
+        rejects(() -> AnilBundles.transform(base, plugins, spanish), "English bundles refused by the Spanish lock");
     }
 
     /** Checks the user's own copy without writing anything; prints digests only. */
@@ -80,6 +105,9 @@ public final class AnilBundlesTest {
             properties.load(reader);
         }
         AnilBundles.Lock lock = new AnilBundles.Lock();
+        lock.id = properties.getProperty("id", lock.id);
+        lock.language = properties.getProperty("language", lock.language);
+        lock.saveFolder = properties.getProperty("saveFolder", lock.saveFolder);
         lock.baseSha256 = properties.getProperty("baseSha256");
         lock.baseEntries = Integer.parseInt(properties.getProperty("baseEntries"));
         lock.pluginsSha256 = properties.getProperty("pluginsSha256");

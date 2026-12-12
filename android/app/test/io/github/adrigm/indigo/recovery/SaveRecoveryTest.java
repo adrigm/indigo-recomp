@@ -47,6 +47,7 @@ public final class SaveRecoveryTest {
         liveChangedAfterConfirmation();
         abandonedProcess();
         symlinkRejected();
+        separateEditions();
         System.out.println("SaveRecoveryTest: " + assertions + " assertions passed (synthetic data only)");
     }
 
@@ -236,6 +237,33 @@ public final class SaveRecoveryTest {
         SaveStore store = store(root);
         fails(() -> prepare(store, "symlink/incoming.zip"), "symlink live directory refused");
         bytes(external, OLD, "external symlink target unchanged");
+    }
+
+    /**
+     * The English edition keeps its saves in indigo-anil-en. Its copies go back
+     * there and only there, and the Spanish saves are never touched.
+     */
+    private static void separateEditions() throws Exception {
+        File root = dir("editions/files");
+        File spanish = new File(root, "saves/indigo-anil"); spanish.mkdirs();
+        File english = new File(root, "saves/indigo-anil-en"); english.mkdirs();
+        write(new File(spanish, "Partida 1.rxdata"), OLD);
+        write(new File(english, "Partida 1.rxdata"), NEW);
+        SaveStore englishStore = new SaveStore(root, "indigo-anil-en", () -> {}, directory -> {});
+        File export = file("editions/english.zip");
+        englishStore.exportZip(export);
+        check(SaveArchive.readZip(export, null, SaveArchive.target("indigo-anil-en")).size() == 1, "English copy names its folder");
+        fails(() -> SaveArchive.readZip(export, null), "English copy refused for the Spanish saves");
+        fails(() -> { try (InputStream input = new FileInputStream(export)) { store(root).prepare(input); } },
+                "Spanish store refuses the English copy");
+        SaveStore.ImportPlan plan;
+        try (InputStream input = new FileInputStream(export)) { plan = englishStore.prepare(input); }
+        englishStore.commit(plan);
+        bytes(new File(english, "Partida 1.rxdata"), NEW, "English saves restored in place");
+        bytes(new File(spanish, "Partida 1.rxdata"), OLD, "Spanish saves untouched");
+        check(new File(root, "save-recovery/indigo-anil-en").isDirectory(), "English recovery area apart");
+        try { SaveArchive.target("../indigo-anil"); throw new AssertionError("odd save folder accepted"); }
+        catch (IllegalArgumentException expected) { assertions++; }
     }
 
     private static SaveStore store(File root) throws IOException { return new SaveStore(root, () -> {}, directory -> {}); }

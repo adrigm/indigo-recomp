@@ -79,14 +79,19 @@ final class GameArt {
         listeners.remove(listener);
     }
 
-    /** The picture {@code folder/name.png}, or null until it is ready (or if the copy lacks it). */
+    /**
+     * The picture {@code folder/name.png}, or null until it is ready (or if the
+     * copy lacks it). With the app in English, the English edition's version
+     * of an interface picture, where it has one.
+     */
     Bitmap image(String folder, String name) {
         if (folder == null || name == null) return null;
-        String key = folder + "/" + name.toLowerCase(Locale.ROOT);
+        boolean english = Lang.english();
+        String key = (english ? "en:" : "") + folder + "/" + name.toLowerCase(Locale.ROOT);
         Bitmap cached = images.get(key);
         if (cached != null || missing.contains(key) || !pending.add(key)) return cached;
         decoder.execute(() -> {
-            Bitmap decoded = decode(files.find(folder, name, ".png"));
+            Bitmap decoded = decode(files.find(folder, name, english, ".png"));
             main.post(() -> {
                 pending.remove(key);
                 if (decoded == null) missing.add(key);
@@ -99,7 +104,8 @@ final class GameArt {
 
     /** True once {@code folder/name.png} is known to be missing from the copy. */
     boolean lacks(String folder, String name) {
-        return name == null || missing.contains(folder + "/" + name.toLowerCase(Locale.ROOT));
+        return name == null || missing.contains((Lang.english() ? "en:" : "") + folder + "/"
+                + name.toLowerCase(Locale.ROOT));
     }
 
     /**

@@ -50,15 +50,17 @@ if ($LASTEXITCODE -ne 0 -or $tmp -cnotmatch '^/tmp/indigo-save-tests\.[A-Za-z0-9
 try {
     $src = "$linuxProject/android/app"
     $pkg = 'io/github/adrigm/indigo/recovery'
+    # The texts of the preparation and the saves come in Spanish and English.
+    $lang = "$linuxProject/android/companion/java/io/github/adrigm/indigo/display/Lang.java"
     $jdk = '/usr/lib/jvm/java-21-openjdk-amd64/bin'
-    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/classes" "$src/java/$pkg/SaveArchive.java" "$src/java/$pkg/SaveStore.java" "$src/test/$pkg/SaveRecoveryTest.java"
+    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/classes" $lang "$src/java/$pkg/SaveArchive.java" "$src/java/$pkg/SaveStore.java" "$src/test/$pkg/SaveRecoveryTest.java"
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de partidas.' }
     & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/classes" 'io.github.adrigm.indigo.recovery.SaveRecoveryTest' "$tmp/data"
     if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas de partidas.' }
     $setup = 'io/github/adrigm/indigo/setup'
     & wsl.exe @wslArgs /opt/indigo/host-ruby/bin/ruby "$linuxProject/tools/anil/test_fixtures.rb" "$tmp/fixtures"
     if ($LASTEXITCODE -ne 0) { throw 'No se pudieron generar los datos sintéticos de preparación.' }
-    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/setup" "$src/java/$setup/RubyMarshal.java" "$src/java/$setup/AnilBundles.java" "$src/java/$setup/AnilPreparation.java" "$src/java/$setup/ZipNames.java" "$src/test/$setup/AnilBundlesTest.java" "$src/test/$setup/AnilPreparationTest.java"
+    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/setup" $lang "$src/java/$setup/RubyMarshal.java" "$src/java/$setup/AnilBundles.java" "$src/java/$setup/AnilPreparation.java" "$src/java/$setup/ZipNames.java" "$src/test/$setup/AnilBundlesTest.java" "$src/test/$setup/AnilPreparationTest.java"
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de preparación.' }
     foreach ($test in @('AnilBundlesTest', 'AnilPreparationTest')) {
         & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/setup" "io.github.adrigm.indigo.setup.$test" "$tmp/fixtures"
@@ -70,6 +72,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de recursos del panel.' }
     & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/display" 'io.github.adrigm.indigo.display.GameFilesTest'
     if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas de recursos del panel.' }
+    & wsl.exe @wslArgs "$jdk/javac" -d "$tmp/lang" $lang "$companion/test/$display/LangTest.java"
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de las pruebas de idioma.' }
+    & wsl.exe @wslArgs "$jdk/java" -cp "$tmp/lang" 'io.github.adrigm.indigo.display.LangTest'
+    if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas de idioma.' }
 } finally {
     & wsl.exe @wslArgs rm -rf -- $tmp
 }

@@ -9,6 +9,8 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.util.Log;
 
+import io.github.adrigm.indigo.display.Lang;
+
 import java.util.Collections;
 
 /**
@@ -26,13 +28,15 @@ final class AppShortcuts {
         try {
             ShortcutManager manager = (ShortcutManager) context.getSystemService(Context.SHORTCUT_SERVICE);
             if (manager == null) return;
+            String label = Lang.t("Ajustes", "Settings");
+            // Published again only when the app's language changed.
             for (ShortcutInfo existing : manager.getDynamicShortcuts())
-                if (SETTINGS.equals(existing.getId())) return;
+                if (SETTINGS.equals(existing.getId()) && label.contentEquals(existing.getShortLabel())) return;
             Intent intent = new Intent(Intent.ACTION_VIEW)
                     .setClassName(context.getPackageName(), SettingsActivity.class.getName());
             ShortcutInfo settings = new ShortcutInfo.Builder(context, SETTINGS)
-                    .setShortLabel("Ajustes")
-                    .setLongLabel("Ajustes de Indigo")
+                    .setShortLabel(label)
+                    .setLongLabel(Lang.t("Ajustes de Indigo", "Indigo settings"))
                     .setIcon(Icon.createWithResource(context, context.getApplicationInfo().icon))
                     .setIntent(intent)
                     .build();

@@ -71,6 +71,7 @@ public final class AnilPreparationTest {
             legacyZip(work, game, preparation);
             symlinkedStorage(work, game, preparation);
             zipNameTable();
+            englishEdition(work, fixtures, lock);
             check(AnilPreparation.relativePath("../Data/x", new String[]{null}) == null || false, "unreachable");
         } catch (AnilBundles.PreparationException expected) {
             check(expected.getMessage().contains("no admitido"), "parent path rejected");
@@ -92,6 +93,62 @@ public final class AnilPreparationTest {
         check(summary.files == 7, "seven resources copied, got " + summary.files);
         check(AnilBundles.canonicalSha256(Files.readAllBytes(new File(prepared, AnilBundles.PLUGINS).toPath()), true)
                 .equals(lock.pluginsOutputCanonicalSha256), "plugins prepared like the PC");
+        AnilPreparation.Prepared record = AnilPreparation.Prepared.read(prepared);
+        check(record.edition.equals("es-4.14") && record.language.equals("es")
+                && record.saveFolder.equals("indigo-anil"), "record names the Spanish edition");
+    }
+
+    /**
+     * The English translation: picked by its hashes among both editions, its
+     * translation file kept, and its saves in a folder of their own. A copy
+     * prepared before editions existed reads as the Spanish one.
+     */
+    private static void englishEdition(File work, Path fixtures, AnilBundles.Lock spanish) throws Exception {
+        AnilBundles.Lock english = AnilBundlesTest.lock(fixtures.resolve("en/lock.properties"));
+        File source = new File(work, "en-source");
+        File game = new File(source, "Pokemon Indigo 4.0.2 EN-6");
+        put(game, "1. Custom Steam and JoiPlay Covers/Icon.png", "cover");
+        put(game, "Audio/BGM/Theme.ogg", "ogg");
+        put(game, "Graphics/Pictures/title.png", "png");
+        put(game, "Fonts/power green.ttf", "ttf");
+        put(game, "Data/messages_english_game.dat", "english");
+        put(game, "Data/messages_core.dat", "core");
+        put(game, "Data/data_for_showdown/moves_en.txt", "no");
+        put(game, "Data/messages_english_game.dat.bak", "no");
+        Files.copy(fixtures.resolve("en/Scripts.rxdata"), new File(game, "Data/Scripts.rxdata").toPath());
+        Files.copy(fixtures.resolve("en/PluginScripts.rxdata"), new File(game, "Data/PluginScripts.rxdata").toPath());
+
+        AnilPreparation both = new AnilPreparation(java.util.Arrays.asList(spanish, english), profile());
+        File zip = new File(work, "english.zip");
+        zipTree(game, zip);
+        File prepared = new File(work, "games/anil-en");
+        AnilPreparation.Summary summary = both.prepare(
+                AnilPreparation.zip(() -> new java.io.FileInputStream(zip)), prepared, null);
+        check(summary.edition == english, "English edition recognised");
+        check(new File(prepared, "Data/messages_english_game.dat").isFile(), "English translation copied");
+        check(new File(prepared, "Data/messages_core.dat").isFile(), "core messages copied");
+        check(!new File(prepared, "Data/data_for_showdown").exists(), "Showdown notes skipped");
+        check(!new File(prepared, "Data/messages_english_game.dat.bak").exists(), "translation backup skipped");
+        check(!new File(prepared, "1. Custom Steam and JoiPlay Covers").exists(), "covers skipped");
+        check(summary.files == 5, "five English resources copied, got " + summary.files);
+        check(AnilBundles.canonicalSha256(Files.readAllBytes(new File(prepared, AnilBundles.BASE).toPath()), false)
+                .equals(english.baseOutputCanonicalSha256), "English base prepared like the PC");
+        AnilPreparation.Prepared record = AnilPreparation.Prepared.read(prepared);
+        check(record.edition.equals("en-4.0.2") && record.language.equals("en")
+                && record.saveFolder.equals("indigo-anil-en"), "record names the English edition");
+
+        File spanishOnly = new File(work, "games/anil-en-refused");
+        expectFailure(() -> new AnilPreparation(spanish, profile()).prepare(AnilPreparation.directory(source),
+                spanishOnly, null), "English copy refused where only Spanish is supported");
+        check(!spanishOnly.exists(), "refused English copy leaves nothing");
+
+        File old = new File(work, "games/old-record");
+        put(old, AnilPreparation.MARKER, "{\n  \"schema\": \"indigo.anil.prepared.v2\",\n  \"launchable\": true\n}\n");
+        check(AnilPreparation.Prepared.read(old) == AnilPreparation.Prepared.DEFAULT, "older record reads as Spanish");
+        put(old, AnilPreparation.MARKER, "{\"edition\": \"en-4.0.2\", \"language\": \"en\", \"saveFolder\": \"../x\"}");
+        check(AnilPreparation.Prepared.read(old) == AnilPreparation.Prepared.DEFAULT, "odd save folder ignored");
+        check(AnilPreparation.Prepared.read(new File(work, "games/none")) == AnilPreparation.Prepared.DEFAULT,
+                "no copy reads as Spanish");
     }
 
     /**

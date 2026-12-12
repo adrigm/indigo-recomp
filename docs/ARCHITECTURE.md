@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 11 de diciembre de 2026, versión 0.3.0-beta.1. Este documento describe lo que hay implementado. El detalle de cada hito está en los registros `M*-STATUS.md`, en el [protocolo del panel](bridge-protocol.md) y en los PR de cada fase.
+Estado a 12 de diciembre de 2026, versión 0.4.0-beta.1. Este documento describe lo que hay implementado. El detalle de cada hito está en los registros `M*-STATUS.md`, en el [protocolo del panel](bridge-protocol.md) y en los PR de cada fase.
 
 ## Componentes
 
@@ -16,7 +16,15 @@ Hay un solo motor y una sola partida. El juego corre en el proceso `:game` y el 
 
 ## Arranque e importación
 
-`HomeActivity` es el icono de la app. Si existe la copia preparada en `files/games/anil`, abre el juego en sus pantallas. Si no, el asistente pide el ZIP o la carpeta del juego con el selector de Android. `AnilPreparation` copia los recursos que el juego necesita y `AnilBundles` transforma los bundles de scripts: retira el actualizador y Discord y verifica el resultado con los digests fijados en `bundle-lock.json`. El original no se modifica. La copia lleva además el perfil Android de la app (`mkxp.json`, `indigo-android.rb`, que pasa los relojes del motor a segundos, y dos bibliotecas de Ruby); antes de cada arranque la app lo reescribe si la versión instalada trae otro. Las partidas viven aparte, en `files/saves/indigo-anil`, y sobreviven a una reimportación y a las actualizaciones.
+`HomeActivity` es el icono de la app. Si existe la copia preparada en `files/games/anil`, abre el juego en sus pantallas. Si no, el asistente pide el ZIP o la carpeta del juego con el selector de Android. `AnilPreparation` copia los recursos que el juego necesita y `AnilBundles` transforma los bundles de scripts: retira el actualizador y Discord y verifica el resultado con los digests fijados en `bundle-lock.json`. El original no se modifica. La copia lleva además el perfil Android de la app (`mkxp.json`, `indigo-android.rb`, que pasa los relojes del motor a segundos, y dos bibliotecas de Ruby); antes de cada arranque la app lo reescribe si la versión instalada trae otro. El asistente acepta dos ediciones, cada una con sus hashes en el lock: la descarga española v4.14 y la traducción al inglés Pokémon Indigo 4.0.2 EN-6. La copia preparada es una sola y su registro (`indigo-prepared.json`) dice qué edición tiene. Las partidas viven aparte, en `files/saves/indigo-anil` (española) o `files/saves/indigo-anil-en` (inglesa), y sobreviven a una reimportación, a un cambio de edición y a las actualizaciones.
+
+## Idioma
+
+La app habla español o inglés: el asistente, Ajustes, las copias de partidas, las actualizaciones, el menú lateral del juego y el panel de abajo. Cada texto está en el código como una pareja, `Lang.t("Guardar", "Save")`, porque el panel dibuja casi todo su texto sin recursos de Android. Con «Automático» (Ajustes › Idioma · Language) manda el idioma en que corre el juego: la edición inglesa deja elegir Español o English al empezar y en la pantalla de carga, y el adaptador lo comunica en `look.language`. Si el juego no informa (la edición española no tiene selector), manda la edición de la copia preparada y, sin copia, el idioma del dispositivo. Los dos procesos comparten las preferencias `indigo_language` (la elección de Ajustes), `indigo_game_language` (lo que dijo el juego) e `indigo_edition_language` (la edición preparada); `GameSettings.refreshLanguage` aplica la combinación.
+
+En el proceso del juego, `GameDisplays` aplica también ese idioma a los recursos de Android de la actividad, para que el menú lateral del motor (en inglés con traducción al español) no siga al dispositivo, y lo reconstruye si el idioma cambia durante la partida. Al motor se le pasa siempre el título «Pokémon Añil»: mkxp-z adivina la codificación del título y con «Pokémon Indigo» se cerraba al leer `Game.ini`. Con la app en inglés, el panel usa las imágenes de interfaz que la edición inglesa trae aparte en `Graphics/Translations/English` («HP» y «Lv.» en vez de «PS» y «Nv.», los tipos), cuando tienen la misma altura que la original; el juego no las carga.
+
+Los adaptadores de Ruby escriben unos pocos textos propios (el menú de pausa en el panel, las filas y los avisos del combate). `indigo_lang.rb`, que se carga antes que los demás, lee `Settings::LANGUAGES[$PokemonSystem.language]` para el idioma del juego y pregunta a la app el suyo con `indigo.language`. Lo que se ve en el panel sigue a la app (`Lang.t`), y lo que muestra el propio juego, como la pregunta antes de Salir, sigue al juego (`Lang.game_t`). No usan `_INTL`: la traducción inglesa está indexada por el texto español y palabras cortas como «Guardar» significan otra cosa allí. Los nombres que da el juego (objetos, bolsillos, Pokédex, métodos de encuentro) llegan como el juego los da.
 
 ## Pantallas y entrada
 

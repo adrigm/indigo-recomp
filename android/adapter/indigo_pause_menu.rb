@@ -7,14 +7,12 @@ module IndigoAndroid
   module PauseMenu
     ENTRIES = %w[pokedex party bag card save options title].freeze
     SHORTCUTS = %w[rider vial radar repel].freeze
-    TITLE_QUESTION = "¿Estás segur@ de que quieres volver a la pantalla de título?"
+    # The question Añil asks before Salir, in Spanish, and the English edition's.
+    TITLE_QUESTION = ["¿Estás segur@ de que quieres volver a la pantalla de título?",
+                      "Are you sure you want to quit to the title screen?"].freeze
 
     def self.read(object, method, fallback = nil)
       object && object.respond_to?(method) ? object.public_send(method) : fallback
-    end
-
-    def self.label(text)
-      respond_to?(:_INTL, true) ? _INTL(text) : text
     end
 
     def self.has_item?(item)
@@ -51,22 +49,23 @@ module IndigoAndroid
 
     def self.state(player)
       entries = []
-      entries << choice("pokedex", label("Pokédex")) if read(player, :has_pokedex, false)
-      entries << choice("party", label("Pokémon")) if read(player, :party, []).length > 0
-      entries << choice("bag", label("Bolsa"))
-      entries << choice("card", PartyAdapter.text(read(player, :name, ""), 32) || label("Tarjeta"))
-      entries << choice("save", label("Guardar"))
-      entries << choice("options", label("Opciones"))
-      entries << choice("title", label("Salir"))
+      # The names the English edition's menu gives them, when it runs in English.
+      entries << choice("pokedex", "Pokédex") if read(player, :has_pokedex, false)
+      entries << choice("party", "Pokémon") if read(player, :party, []).length > 0
+      entries << choice("bag", Lang.t("Bolsa", "Bag"))
+      entries << choice("card", PartyAdapter.text(read(player, :name, ""), 32) || Lang.t("Tarjeta", "Trainer Card"))
+      entries << choice("save", Lang.t("Guardar", "Save"))
+      entries << choice("options", Lang.t("Opciones", "Options"))
+      entries << choice("title", Lang.t("Salir", "Exit"))
       shortcuts = []
-      shortcuts << choice("rider", "Volar") if rider?
+      shortcuts << choice("rider", Lang.t("Volar", "Fly")) if rider?
       if has_item?(:VIAL) || has_item?(:EMPTYVIAL)
         charges, maximum = vial_charges
         shortcuts << choice("vial", "Vial (#{charges}/#{maximum})", charges > 0)
       end
       shortcuts << choice("radar", "Radar") if radar?
       if has_item?(:INFREPEL) || has_item?(:INFREPELOFF)
-        shortcuts << choice("repel", "Rep. Inf.", !!read($PokemonGlobal, :infRepel, false))
+        shortcuts << choice("repel", Lang.t("Rep. Inf.", "Inf. Rep."), !!read($PokemonGlobal, :infRepel, false))
       end
       { "entries" => entries, "shortcuts" => shortcuts, "levelCap" => level_cap, "lives" => lives,
         "challenge" => defined?(Menus) && Menus.respond_to?(:challenge_active?) ? Menus.challenge_active? : false,
@@ -87,6 +86,8 @@ module IndigoAndroid
       end
       volume = read(system, :sevolume)
       look["seVolume"] = volume.to_i.clamp(0, 100) if volume.is_a?(Numeric)
+      # The panel and the app follow the language the player picked in the game.
+      look["language"] = Lang.code
       look
     rescue StandardError
       nil
@@ -253,7 +254,7 @@ module IndigoAndroid
     def self.title
       left = false
       in_pause_menu do
-        next unless pbConfirmMessage(label(TITLE_QUESTION))
+        next unless pbConfirmMessage(Lang.game_t(*TITLE_QUESTION))
         PokemonSaveScreen.new(PokemonSave_Scene.new).pbSaveScreen(true)
         pbFadeOutIn(99999) do
           $scene.dispose

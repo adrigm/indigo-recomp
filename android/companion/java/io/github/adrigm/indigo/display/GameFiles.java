@@ -2,7 +2,9 @@
 package io.github.adrigm.indigo.display;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -37,6 +39,12 @@ final class GameFiles {
     static final String PLUGINS = "Graphics/Plugins";
     static final String SE = "Audio/SE";
     static final String PAUSE_MENU = "Graphics/Pictures/DP Pause Menu";
+    /**
+     * English versions of some interface pictures that the English edition
+     * ships beside the Spanish ones ("PS" becomes "HP", "Nv." "Lv."), in one
+     * flat folder. The game itself never loads them.
+     */
+    static final String TRANSLATIONS = "Graphics/Translations/English";
 
     /** Folders readable directly or, for UI, Pictures and Plugins, through one level of subfolders. */
     private static final Set<String> ROOTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -66,6 +74,40 @@ final class GameFiles {
             if (file != null) return file;
         }
         return null;
+    }
+
+    /**
+     * Like {@link #find}, but with {@code english} an interface picture (in
+     * Graphics/UI or one of its subfolders) gives way to the English edition's
+     * version of the same name, if the copy has one as tall as the original:
+     * the panel cuts these pictures into rows, which must keep their place.
+     */
+    synchronized File find(String folder, String name, boolean english, String... extensions) {
+        File original = find(folder, name, extensions);
+        if (!english || original == null || !(folder.equals(UI) || folder.startsWith(UI + "/"))) return original;
+        File translated = listing(TRANSLATIONS).get(original.getName().toLowerCase(Locale.ROOT));
+        int height = translated == null ? -1 : pngHeight(original);
+        return height > 0 && pngHeight(translated) == height ? translated : original;
+    }
+
+    /** The height in the header of a PNG file, or -1. */
+    static int pngHeight(File file) {
+        byte[] header = new byte[24];
+        try (InputStream input = new FileInputStream(file)) {
+            int read = 0;
+            while (read < header.length) {
+                int count = input.read(header, read, header.length - read);
+                if (count < 0) return -1;
+                read += count;
+            }
+        } catch (IOException failure) {
+            return -1;
+        }
+        if ((header[0] & 0xff) != 0x89 || header[1] != 'P' || header[2] != 'N' || header[3] != 'G'
+                || header[12] != 'I' || header[13] != 'H' || header[14] != 'D' || header[15] != 'R') return -1;
+        long height = ((header[20] & 0xffL) << 24) | ((header[21] & 0xff) << 16) | ((header[22] & 0xff) << 8)
+                | (header[23] & 0xff);
+        return height > 0 && height <= Integer.MAX_VALUE ? (int) height : -1;
     }
 
     /**
