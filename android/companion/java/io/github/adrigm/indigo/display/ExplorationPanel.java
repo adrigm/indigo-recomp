@@ -284,6 +284,7 @@ public final class ExplorationPanel extends LinearLayout {
      * Returns true when the language changed.
      */
     private boolean languageChanged(String reported) {
+        Lang.reportGame(reported);
         long now = android.os.SystemClock.uptimeMillis();
         if (Objects.equals(reported, seenLanguage) && now - languageCheckedAt < 3000) return false;
         seenLanguage = reported;

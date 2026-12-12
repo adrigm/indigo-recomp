@@ -68,7 +68,7 @@ index 8d8b5b146891c4e78a12aebba35a99052715f8b0..98e77928c89666591ff93212076eb5db
 +                (dialog, choice) -> {
 +                    Prefs.get(this).edit().putBoolean("indigo_swap_ab", choice == 1).apply();
 +                    dialog.dismiss();
-+                }).setNegativeButton(android.R.string.cancel, null).show();
++                }).setNegativeButton(Lang.t("Cancelar", "Cancel"), null).show();
 +        });
 +        mDrawer.addItem(R.drawable.ic_desktop, Lang.t("Pantallas", "Screens"), () -> DisplayRouting.showSettings(this));
 +        if (getPackageName().equals("io.github.adrigm.indigo")) {

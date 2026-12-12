@@ -20,6 +20,8 @@ public final class Lang {
     public static final String ENGLISH = "en";
 
     private static volatile boolean english;
+    /** The game's language as it last reported it: es, en, "" with no choice; null before it reports. */
+    private static volatile String game;
 
     private Lang() {}
 
@@ -34,6 +36,20 @@ public final class Lang {
 
     public static void use(String code) {
         english = ENGLISH.equals(code);
+    }
+
+    /** Notes the language the game reported (see {@link #fromGame}); null leaves the last one. */
+    public static void reportGame(String code) {
+        if (code != null) game = code;
+    }
+
+    /**
+     * Whether the game's own texts, such as a Pokédex category, come in
+     * English: as the game reported, or as the app's until it reports.
+     */
+    public static boolean gameEnglish() {
+        String reported = game;
+        return reported == null ? english : ENGLISH.equals(reported);
     }
 
     /** The text in the language in use. */

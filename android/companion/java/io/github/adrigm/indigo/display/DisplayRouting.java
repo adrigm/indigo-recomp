@@ -154,7 +154,7 @@ public final class DisplayRouting {
                     edit.apply();
                     dialog.dismiss();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Lang.t("Cancelar", "Cancel"), null)
                 .show();
     }
 

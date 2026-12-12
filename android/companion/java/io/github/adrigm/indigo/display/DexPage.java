@@ -690,9 +690,10 @@ final class DexPage extends PixelView {
         if (e.owned) pixels.image(image(DEX, "icon_own"), x0 + 212, y0 + 44);
         pixels.textAt(font, String.format(Locale.ROOT, "%03d  %s", e.number, e.name), x0 + 246, y0 + 48, Pixels.LEFT,
                 WHITE, BLACK);
-        // "Pokémon Semilla" in Spanish, "Seed Pokémon" in English.
+        // "Pokémon Semilla" in Spanish, "Seed Pokémon" in English: the game's
+        // language, which gives the category, decides the order.
         String category = e.owned ? e.category : "?????";
-        pixels.textAt(font, Lang.english() ? category + " Pokémon" : "Pokémon " + category, x0 + 246, y0 + 80,
+        pixels.textAt(font, Lang.gameEnglish() ? category + " Pokémon" : "Pokémon " + category, x0 + 246, y0 + 80,
                 Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, Lang.t("Altura", "Height"), x0 + 314, y0 + 164, Pixels.LEFT, BASE, SHADOW);
         pixels.textAt(font, Lang.t("Peso", "Weight"), x0 + 314, y0 + 196, Pixels.LEFT, BASE, SHADOW);

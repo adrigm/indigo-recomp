@@ -24,6 +24,15 @@ public final class LangTest {
         check(Lang.code(), "en", "English in use");
         check(Lang.t("Guardar", "Save"), "Save", "English text of a pair");
         check(Lang.f("%d de %d", "%d of %d", 2, 6), "2 of 6", "English format");
+        check(Boolean.toString(Lang.gameEnglish()), "true", "before the game reports, the game's texts follow the app");
+        Lang.reportGame("es");
+        check(Boolean.toString(Lang.gameEnglish()), "false", "the game reported Spanish");
+        Lang.reportGame(null);
+        check(Boolean.toString(Lang.gameEnglish()), "false", "no report keeps the last one");
+        Lang.reportGame("");
+        check(Boolean.toString(Lang.gameEnglish()), "false", "the Spanish edition, with no choice");
+        Lang.reportGame("en");
+        check(Boolean.toString(Lang.gameEnglish()), "true", "the game in English");
         Lang.use("fr");
         check(Lang.code(), "es", "only en turns English on");
         check(Lang.f("Página %d", "Page %d", 3), "Página 3", "Spanish format");

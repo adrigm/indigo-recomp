@@ -130,7 +130,7 @@ public final class SettingsActivity extends Activity {
                 .setMessage(Lang.t("Para esto hay que cerrar el juego. Lo que no hayas guardado se perderá.",
                         "This needs the game closed. Anything you have not saved will be lost."))
                 .setPositiveButton(Lang.t("Cerrar el juego", "Close the game"), (dialog, which) -> closeGame(then))
-                .setNegativeButton(android.R.string.cancel, null).show();
+                .setNegativeButton(Lang.t("Cancelar", "Cancel"), null).show();
     }
 
     private void open(String then) {
@@ -164,7 +164,7 @@ public final class SettingsActivity extends Activity {
                         new AlertDialog.Builder(SettingsActivity.this).setTitle(Lang.t("Cerrar el juego",
                                 "Close the game"))
                                 .setMessage(Lang.t("No se pudo cerrar el juego. Ciérralo con Salir en su menú y vuelve a intentarlo.", "The game could not be closed. Close it with Exit in its menu and try again."))
-                                .setPositiveButton(android.R.string.ok, null).show();
+                                .setPositiveButton(Lang.t("Aceptar", "OK"), null).show();
                     }
                     return;
                 }
@@ -193,7 +193,7 @@ public final class SettingsActivity extends Activity {
                     GameSettings.setLanguage(this, GameSettings.LANGUAGE, codes[choice]);
                     recreate();
                 })
-                .setNegativeButton(android.R.string.cancel, null).show());
+                .setNegativeButton(Lang.t("Cancelar", "Cancel"), null).show());
     }
 
     /**
@@ -216,7 +216,7 @@ public final class SettingsActivity extends Activity {
                     show(summary, choices, key, fallback, firstValue);
                     dialog.dismiss();
                 })
-                .setNegativeButton(android.R.string.cancel, null).show();
+                .setNegativeButton(Lang.t("Cancelar", "Cancel"), null).show();
     }
 
     private int chosen(String key, boolean fallback, boolean firstValue) {
