@@ -10,6 +10,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** Owns the Android panel for exactly one existing game activity. Main thread only. */
@@ -100,6 +103,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
     private TeamSnapshot renderedSnapshot;
     /** Told when the panel opens on or leaves the other screen; see {@link #panelOnOtherScreen}. */
     private Runnable panelChanged;
+    private Runnable languageChanged;
     private boolean panelElsewhere;
 
     public GameDisplays(Activity game, Intent intent, Renderer renderer, File partyRoot) {
@@ -108,6 +112,7 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
         // The game runs in its own process: its side menu and panel start in
         // the language the app last settled on, before the game reports its own.
         GameSettings.refreshLanguage(game);
+        followLanguage();
         manager = (DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
         dualEnabled = intent == null || intent.getBooleanExtra(DisplayRouting.EXTRA_PANEL_ENABLED, true);
         preferredPanel = intent == null ? null : intent.getStringExtra(DisplayRouting.EXTRA_PANEL_NAME);
@@ -430,6 +435,11 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
 
                     @Override public void requestFly(int point) {
                         runAction("fly", Collections.singletonList(Integer.toString(point)));
+                    }
+
+                    @Override public void languageChanged() {
+                        followLanguage();
+                        if (languageChanged != null) languageChanged.run();
                     }
                 });
         panel.setMapLoader(mapArtwork);
@@ -883,6 +893,34 @@ public final class GameDisplays implements DisplayManager.DisplayListener {
      */
     public void setOnPanelChanged(Runnable listener) {
         panelChanged = listener;
+    }
+
+    /**
+     * Run on the main thread after the app's language changes during the game,
+     * so the game's side menu can be built again in it.
+     */
+    public void setOnLanguageChanged(Runnable listener) {
+        languageChanged = listener;
+    }
+
+    /** The game's name in the side menu's header: Añil is Indigo in English. */
+    public static String gameTitle(String title) {
+        return "Pokémon Añil".equals(title) ? Lang.t("Pokémon Añil", "Pokémon Indigo") : title;
+    }
+
+    /**
+     * Points the game screen's own Android texts (the runtime's side menu,
+     * in English with a Spanish translation) at the app's language instead of
+     * the device's.
+     */
+    @SuppressWarnings("deprecation")
+    private void followLanguage() {
+        Resources resources = game.getResources();
+        Configuration configuration = new Configuration(resources.getConfiguration());
+        Locale locale = new Locale(Lang.code());
+        if (configuration.locale != null && locale.getLanguage().equals(configuration.locale.getLanguage())) return;
+        configuration.setLocale(locale);
+        resources.updateConfiguration(configuration, resources.getDisplayMetrics());
     }
 
     /** Whether the Indigo panel is shown on a screen other than the game's. */

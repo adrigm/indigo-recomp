@@ -29,6 +29,8 @@ public final class ExplorationPanel extends LinearLayout {
         void requestPauseMenu(String entry);
         /** Fly with the Pokérider to the Town Map point the map section offered. */
         void requestFly(int point);
+        /** The app's language changed while the panel was showing; called on the main thread. */
+        void languageChanged();
     }
 
     public interface MapLoader {
@@ -349,7 +351,10 @@ public final class ExplorationPanel extends LinearLayout {
         if (tab == MAP) renderMap();
         if (tab == BAG) renderBag();
         updateActions();
-        if (languageSwitched) relabel();
+        if (languageSwitched) {
+            relabel();
+            if (actions != null) actions.languageChanged();
+        }
     }
 
     public void setPanelFocus(boolean focused) {
