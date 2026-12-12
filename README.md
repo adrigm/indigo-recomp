@@ -2,11 +2,12 @@
 
 Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en la pantalla de arriba y la de abajo hace de menú del propio juego. Todo se dibuja con las fuentes, ventanas, iconos y sonidos de tu copia de Añil.
 
-**Estado a 11 de diciembre de 2026: versión 0.3.0-beta.1.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1). El [registro de la 0.3](docs/RELEASE-0.3.md) recoge las pruebas; el de la [0.2](docs/RELEASE-0.2.md), las anteriores.
+**Estado a 12 de diciembre de 2026: versión 0.4.0-beta.1.** Probada en una AYN Thor con Añil v4.14 (internamente 4.1.1) y con su traducción al inglés, Pokémon Indigo 4.0.2 EN-6. El [registro de la 0.4](docs/RELEASE-0.4.md) recoge las pruebas; los de la [0.3](docs/RELEASE-0.3.md) y la [0.2](docs/RELEASE-0.2.md), las anteriores.
 
 ## Qué hace
 
 - **Una sola app.** Al abrirla arranca el juego. La primera vez pide tu copia de Añil (ZIP o carpeta) y la prepara dentro de la app. El original no se modifica.
+- **En español o en inglés.** Acepta la descarga española v4.14 y la traducción de fans al inglés, **Pokémon Indigo 4.0.2 EN-6**, cada una con sus partidas aparte. La app, el panel y el menú lateral hablan el idioma que elijas dentro del juego (la edición inglesa deja elegir Español o English); Ajustes › **Idioma · Language** lo fija a mano.
 - **Mapa panorámico arriba**, como PokeDaisy: en el mapa la pantalla de arriba usa todo el ancho de 16:9 y enseña más casillas a los lados, sin estirar nada. Los menús, los combates, las tiendas y las escenas con imágenes siguen en el 4:3 para el que se dibujaron. Ajustes › **Mapa arriba** lo quita o lo pone sin reiniciar.
 - **La pantalla de abajo se organiza como PokeDaisy**: una barra dorada arriba (sección, quién tiene el mando, dinero, hora y batería) y las pestañas abajo: casa (**Inicio**), **Equipo**, **Dex**, **Mapa**, **Mochila**, **Más** (cuadrícula) y **Ajustes** (engranaje).
 - **Inicio** reúne el equipo en tarjetas con su vida, un trozo del mapa con tu posición, el entrenador (tiempo, medallas y Pokédex) y cinco atajos (Guardar, Volar, Vial, Radar, Repelente, Opciones…). Una tarjeta abre el resumen del Pokémon; el mapa abre **Mapa**; el entrenador abre la tarjeta. Si aún no tienes el mapa, en su lugar salen los **Pokémon salvajes de la zona**, como en el Radar del juego: silueta negra si no lo has visto, gris si lo has visto y en color con su Poké Ball si ya lo tienes.
@@ -23,7 +24,7 @@ Port de **Pokémon Añil** a Android ARM64 para la **AYN Thor**. El juego va en 
 ## Instalar
 
 1. Descarga la APK ARM64 de la [última versión](https://github.com/adrigm/indigo-recomp/releases) e instálala.
-2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14**. La preparación tarda unos minutos.
+2. Abre **Indigo** y elige el ZIP o la carpeta de tu copia de **Pokémon Añil v4.14** o de **Pokémon Indigo 4.0.2 EN-6** (la traducción al inglés). La preparación tarda unos minutos.
 3. Cuando diga «Juego preparado», juega. Desde entonces la app abre directamente el juego.
 
 Para cambiar las pantallas, los botones del mando, qué hace B en el mapa, dónde se maneja el combate o los sonidos del panel, abre el menú lateral del juego con el gesto o el botón Atrás y elige **Ajustes de Indigo**. Ahí también están **Copias de partidas**, **Buscar actualizaciones** y **Volver a importar el juego**. Con el juego cerrado, Ajustes también está en el menú del icono, en los launchers que muestran sus accesos directos. Las [actualizaciones y copias](docs/UPDATES.md) se explican aparte.

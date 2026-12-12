@@ -4,8 +4,8 @@
   "name": "Indigo Android",
   "application": {
     "id": "io.github.adrigm.indigo",
-    "versionName": "0.3.0-beta.1",
-    "versionCode": 5,
+    "versionName": "0.4.0-beta.1",
+    "versionCode": 6,
     "targetAbis": ["arm64-v8a"]
   },
   "build": {
